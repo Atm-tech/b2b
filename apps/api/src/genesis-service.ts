@@ -3,6 +3,7 @@ import { Pool, type PoolClient } from "pg";
 import { createHash, randomUUID } from "node:crypto";
 import { genesisDestinations, type AppUser, type GenesisDataset, type GenesisDco, type GenesisDcoLine, type GenesisDraft, type GenesisDraftEvent, type GenesisStock } from "@aapoorti-b2b/domain";
 import { parseGenesisDataset } from "./genesis-dataset.js";
+import { genesisConnectionUrl } from "./genesis-connection.js";
 
 type Actor = Pick<AppUser, "id" | "username" | "fullName">;
 export type DcoInput = { datasetId: string; destination: string; remarks: string; requestKey: string; lines: { barcode: string; quantity: number }[]; draftId?: string; draftVersion?: number };
@@ -34,8 +35,8 @@ export function createGenesisService(connectionString = process.env.GENESIS_DATA
   let pool: Pool | undefined;
   let ready: Promise<void> | undefined;
   function connection() {
-    if (!connectionString) throw Error("Configure GENESIS_DATABASE_URL for the separate Genesis database.");
-    return pool ??= new Pool({ connectionString, max: 3, ssl: /render\.com/i.test(connectionString) || process.env.GENESIS_PGSSLMODE === "require" ? { rejectUnauthorized: false } : undefined });
+    const resolved = genesisConnectionUrl(connectionString);
+    return pool ??= new Pool({ connectionString: resolved, max: 3, ssl: /render\.com/i.test(resolved) || (process.env.GENESIS_PGSSLMODE || process.env.PGSSLMODE) === "require" ? { rejectUnauthorized: false } : undefined });
   }
   async function initialize() {
     await connection().query(`

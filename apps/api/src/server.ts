@@ -1,3 +1,4 @@
+import { bootstrapGenesisSnapshot } from "./genesis-bootstrap.js";
 import {createRetailerFinanceService} from './retailer-finance.js';
 import { createGenesisRouter, genesisBoundary } from "./genesis-routes.js";
 import {createOpenCaseService} from './whatsapp-open-cases.js';
@@ -1790,6 +1791,8 @@ app.post("/assistant/query", async (req, res) => wrap(res, async () => {
   const responseLanguage = optionalString(req.body?.responseLanguage) === "english" ? "english" : "hinglish";
   return runAssistant(text, await getSnapshot(currentUser), currentUser, responseLanguage);
 }));
+
+await bootstrapGenesisSnapshot().catch(() => console.error("Genesis handover initialization failed; Genesis remains unavailable until its separate database is configured."));
 
 app.listen(port, () => {
   console.log(`API listening on port ${port} (${process.env.NODE_ENV || "development"}); proof storage: ${r2Enabled ? "Cloudflare R2" : "local filesystem"}`);

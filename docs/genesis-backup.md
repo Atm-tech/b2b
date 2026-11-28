@@ -1,8 +1,9 @@
 # Genesis Backup
 
 This module reuses the B CONNECT sign-in and API engine. Its dataset and DCOs use
-`GENESIS_DATABASE_URL`, a separate logical PostgreSQL database. There is no fallback
-to the B2B database. It can use the same PostgreSQL server without provisioning a
+`GENESIS_DATABASE_URL`, a separate logical PostgreSQL database. If omitted, it
+uses the existing server credentials with the database name `aapoorti_genesis`.
+It rejects a URL pointing to the B2B logical database. It can use the same PostgreSQL server without provisioning a
 new hosting service. All module tables are additionally qualified under the
 `genesis_backup` schema. Only login accounts and sessions use existing B CONNECT
 authentication. The module never imports products, stock, payments or orders into
@@ -166,3 +167,7 @@ For mobile camera testing, open the deployed HTTPS frontend, allow camera permis
 | maroof | Miss Maroof | 1234 |
 
 These are the temporary operator passwords requested by the owner for mobile testing. The separate source dataset, stock and existing DCO snapshot are committed under `backups/genesis/gp-2026-11-28.json` at the owner's explicit request. This snapshot is an archive, not an automatic deployment seed. Restore only into a separate Genesis database; preserve creator IDs when mapping the three authentication accounts. New scans after this snapshot are not automatically committed. Database connection passwords, API keys and session tokens are excluded.
+
+## Hosted initialization
+
+The separate `aapoorti_genesis` database must exist on the shared PostgreSQL server. When GENESIS_DATABASE_URL is unset, only the database name is derived from DATABASE_URL; no B2B tables are used. An explicit GENESIS_DATABASE_URL overrides this choice. Production startup restores the owner-authorized committed GP snapshot only if the Genesis datasets table is empty, under a transaction and advisory lock. Operator ownership is mapped by username to hosted authentication IDs, with original IDs retained in audit payloads. Nonempty Genesis databases are never reseeded.
