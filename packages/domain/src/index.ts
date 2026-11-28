@@ -1,4 +1,4 @@
-export const userRoles = ["Admin", "Warehouse Manager", "Delivery Manager", "Purchaser", "Accounts", "Sales", "Collection Agent", "Data Analyst", "In Delivery", "Out Delivery", "Delivery"] as const;
+export const userRoles = ["Admin", "Warehouse Manager", "Delivery Manager", "Purchaser", "Accounts", "Sales", "Collection Agent", "Data Analyst", "In Delivery", "Out Delivery", "Delivery", "Genesis Operator"] as const;
 export type UserRole = (typeof userRoles)[number];
 
 export type AppUser = {
@@ -624,3 +624,5 @@ export type AuthResponse = {
 };
 
 export * from "./guides.js";
+
+export * from "./genesis.js";

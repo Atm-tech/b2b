@@ -1,4 +1,5 @@
 import {reconcileRetailerFinance,settlement} from './retailer-finance.js';
+import { isGenesisOperator, emptyGenesisB2bSnapshot } from "@aapoorti-b2b/domain";
 import { WHATSAPP_COLLECTION_TOLERANCE } from './whatsapp-collection-utils.js';
 import { assertNoPackingHold } from "./packing-guards.js";
 import { assertDeliveryExceptionUpdate } from "./delivery-exceptions.js";
@@ -1469,6 +1470,7 @@ function defaultSnapshotOrderRange(): Required<SnapshotOrderRange> {
 }
 
 export async function getSnapshot(currentUser?: Pick<AppUser, "role" | "roles"> & Partial<AppUser>, requestedRange?: SnapshotOrderRange): Promise<AppSnapshot> {
+  if (isGenesisOperator(currentUser)) return emptyGenesisB2bSnapshot();
   await ready;
   await reconcileDeliveryCashCollectionsWhenDue();
   const {

@@ -1,4 +1,6 @@
 import { useFeedbackState } from "./app/feedback";
+import { isGenesisOperator } from "@aapoorti-b2b/domain";
+import { GenesisBackup } from "./features/genesis/GenesisBackup";
 import {RetailerFinance} from './features/whatsapp/RetailerFinance';
 import { PackingRegister } from "./features/whatsapp/PackingRegister";
 import { DeliveryExceptionRegister } from "./features/operations/DeliveryExceptionRegister";
@@ -631,7 +633,7 @@ function App() {
   }, [snapshot]);
 
   useEffect(() => {
-    if (!currentUser || typeof Notification === "undefined" || Notification.permission !== "default") return;
+    if (!currentUser || isGenesisOperator(currentUser) || typeof Notification === "undefined" || Notification.permission !== "default") return;
     if (window.localStorage.getItem("aapoorti-notification-prompt-dismissed") !== "1") setNotificationPromptOpen(true);
   }, [currentUser]);
 
@@ -648,7 +650,7 @@ function App() {
   }
 
   async function subscribeToPushNotifications() {
-    if (!sessionToken || typeof Notification === "undefined" || Notification.permission !== "granted" || !("serviceWorker" in navigator)) return;
+    if (isGenesisOperator(currentUser) || !sessionToken || typeof Notification === "undefined" || Notification.permission !== "granted" || !("serviceWorker" in navigator)) return;
     const { data } = await api.get<{ publicKey: string }>("/push/config", { headers: { authorization: `Bearer ${sessionToken}` } });
     if (!data.publicKey) return;
     const registration = await navigator.serviceWorker.ready;
@@ -893,6 +895,9 @@ function App() {
     );
   }
 
+  if (isGenesisOperator(currentUser)) {
+    return <main className="genesis-operator-shell"><GenesisBackup user={currentUser} token={sessionToken} onLogout={() => void doLogout()} /></main>;
+  }
   const currentRoles = currentUser.roles && currentUser.roles.length > 0 ? currentUser.roles : [currentUser.role];
   const isAdminUser = currentRoles.includes("Admin");
   const isAccountsUser = currentRoles.includes("Accounts");
@@ -1528,6 +1533,7 @@ function App() {
           {!isWhatsAppWorkspaceUser && currentRoles.some(role=>["Admin","Sales","Delivery","Out Delivery","Warehouse Manager"].includes(role)) && ["Overview","SalesOrders","Delivery","CurrentDelivery"].includes(activeView) ? <DeliveryExceptionRegister snapshot={snapshot} sessionToken={sessionToken} currentUser={currentUser} onChanged={()=>void refresh()} /> : null}
           {!isWhatsAppWorkspaceUser && currentRoles.includes("Purchaser") && ["Overview", "Purchase", "Purchases"].includes(activeView) ? <ShortageRegister snapshot={snapshot} sessionToken={sessionToken} /> : null}
           <Suspense fallback={<div className="panel"><span className="eyebrow">Loading</span><p>Opening workspace…</p></div>}>
+          {activeView === "GenesisBackup" && isAdminUser ? <GenesisBackup user={currentUser} token={sessionToken} /> : null}
           {!effectiveSimpleMode && activeView === "Overview" ? <section className={isAccountsUser ? "metric-grid metric-collage-grid metric-collage-grid-accounts" : "metric-grid metric-collage-grid"}>
             {topMetricCards.map((card) => (
               <MetricCard

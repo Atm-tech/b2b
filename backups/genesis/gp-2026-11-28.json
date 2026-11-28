@@ -1,0 +1,4714 @@
+{
+  "version": 3,
+  "namespace": "genesis-backup",
+  "exportedAt": "2026-11-28T14:02:37.666Z",
+  "source": "GP",
+  "state": {
+    "active_dataset": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb"
+  },
+  "sequence": {
+    "last_value": "1",
+    "is_called": true
+  },
+  "datasets": [
+    {
+      "id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "payload": {
+        "id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+        "items": [
+          {
+            "hsn": null,
+            "mrp": 62,
+            "rsp": 62,
+            "uom": null,
+            "article": "420 CHANA PAPAD 200GM",
+            "barcode": "8906014019019",
+            "sourceRow": 2,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 24
+          },
+          {
+            "hsn": null,
+            "mrp": 136,
+            "rsp": 136,
+            "uom": null,
+            "article": "420 KHAMAN MIX 500G",
+            "barcode": "8906014013031",
+            "sourceRow": 3,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 20
+          },
+          {
+            "hsn": null,
+            "mrp": 128,
+            "rsp": 128,
+            "uom": null,
+            "article": "420 SADA PAPAD 400G",
+            "barcode": "8906014019064",
+            "sourceRow": 4,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 1
+          },
+          {
+            "hsn": null,
+            "mrp": 66,
+            "rsp": 66,
+            "uom": null,
+            "article": "420 SADA PAPPD 200GM",
+            "barcode": "8906014019057",
+            "sourceRow": 5,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 30
+          },
+          {
+            "hsn": null,
+            "mrp": 599,
+            "rsp": 525,
+            "uom": null,
+            "article": "ALL OUT ULTR MOSQUITO KILL RACQUET",
+            "barcode": "8906006430167",
+            "sourceRow": 6,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 6
+          },
+          {
+            "hsn": null,
+            "mrp": 495,
+            "rsp": 495,
+            "uom": null,
+            "article": "ALLOUT CMB 6RIFFIL45",
+            "barcode": "8906006430624",
+            "sourceRow": 7,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 2
+          },
+          {
+            "hsn": null,
+            "mrp": 200,
+            "rsp": 200,
+            "uom": null,
+            "article": "ALLOUT ULTRA MACHINE",
+            "barcode": "8906006430594",
+            "sourceRow": 8,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 6
+          },
+          {
+            "hsn": null,
+            "mrp": 44,
+            "rsp": 44,
+            "uom": null,
+            "article": "ALMOND DROP HAIR OIL 50ML",
+            "barcode": "8906014765947",
+            "sourceRow": 9,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 28
+          },
+          {
+            "hsn": null,
+            "mrp": 89,
+            "rsp": 89,
+            "uom": null,
+            "article": "ALMOND DROP HAIR OIL 95ML",
+            "barcode": "8906014765961",
+            "sourceRow": 10,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 28
+          },
+          {
+            "hsn": null,
+            "mrp": 66,
+            "rsp": 66,
+            "uom": null,
+            "article": "AMUL BUTTER 100G",
+            "barcode": "8901262010016",
+            "sourceRow": 11,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 150
+          },
+          {
+            "hsn": null,
+            "mrp": 325,
+            "rsp": 325,
+            "uom": null,
+            "article": "AMUL BUTTER 500G",
+            "barcode": "8901262010023",
+            "sourceRow": 12,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 30
+          },
+          {
+            "hsn": null,
+            "mrp": 145,
+            "rsp": 145,
+            "uom": null,
+            "article": "AMUL CHEESE SLICE200",
+            "barcode": "8901262020015",
+            "sourceRow": 13,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 43
+          },
+          {
+            "hsn": null,
+            "mrp": 710,
+            "rsp": 702,
+            "uom": null,
+            "article": "AMUL GHEE TIN 1LTR",
+            "barcode": "8901262030151",
+            "sourceRow": 14,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 4
+          },
+          {
+            "hsn": null,
+            "mrp": 30,
+            "rsp": 30,
+            "uom": null,
+            "article": "AMUL KOOL CAFE 200ML",
+            "barcode": "8901262151429",
+            "sourceRow": 15,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 60
+          },
+          {
+            "hsn": null,
+            "mrp": 25,
+            "rsp": 25,
+            "uom": null,
+            "article": "AMUL KOOL KESAR MILK 200 GM",
+            "barcode": "8901262152211",
+            "sourceRow": 16,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 60
+          },
+          {
+            "hsn": null,
+            "mrp": 20,
+            "rsp": 20,
+            "uom": null,
+            "article": "AMUL LASSI 200ML",
+            "barcode": "8901262200189",
+            "sourceRow": 17,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 30
+          },
+          {
+            "hsn": null,
+            "mrp": 15,
+            "rsp": 15,
+            "uom": null,
+            "article": "AMUL MASTI CHACH 100ML",
+            "barcode": "8901262200196",
+            "sourceRow": 18,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 30
+          },
+          {
+            "hsn": null,
+            "mrp": 385,
+            "rsp": 355,
+            "uom": null,
+            "article": "ASHOK GHEE  500GM",
+            "barcode": "8927050001325",
+            "sourceRow": 19,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 12
+          },
+          {
+            "hsn": null,
+            "mrp": 760,
+            "rsp": 704,
+            "uom": null,
+            "article": "ASHOK GHEE 1KG",
+            "barcode": "8927100002623",
+            "sourceRow": 20,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 9
+          },
+          {
+            "hsn": null,
+            "mrp": 40,
+            "rsp": 40,
+            "uom": null,
+            "article": "BRITANNIA MARIE GOLD 250G",
+            "barcode": "8901063023901",
+            "sourceRow": 21,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 72
+          },
+          {
+            "hsn": null,
+            "mrp": 10,
+            "rsp": 10,
+            "uom": null,
+            "article": "BRITANNIA MARIE GOLD 73G",
+            "barcode": "8901063371255",
+            "sourceRow": 22,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 144
+          },
+          {
+            "hsn": null,
+            "mrp": 50,
+            "rsp": 50,
+            "uom": null,
+            "article": "BRITANNIA NUTRI CHOICE DIGESTIVE 192G",
+            "barcode": "8901063142657",
+            "sourceRow": 23,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 54
+          },
+          {
+            "hsn": null,
+            "mrp": 25,
+            "rsp": 25,
+            "uom": null,
+            "article": "BRITANNIA NUTRI CHOISE HERBS 100GM",
+            "barcode": "8901063372023",
+            "sourceRow": 24,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 96
+          },
+          {
+            "hsn": null,
+            "mrp": 85,
+            "rsp": 85,
+            "uom": null,
+            "article": "BRITTANIA CHEESE SLICE 100GM",
+            "barcode": "8901063401143",
+            "sourceRow": 25,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 6
+          },
+          {
+            "hsn": null,
+            "mrp": 150,
+            "rsp": 150,
+            "uom": null,
+            "article": "BRITTANIA CHEESE SLICE 200GM",
+            "barcode": "8901063401136",
+            "sourceRow": 26,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 1
+          },
+          {
+            "hsn": null,
+            "mrp": 20,
+            "rsp": 20,
+            "uom": null,
+            "article": "BRITTANIA GOODAY CASHEW 100GM",
+            "barcode": "8901063093713",
+            "sourceRow": 27,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 120
+          },
+          {
+            "hsn": null,
+            "mrp": 45,
+            "rsp": 45,
+            "uom": null,
+            "article": "BRITTANIA GOODAY CASHEW 200GM",
+            "barcode": "8901063093287",
+            "sourceRow": 28,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 60
+          },
+          {
+            "hsn": null,
+            "mrp": 130,
+            "rsp": 130,
+            "uom": null,
+            "article": "BRITTANIA GOODAY CASHEW 600GM",
+            "barcode": "8901063093690",
+            "sourceRow": 29,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 20
+          },
+          {
+            "hsn": null,
+            "mrp": 10,
+            "rsp": 10,
+            "uom": null,
+            "article": "BRITTANIA PISTA BADAM 45G",
+            "barcode": "8901063094253",
+            "sourceRow": 30,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 72
+          },
+          {
+            "hsn": null,
+            "mrp": 30,
+            "rsp": 30,
+            "uom": null,
+            "article": "CADBURY CHOCO OREO BTS 116.9G",
+            "barcode": "7622202852565",
+            "sourceRow": 31,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 59
+          },
+          {
+            "hsn": null,
+            "mrp": 30,
+            "rsp": 30,
+            "uom": null,
+            "article": "CADBURY OREO ORIGINAL VANILLA BISCUITS 113.75GM",
+            "barcode": "7622202852541",
+            "sourceRow": 32,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 51
+          },
+          {
+            "hsn": null,
+            "mrp": 10,
+            "rsp": 10,
+            "uom": null,
+            "article": "CADBURY OREO VINILLA BISCUITS 50GM",
+            "barcode": "7622202225512",
+            "sourceRow": 33,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 121
+          },
+          {
+            "hsn": null,
+            "mrp": 54,
+            "rsp": 54,
+            "uom": null,
+            "article": "CHERRY BLACK POLISH 15GM",
+            "barcode": "8901396052005",
+            "sourceRow": 34,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 17
+          },
+          {
+            "hsn": null,
+            "mrp": 30,
+            "rsp": 30,
+            "uom": null,
+            "article": "CIBACA TOP  65GM",
+            "barcode": "8901314644435",
+            "sourceRow": 35,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 24
+          },
+          {
+            "hsn": null,
+            "mrp": 123,
+            "rsp": 123,
+            "uom": null,
+            "article": "CIBACA TOP COMBI 2*175GM",
+            "barcode": "8901314081025",
+            "sourceRow": 36,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 12
+          },
+          {
+            "hsn": null,
+            "mrp": 311,
+            "rsp": 228,
+            "uom": null,
+            "article": "CLOSEUP EVERFRESH ZINC FRESH 2*200GM",
+            "barcode": "8909106059009",
+            "sourceRow": 37,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 28
+          },
+          {
+            "hsn": null,
+            "mrp": 55,
+            "rsp": 55,
+            "uom": null,
+            "article": "CLOSEUP RED PASTE 80G",
+            "barcode": "8909106071728",
+            "sourceRow": 38,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 77
+          },
+          {
+            "hsn": null,
+            "mrp": 20,
+            "rsp": 20,
+            "uom": null,
+            "article": "CLOSEUP RED PST 40GM",
+            "barcode": "8909106071605",
+            "sourceRow": 39,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 156
+          },
+          {
+            "hsn": null,
+            "mrp": 208,
+            "rsp": 208,
+            "uom": null,
+            "article": "COLGATE 300GM",
+            "barcode": "8901314765321",
+            "sourceRow": 40,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 18
+          },
+          {
+            "hsn": null,
+            "mrp": 174,
+            "rsp": 174,
+            "uom": null,
+            "article": "COLGATE ACTIVE SALT NEEM 200GM",
+            "barcode": "8901314009319",
+            "sourceRow": 41,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 12
+          },
+          {
+            "hsn": null,
+            "mrp": 210,
+            "rsp": 210,
+            "uom": null,
+            "article": "COLGATE BAMBOO CHARCOAL & MINT PASTE 120G",
+            "barcode": "8901314312822",
+            "sourceRow": 42,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 20
+          },
+          {
+            "hsn": null,
+            "mrp": 190,
+            "rsp": 190,
+            "uom": null,
+            "article": "COLGATE BBL\\FRUIT.80",
+            "barcode": "8901314308009",
+            "sourceRow": 43,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 12
+          },
+          {
+            "hsn": null,
+            "mrp": 65,
+            "rsp": 65,
+            "uom": null,
+            "article": "COLGATE GENTLE SENSTIVE  ULTRA SOFT",
+            "barcode": "8901314117274",
+            "sourceRow": 44,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 12
+          },
+          {
+            "hsn": null,
+            "mrp": 40,
+            "rsp": 40,
+            "uom": null,
+            "article": "COLGATE GENTLE ULTRA SOFT TOOTH BRUSH",
+            "barcode": "8901314878427",
+            "sourceRow": 45,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 54
+          },
+          {
+            "hsn": null,
+            "mrp": 98,
+            "rsp": 98,
+            "uom": null,
+            "article": "COLGATE HERBAL 100G",
+            "barcode": "8901314021540",
+            "sourceRow": 46,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 12
+          },
+          {
+            "hsn": null,
+            "mrp": 164,
+            "rsp": 164,
+            "uom": null,
+            "article": "COLGATE HERBAL 200G",
+            "barcode": "8901314310033",
+            "sourceRow": 47,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 36
+          },
+          {
+            "hsn": null,
+            "mrp": 160,
+            "rsp": 160,
+            "uom": null,
+            "article": "COLGATE MAX FRESH BLUE TOOTH PASTE 150GM",
+            "barcode": "8901314861245",
+            "sourceRow": 48,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 48
+          },
+          {
+            "hsn": null,
+            "mrp": 73,
+            "rsp": 73,
+            "uom": null,
+            "article": "COLGATE MAXFRESH RED 81G",
+            "barcode": "8901314695543",
+            "sourceRow": 49,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 72
+          },
+          {
+            "hsn": null,
+            "mrp": 280,
+            "rsp": 280,
+            "uom": null,
+            "article": "COLGATE MAX-FRESHNESS 300GM",
+            "barcode": "8901314308108",
+            "sourceRow": 50,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 30
+          },
+          {
+            "hsn": null,
+            "mrp": 73,
+            "rsp": 73,
+            "uom": null,
+            "article": "COLGATE SADA 100GM",
+            "barcode": "8901314765352",
+            "sourceRow": 51,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 24
+          },
+          {
+            "hsn": null,
+            "mrp": 160,
+            "rsp": 160,
+            "uom": null,
+            "article": "COLGATE SEN.TB4PK",
+            "barcode": "8901314308177",
+            "sourceRow": 52,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 26
+          },
+          {
+            "hsn": null,
+            "mrp": 99,
+            "rsp": 99,
+            "uom": null,
+            "article": "COLGATE SENS.TB. 1+1",
+            "barcode": "8850006963104",
+            "sourceRow": 53,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 2
+          },
+          {
+            "hsn": null,
+            "mrp": 220,
+            "rsp": 220,
+            "uom": null,
+            "article": "COLGATE SENSITIVE PASTE 80G",
+            "barcode": "8901314311832",
+            "sourceRow": 54,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 4
+          },
+          {
+            "hsn": null,
+            "mrp": 199,
+            "rsp": 199,
+            "uom": null,
+            "article": "COLGATE TOTAL ADVANCE HEALTH 150GM",
+            "barcode": "8901314857644",
+            "sourceRow": 55,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 60
+          },
+          {
+            "hsn": null,
+            "mrp": 89,
+            "rsp": 89,
+            "uom": null,
+            "article": "COLGATE VISIBLE WHITE 50GM",
+            "barcode": "8901314077783",
+            "sourceRow": 56,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 24
+          },
+          {
+            "hsn": null,
+            "mrp": 210,
+            "rsp": 210,
+            "uom": null,
+            "article": "COLGATE VISIBLE WHITE TOOTH PASTE 220G",
+            "barcode": "8901314868091",
+            "sourceRow": 57,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 18
+          },
+          {
+            "hsn": null,
+            "mrp": 30,
+            "rsp": 20,
+            "uom": null,
+            "article": "COTTON BUDS",
+            "barcode": "30732045",
+            "sourceRow": 58,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 200
+          },
+          {
+            "hsn": null,
+            "mrp": 220,
+            "rsp": 190,
+            "uom": null,
+            "article": "DALDA VANSAPTI 1LTR",
+            "barcode": "8906014646703",
+            "sourceRow": 59,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 20
+          },
+          {
+            "hsn": null,
+            "mrp": 115,
+            "rsp": 93,
+            "uom": null,
+            "article": "DALDA VANSPATI 500GM",
+            "barcode": "8906014646727",
+            "sourceRow": 60,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 22
+          },
+          {
+            "hsn": null,
+            "mrp": 3700,
+            "rsp": 3045,
+            "uom": null,
+            "article": "DAMMANI GROUNDNUT OIL BUCKET 15LTR",
+            "barcode": "8906021331067",
+            "sourceRow": 61,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 3
+          },
+          {
+            "hsn": null,
+            "mrp": 240,
+            "rsp": 204,
+            "uom": null,
+            "article": "DAMMANI GROUNDNUT OIL POUCH 1LTR",
+            "barcode": "8906021331357",
+            "sourceRow": 62,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 45
+          },
+          {
+            "hsn": null,
+            "mrp": 217,
+            "rsp": 217,
+            "uom": null,
+            "article": "DETTOL COOL SOAP SET 4*150GM",
+            "barcode": "8901396602132",
+            "sourceRow": 63,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 1
+          },
+          {
+            "hsn": null,
+            "mrp": 270,
+            "rsp": 244,
+            "uom": null,
+            "article": "DHARA MUSTARD OIL 1LTR",
+            "barcode": "8906004620263",
+            "sourceRow": 64,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 24
+          },
+          {
+            "hsn": null,
+            "mrp": 26,
+            "rsp": 26,
+            "uom": null,
+            "article": "DOVE CREAM BEAUTY BAR 50GM",
+            "barcode": "8901030712999",
+            "sourceRow": 65,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 48
+          },
+          {
+            "hsn": null,
+            "mrp": 25,
+            "rsp": 25,
+            "uom": null,
+            "article": "DURACELL AA.ULTRA.BT",
+            "barcode": "5000394184459",
+            "sourceRow": 66,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 132
+          },
+          {
+            "hsn": null,
+            "mrp": 230,
+            "rsp": 230,
+            "uom": null,
+            "article": "ENGAGE DEO DRIZZLE 150ML",
+            "barcode": "8901725951306",
+            "sourceRow": 67,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 2
+          },
+          {
+            "hsn": null,
+            "mrp": 274,
+            "rsp": 254,
+            "uom": null,
+            "article": "ENGINE MUSTARD OIL 1L+100ML",
+            "barcode": "8906020930094",
+            "sourceRow": 68,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 20
+          },
+          {
+            "hsn": null,
+            "mrp": 90,
+            "rsp": 90,
+            "uom": null,
+            "article": "EVEREST BIRYANI MASALA 50GM",
+            "barcode": "8901786140503",
+            "sourceRow": 69,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 10
+          },
+          {
+            "hsn": null,
+            "mrp": 50,
+            "rsp": 50,
+            "uom": null,
+            "article": "EVEREST CHAT MASALA 50GM",
+            "barcode": "8901786060504",
+            "sourceRow": 70,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 30
+          },
+          {
+            "hsn": null,
+            "mrp": 54,
+            "rsp": 54,
+            "uom": null,
+            "article": "EVEREST CHIKEN MASALA 50GM",
+            "barcode": "8901786160501",
+            "sourceRow": 71,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 25
+          },
+          {
+            "hsn": null,
+            "mrp": 51,
+            "rsp": 51,
+            "uom": null,
+            "article": "EVEREST CHOLLE MASALA 50GM",
+            "barcode": "8901786090501",
+            "sourceRow": 72,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 25
+          },
+          {
+            "hsn": null,
+            "mrp": 46,
+            "rsp": 46,
+            "uom": null,
+            "article": "EVEREST DHANIYA POWDER 100GM",
+            "barcode": "8901786431014",
+            "sourceRow": 73,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 20
+          },
+          {
+            "hsn": null,
+            "mrp": 220,
+            "rsp": 220,
+            "uom": null,
+            "article": "EVEREST DHANIYA POWDER 500GM",
+            "barcode": "8901786435012",
+            "sourceRow": 74,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 15
+          },
+          {
+            "hsn": null,
+            "mrp": 115,
+            "rsp": 115,
+            "uom": null,
+            "article": "EVEREST GARAM MASALA 100GM",
+            "barcode": "8901786101009",
+            "sourceRow": 75,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 1
+          },
+          {
+            "hsn": null,
+            "mrp": 58,
+            "rsp": 58,
+            "uom": null,
+            "article": "EVEREST GARAM MASALA 50GM",
+            "barcode": "8901786100507",
+            "sourceRow": 76,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 30
+          },
+          {
+            "hsn": null,
+            "mrp": 50,
+            "rsp": 50,
+            "uom": null,
+            "article": "EVEREST HALDI POWDER 100GM",
+            "barcode": "8901786421015",
+            "sourceRow": 77,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 51
+          },
+          {
+            "hsn": null,
+            "mrp": 100,
+            "rsp": 100,
+            "uom": null,
+            "article": "EVEREST HALDI POWDER 200GGM",
+            "barcode": "8901786422012",
+            "sourceRow": 78,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 25
+          },
+          {
+            "hsn": null,
+            "mrp": 143,
+            "rsp": 143,
+            "uom": null,
+            "article": "EVEREST HINGPWD B 50",
+            "barcode": "8901786550500",
+            "sourceRow": 79,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 48
+          },
+          {
+            "hsn": null,
+            "mrp": 68,
+            "rsp": 68,
+            "uom": null,
+            "article": "EVEREST KASMIRI PACKET MIRCH 50G",
+            "barcode": "8901786410507",
+            "sourceRow": 80,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 68
+          },
+          {
+            "hsn": null,
+            "mrp": 132,
+            "rsp": 132,
+            "uom": null,
+            "article": "EVEREST KASMIRI POUCH 100GM",
+            "barcode": "8901786411009",
+            "sourceRow": 81,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 67
+          },
+          {
+            "hsn": null,
+            "mrp": 102,
+            "rsp": 102,
+            "uom": null,
+            "article": "EVEREST KASURI M.100",
+            "barcode": "8901786281008",
+            "sourceRow": 82,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 10
+          },
+          {
+            "hsn": null,
+            "mrp": 32,
+            "rsp": 32,
+            "uom": null,
+            "article": "EVEREST KASURI METHI 20GM",
+            "barcode": "8901786280254",
+            "sourceRow": 83,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 52
+          },
+          {
+            "hsn": null,
+            "mrp": 53,
+            "rsp": 53,
+            "uom": null,
+            "article": "EVEREST KITCHEN 50GM",
+            "barcode": "8901786120505",
+            "sourceRow": 84,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 20
+          },
+          {
+            "hsn": null,
+            "mrp": 68,
+            "rsp": 68,
+            "uom": null,
+            "article": "EVEREST KUTILAL MIRCH 100GM",
+            "barcode": "8901786401017",
+            "sourceRow": 85,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 45
+          },
+          {
+            "hsn": null,
+            "mrp": 136,
+            "rsp": 136,
+            "uom": null,
+            "article": "EVEREST KUTILAL MIRCH 200GM",
+            "barcode": "8901786402014",
+            "sourceRow": 86,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 5
+          },
+          {
+            "hsn": null,
+            "mrp": 320,
+            "rsp": 320,
+            "uom": null,
+            "article": "EVEREST KUTILAL MIRCH 500GM",
+            "barcode": "8901786405015",
+            "sourceRow": 87,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 8
+          },
+          {
+            "hsn": null,
+            "mrp": 54,
+            "rsp": 54,
+            "uom": null,
+            "article": "EVEREST MEAT MASALA 50GM",
+            "barcode": "8901786150502",
+            "sourceRow": 88,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 10
+          },
+          {
+            "hsn": null,
+            "mrp": 68,
+            "rsp": 68,
+            "uom": null,
+            "article": "EVEREST MIRCH POWDER 100GM",
+            "barcode": "8901786391011",
+            "sourceRow": 89,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 71
+          },
+          {
+            "hsn": null,
+            "mrp": 136,
+            "rsp": 136,
+            "uom": null,
+            "article": "EVEREST MIRCH POWDER 200GM",
+            "barcode": "8901786392018",
+            "sourceRow": 90,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 60
+          },
+          {
+            "hsn": null,
+            "mrp": 330,
+            "rsp": 330,
+            "uom": null,
+            "article": "EVEREST MIRCH POWDER 500GM",
+            "barcode": "8901786395019",
+            "sourceRow": 91,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 7
+          },
+          {
+            "hsn": null,
+            "mrp": 46,
+            "rsp": 46,
+            "uom": null,
+            "article": "EVEREST PANI PURI MASALA 50GM",
+            "barcode": "8901786030507",
+            "sourceRow": 92,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 15
+          },
+          {
+            "hsn": null,
+            "mrp": 53,
+            "rsp": 53,
+            "uom": null,
+            "article": "EVEREST POV BHAJI 50GM",
+            "barcode": "8901786070503",
+            "sourceRow": 93,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 30
+          },
+          {
+            "hsn": null,
+            "mrp": 44,
+            "rsp": 44,
+            "uom": null,
+            "article": "EVEREST SABJI MASALA 50GM",
+            "barcode": "8901786130504",
+            "sourceRow": 94,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 25
+          },
+          {
+            "hsn": null,
+            "mrp": 57,
+            "rsp": 57,
+            "uom": null,
+            "article": "EVEREST SHAHI PANEER 50GM",
+            "barcode": "8901786530502",
+            "sourceRow": 95,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 20
+          },
+          {
+            "hsn": null,
+            "mrp": 48,
+            "rsp": 48,
+            "uom": null,
+            "article": "EVEREST SHAMBHAR MASALA 50GM",
+            "barcode": "8901786080502",
+            "sourceRow": 96,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 40
+          },
+          {
+            "hsn": null,
+            "mrp": 74,
+            "rsp": 74,
+            "uom": null,
+            "article": "EVEREST TEA MASALA 50 GM",
+            "barcode": "8901786020508",
+            "sourceRow": 97,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 5
+          },
+          {
+            "hsn": null,
+            "mrp": 715,
+            "rsp": 710,
+            "uom": null,
+            "article": "EVERYDAY GHEE 1LTR",
+            "barcode": "8901058117226",
+            "sourceRow": 98,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 20
+          },
+          {
+            "hsn": null,
+            "mrp": 625,
+            "rsp": 625,
+            "uom": null,
+            "article": "EVERYDAY MILK POWDER 1KG",
+            "barcode": "8901058031287",
+            "sourceRow": 99,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 3
+          },
+          {
+            "hsn": null,
+            "mrp": 129,
+            "rsp": 129,
+            "uom": null,
+            "article": "EVERYDAY MILK POWDER POUCH 200G",
+            "barcode": "8901058031232",
+            "sourceRow": 100,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 96
+          },
+          {
+            "hsn": null,
+            "mrp": 45,
+            "rsp": 45,
+            "uom": null,
+            "article": "FEM GOLD BLEACH 8G",
+            "barcode": "8901103110295",
+            "sourceRow": 101,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 6
+          },
+          {
+            "hsn": null,
+            "mrp": 45,
+            "rsp": 45,
+            "uom": null,
+            "article": "FEM GOLD BLEACH6.6GM",
+            "barcode": "8901103110233",
+            "sourceRow": 102,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 119
+          },
+          {
+            "hsn": null,
+            "mrp": 55,
+            "rsp": 55,
+            "uom": null,
+            "article": "FEM OXY BLEACH 9GM",
+            "barcode": "8901103171319",
+            "sourceRow": 103,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 24
+          },
+          {
+            "hsn": null,
+            "mrp": 225,
+            "rsp": 225,
+            "uom": null,
+            "article": "FIGARO OLIVE OIL 100ML",
+            "barcode": "8410125245170",
+            "sourceRow": 104,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 24
+          },
+          {
+            "hsn": null,
+            "mrp": 950,
+            "rsp": 848,
+            "uom": null,
+            "article": "FORTUNE SOYA OIL JAR 4.55KG",
+            "barcode": "8906007280129",
+            "sourceRow": 105,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 4
+          },
+          {
+            "hsn": null,
+            "mrp": 267,
+            "rsp": 267,
+            "uom": null,
+            "article": "GILLETTE VICTOR 6-BLADE",
+            "barcode": "4987176342652",
+            "sourceRow": 106,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 1
+          },
+          {
+            "hsn": null,
+            "mrp": 70,
+            "rsp": 70,
+            "uom": null,
+            "article": "GLADE H.FRESH BLOOMING PETALS 30DAYS",
+            "barcode": "8906006430211",
+            "sourceRow": 107,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 6
+          },
+          {
+            "hsn": null,
+            "mrp": 65,
+            "rsp": 65,
+            "uom": null,
+            "article": "GLADE H.FRESH FRUITY FRESH 30DAYS",
+            "barcode": "8904271203103",
+            "sourceRow": 108,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 6
+          },
+          {
+            "hsn": null,
+            "mrp": 65,
+            "rsp": 65,
+            "uom": null,
+            "article": "GLADE H.FRESH LAV.FRESH 30DAYS",
+            "barcode": "8904271203110",
+            "sourceRow": 109,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 6
+          },
+          {
+            "hsn": null,
+            "mrp": 70,
+            "rsp": 70,
+            "uom": null,
+            "article": "GLADE H.FRESH LEMON FRESH 30DAYS",
+            "barcode": "8904271203127",
+            "sourceRow": 110,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 6
+          },
+          {
+            "hsn": null,
+            "mrp": 85,
+            "rsp": 50,
+            "uom": null,
+            "article": "GLYCERIN MEDIUM 100GM",
+            "barcode": "8908018853521",
+            "sourceRow": 111,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 60
+          },
+          {
+            "hsn": null,
+            "mrp": 45,
+            "rsp": 29,
+            "uom": null,
+            "article": "GLYCERIN SML.50GM",
+            "barcode": "8908018853514",
+            "sourceRow": 112,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 36
+          },
+          {
+            "hsn": null,
+            "mrp": 355,
+            "rsp": 355,
+            "uom": null,
+            "article": "HALO SAMPOO 1LTR.",
+            "barcode": "8850006958056",
+            "sourceRow": 113,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 6
+          },
+          {
+            "hsn": null,
+            "mrp": 42,
+            "rsp": 42,
+            "uom": null,
+            "article": "HAMAM SOAP 100GM",
+            "barcode": "8909106059160",
+            "sourceRow": 114,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 17
+          },
+          {
+            "hsn": null,
+            "mrp": 215,
+            "rsp": 191,
+            "uom": null,
+            "article": "HAMAM SOAP 3*150GM",
+            "barcode": "8909106059184",
+            "sourceRow": 115,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 24
+          },
+          {
+            "hsn": null,
+            "mrp": 110,
+            "rsp": 74,
+            "uom": null,
+            "article": "HASTY TASTY POHA 1KG",
+            "barcode": "8906035990014",
+            "sourceRow": 116,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 29
+          },
+          {
+            "hsn": null,
+            "mrp": 100,
+            "rsp": 72,
+            "uom": null,
+            "article": "HASTY TASTY POHA 1KG",
+            "barcode": "8906035990519",
+            "sourceRow": 117,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 210
+          },
+          {
+            "hsn": null,
+            "mrp": 40,
+            "rsp": 37,
+            "uom": null,
+            "article": "HASTY TASTY POHA 500GM",
+            "barcode": "8906035990526",
+            "sourceRow": 118,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 64
+          },
+          {
+            "hsn": null,
+            "mrp": 65,
+            "rsp": 65,
+            "uom": null,
+            "article": "HIMALAYA BABY SOAP 70GM",
+            "barcode": "8901138511838",
+            "sourceRow": 119,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 1
+          },
+          {
+            "hsn": null,
+            "mrp": 95,
+            "rsp": 95,
+            "uom": null,
+            "article": "HIMALAYA PURIFYING NEEM FACE WASH 50ML",
+            "barcode": "8901138512187",
+            "sourceRow": 120,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 25
+          },
+          {
+            "hsn": null,
+            "mrp": 10,
+            "rsp": 10,
+            "uom": null,
+            "article": "HOME LIGHT SMALL",
+            "barcode": "8906016579993",
+            "sourceRow": 121,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 120
+          },
+          {
+            "hsn": null,
+            "mrp": 1270,
+            "rsp": 955,
+            "uom": null,
+            "article": "INDIA GATE REGULAR CHOICE RICE 10KG",
+            "barcode": "690225104142",
+            "sourceRow": 122,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 1
+          },
+          {
+            "hsn": null,
+            "mrp": 870,
+            "rsp": 730,
+            "uom": null,
+            "article": "INDIA GATE TIBAR RICE 5KG",
+            "barcode": "690225103121",
+            "sourceRow": 123,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 8
+          },
+          {
+            "hsn": null,
+            "mrp": 40,
+            "rsp": 30,
+            "uom": null,
+            "article": "KALASH BAMBOO TOOTH PICK 200STICKS",
+            "barcode": "8908027851051",
+            "sourceRow": 124,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 240
+          },
+          {
+            "hsn": null,
+            "mrp": 10,
+            "rsp": 10,
+            "uom": null,
+            "article": "KELLOGGS CHOCO FILLS 17GM",
+            "barcode": "8901499009791",
+            "sourceRow": 125,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 1
+          },
+          {
+            "hsn": null,
+            "mrp": 75,
+            "rsp": 75,
+            "uom": null,
+            "article": "KELLOGS CHOCOS 110GM",
+            "barcode": "8901499010704",
+            "sourceRow": 126,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 1
+          },
+          {
+            "hsn": null,
+            "mrp": 90,
+            "rsp": 90,
+            "uom": null,
+            "article": "KISSAN JAM 200G",
+            "barcode": "8901030831690",
+            "sourceRow": 127,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 9
+          },
+          {
+            "hsn": null,
+            "mrp": 210,
+            "rsp": 210,
+            "uom": null,
+            "article": "KISSAN MIX FRUIT JAM 500GM",
+            "barcode": "8901030831706",
+            "sourceRow": 128,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 15
+          },
+          {
+            "hsn": null,
+            "mrp": 280,
+            "rsp": 258,
+            "uom": null,
+            "article": "KISSAN MIX FRUITS JAM 700GM",
+            "barcode": "8901030831720",
+            "sourceRow": 129,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 6
+          },
+          {
+            "hsn": null,
+            "mrp": 27,
+            "rsp": 27,
+            "uom": null,
+            "article": "KISSAN MIX FRUITS JAM TUB 90GM",
+            "barcode": "8901030922787",
+            "sourceRow": 130,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 36
+          },
+          {
+            "hsn": null,
+            "mrp": 80,
+            "rsp": 80,
+            "uom": null,
+            "article": "KISSAN NO ONION NO GARLIC 425G",
+            "barcode": "8901030702679",
+            "sourceRow": 131,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 12
+          },
+          {
+            "hsn": null,
+            "mrp": 175,
+            "rsp": 175,
+            "uom": null,
+            "article": "KISSAN PEANUT BUTTER CRUNCHY 350GM",
+            "barcode": "8901030980053",
+            "sourceRow": 132,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 3
+          },
+          {
+            "hsn": null,
+            "mrp": 140,
+            "rsp": 120,
+            "uom": null,
+            "article": "KISSAN SWEET & SPICY SAUCE 850G",
+            "barcode": "8901030953217",
+            "sourceRow": 133,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 6
+          },
+          {
+            "hsn": null,
+            "mrp": 15,
+            "rsp": 15,
+            "uom": null,
+            "article": "KISSAN T/KTCHP P 90G",
+            "barcode": "8909106098497",
+            "sourceRow": 134,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 300
+          },
+          {
+            "hsn": null,
+            "mrp": 112,
+            "rsp": 112,
+            "uom": null,
+            "article": "KISSAN TOMATO CHILLI SAUCE 500GM",
+            "barcode": "8901030926532",
+            "sourceRow": 135,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 3
+          },
+          {
+            "hsn": null,
+            "mrp": 50,
+            "rsp": 50,
+            "uom": null,
+            "article": "KISSAN TOMATO KETCHUP 500GM",
+            "barcode": "8901030921797",
+            "sourceRow": 136,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 9
+          },
+          {
+            "hsn": null,
+            "mrp": 95,
+            "rsp": 95,
+            "uom": null,
+            "article": "KIWI 2IN1 SHOES BRUSH",
+            "barcode": "8906006432482",
+            "sourceRow": 137,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 6
+          },
+          {
+            "hsn": null,
+            "mrp": 52,
+            "rsp": 52,
+            "uom": null,
+            "article": "KIWI DARK TAN 15GM",
+            "barcode": "8906006432420",
+            "sourceRow": 138,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 3
+          },
+          {
+            "hsn": null,
+            "mrp": 35,
+            "rsp": 35,
+            "uom": null,
+            "article": "KIWI DRAINEX 50GM",
+            "barcode": "8906006432598",
+            "sourceRow": 139,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 84
+          },
+          {
+            "hsn": null,
+            "mrp": 95,
+            "rsp": 95,
+            "uom": null,
+            "article": "KIWI EXPRESS SHINE BLACK 5ML",
+            "barcode": "8906006432505",
+            "sourceRow": 140,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 6
+          },
+          {
+            "hsn": null,
+            "mrp": 95,
+            "rsp": 95,
+            "uom": null,
+            "article": "KIWI EXPRESS SHINE NATURAL 5ML",
+            "barcode": "8906006432512",
+            "sourceRow": 141,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 6
+          },
+          {
+            "hsn": null,
+            "mrp": 138,
+            "rsp": 138,
+            "uom": null,
+            "article": "KIWI INSTANT POLISH ALL COROUR LEATHER 75ML",
+            "barcode": "8904271201130",
+            "sourceRow": 142,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 3
+          },
+          {
+            "hsn": null,
+            "mrp": 88,
+            "rsp": 88,
+            "uom": null,
+            "article": "KIWI LIGIUD\\BLK 40ML",
+            "barcode": "8906006432369",
+            "sourceRow": 143,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 3
+          },
+          {
+            "hsn": null,
+            "mrp": 138,
+            "rsp": 138,
+            "uom": null,
+            "article": "KIWI LIQ.BLACK POLISH 75M",
+            "barcode": "8904271201116",
+            "sourceRow": 144,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 3
+          },
+          {
+            "hsn": null,
+            "mrp": 88,
+            "rsp": 88,
+            "uom": null,
+            "article": "KIWI LIQ.BROWN 40ML",
+            "barcode": "8906006432376",
+            "sourceRow": 145,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 3
+          },
+          {
+            "hsn": null,
+            "mrp": 47,
+            "rsp": 47,
+            "uom": null,
+            "article": "KIWI POLIS\\BLACK 15G",
+            "barcode": "8906006432413",
+            "sourceRow": 146,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 3
+          },
+          {
+            "hsn": null,
+            "mrp": 75,
+            "rsp": 75,
+            "uom": null,
+            "article": "KIWI SHOE BRUSH MINI",
+            "barcode": "8906006432499",
+            "sourceRow": 147,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 6
+          },
+          {
+            "hsn": null,
+            "mrp": 74,
+            "rsp": 74,
+            "uom": null,
+            "article": "KNORR HONG KONG MANCHOW NOODLE SOUP 44G",
+            "barcode": "8901030900297",
+            "sourceRow": 148,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 6
+          },
+          {
+            "hsn": null,
+            "mrp": 64,
+            "rsp": 64,
+            "uom": null,
+            "article": "KNORR HOT & SOUR VEGETARIAN SOUP 41G",
+            "barcode": "8901030900112",
+            "sourceRow": 149,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 6
+          },
+          {
+            "hsn": null,
+            "mrp": 10,
+            "rsp": 10,
+            "uom": null,
+            "article": "KNORR HOT&SOUR VG 11GM",
+            "barcode": "8901030902369",
+            "sourceRow": 150,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 66
+          },
+          {
+            "hsn": null,
+            "mrp": 55,
+            "rsp": 47,
+            "uom": null,
+            "article": "KNORR KOREAN RAMEN KIMCHI V.MEAL 96GM",
+            "barcode": "8909106058811",
+            "sourceRow": 151,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 19
+          },
+          {
+            "hsn": null,
+            "mrp": 55,
+            "rsp": 47,
+            "uom": null,
+            "article": "KNORR KOREAN RAMEN SPICY JJAJANGMYEON 98GM",
+            "barcode": "8909106058828",
+            "sourceRow": 152,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 33
+          },
+          {
+            "hsn": null,
+            "mrp": 70,
+            "rsp": 59,
+            "uom": null,
+            "article": "KNORR SCHEZWAN SAUCE 200G",
+            "barcode": "8901030987007",
+            "sourceRow": 153,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 18
+          },
+          {
+            "hsn": null,
+            "mrp": 80,
+            "rsp": 80,
+            "uom": null,
+            "article": "KNORR SOUPY NOODLES MAST MASALA 280GM",
+            "barcode": "8901030865862",
+            "sourceRow": 154,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 6
+          },
+          {
+            "hsn": null,
+            "mrp": 20,
+            "rsp": 20,
+            "uom": null,
+            "article": "KNORR SOUPY NOODLES MAST MASALA 70GM",
+            "barcode": "8901030865855",
+            "sourceRow": 155,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 36
+          },
+          {
+            "hsn": null,
+            "mrp": 10,
+            "rsp": 10,
+            "uom": null,
+            "article": "KNORR SWEET CORN VEG SOUP 10G",
+            "barcode": "8909106048591",
+            "sourceRow": 156,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 156
+          },
+          {
+            "hsn": null,
+            "mrp": 64,
+            "rsp": 64,
+            "uom": null,
+            "article": "KNORR THICK TOMATO SOUP 51GM",
+            "barcode": "8901030900105",
+            "sourceRow": 157,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 17
+          },
+          {
+            "hsn": null,
+            "mrp": 85,
+            "rsp": 71,
+            "uom": null,
+            "article": "LAL QUILA POHA 1KG",
+            "barcode": "8908001144773",
+            "sourceRow": 158,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 120
+          },
+          {
+            "hsn": null,
+            "mrp": 29,
+            "rsp": 29,
+            "uom": null,
+            "article": "LAMSA TEA 50GM",
+            "barcode": "8908002584103",
+            "sourceRow": 159,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 40
+          },
+          {
+            "hsn": null,
+            "mrp": 155,
+            "rsp": 155,
+            "uom": null,
+            "article": "LIFEBUOY NEEM AND ALOEVERA SOAP 5*100G",
+            "barcode": "8909106078321",
+            "sourceRow": 160,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 24
+          },
+          {
+            "hsn": null,
+            "mrp": 10,
+            "rsp": 10,
+            "uom": null,
+            "article": "LIFEBUOY TOTAL SOAP 48GM",
+            "barcode": "8909106081000",
+            "sourceRow": 161,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 69
+          },
+          {
+            "hsn": null,
+            "mrp": 85,
+            "rsp": 85,
+            "uom": null,
+            "article": "LIRIL LEMON TREE TEA SOAP 125GM",
+            "barcode": "8909106059610",
+            "sourceRow": 162,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 12
+          },
+          {
+            "hsn": null,
+            "mrp": 99,
+            "rsp": 99,
+            "uom": null,
+            "article": "LUX BODY WASH FRAGRANT SKIN 245ML",
+            "barcode": "8901030819414",
+            "sourceRow": 163,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 3
+          },
+          {
+            "hsn": null,
+            "mrp": 185,
+            "rsp": 157,
+            "uom": null,
+            "article": "LUX EVEN TONED GLOW SOAP 3*150G",
+            "barcode": "8909106022652",
+            "sourceRow": 164,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 6
+          },
+          {
+            "hsn": null,
+            "mrp": 93,
+            "rsp": 93,
+            "uom": null,
+            "article": "LUX INTERNATIONAL SMTH & RADIANT 130G",
+            "barcode": "8909106059993",
+            "sourceRow": 165,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 42
+          },
+          {
+            "hsn": null,
+            "mrp": 65,
+            "rsp": 65,
+            "uom": null,
+            "article": "MADHUR SUGAR 1KG",
+            "barcode": "8906026900022",
+            "sourceRow": 166,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 362
+          },
+          {
+            "hsn": null,
+            "mrp": 55,
+            "rsp": 55,
+            "uom": null,
+            "article": "MAGGI CUP NOODLE MASALA 70GM",
+            "barcode": "8901058006025",
+            "sourceRow": 167,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 36
+          },
+          {
+            "hsn": null,
+            "mrp": 190,
+            "rsp": 190,
+            "uom": null,
+            "article": "MAGGI HOT&SWEET 1KG",
+            "barcode": "8901058013665",
+            "sourceRow": 168,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 3
+          },
+          {
+            "hsn": null,
+            "mrp": 80,
+            "rsp": 80,
+            "uom": null,
+            "article": "MAGGI HOT&SWEET 200GM",
+            "barcode": "89080443",
+            "sourceRow": 169,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 6
+          },
+          {
+            "hsn": null,
+            "mrp": 130,
+            "rsp": 130,
+            "uom": null,
+            "article": "MAGGI HOT&SWEET 500G",
+            "barcode": "8901058013658",
+            "sourceRow": 170,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 6
+          },
+          {
+            "hsn": null,
+            "mrp": 22,
+            "rsp": 22,
+            "uom": null,
+            "article": "MAGGI IMLI PICHKU 75G",
+            "barcode": "8901058012637",
+            "sourceRow": 171,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 60
+          },
+          {
+            "hsn": null,
+            "mrp": 75,
+            "rsp": 75,
+            "uom": null,
+            "article": "MAGGI KETCHUP 200GM",
+            "barcode": "89080658",
+            "sourceRow": 172,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 10
+          },
+          {
+            "hsn": null,
+            "mrp": 115,
+            "rsp": 115,
+            "uom": null,
+            "article": "MAGGI KETCHUP 485GM",
+            "barcode": "8901058016178",
+            "sourceRow": 173,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 3
+          },
+          {
+            "hsn": null,
+            "mrp": 5,
+            "rsp": 5,
+            "uom": null,
+            "article": "MAGGI MASALA E MAGIC 6GM",
+            "barcode": "89080795",
+            "sourceRow": 174,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 1560
+          },
+          {
+            "hsn": null,
+            "mrp": 35,
+            "rsp": 35,
+            "uom": null,
+            "article": "MAGGI PAZTA CHEESE MACRONI 75GM",
+            "barcode": "8901058003000",
+            "sourceRow": 175,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 24
+          },
+          {
+            "hsn": null,
+            "mrp": 35,
+            "rsp": 35,
+            "uom": null,
+            "article": "MAGGI PAZTA MASALA PENNE 69.5GM",
+            "barcode": "8901058003017",
+            "sourceRow": 176,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 72
+          },
+          {
+            "hsn": null,
+            "mrp": 35,
+            "rsp": 35,
+            "uom": null,
+            "article": "MAGGI PAZTA TOMATO 68.5GM",
+            "barcode": "8901058003079",
+            "sourceRow": 177,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 48
+          },
+          {
+            "hsn": null,
+            "mrp": 25,
+            "rsp": 25,
+            "uom": null,
+            "article": "MAGGI SPICY CHEESY NOODLES 76G",
+            "barcode": "8901058005653",
+            "sourceRow": 178,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 30
+          },
+          {
+            "hsn": null,
+            "mrp": 15,
+            "rsp": 15,
+            "uom": null,
+            "article": "MAGGI TOMATO KETCHUP PACKET 80GM",
+            "barcode": "8901058016222",
+            "sourceRow": 179,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 48
+          },
+          {
+            "hsn": null,
+            "mrp": 120,
+            "rsp": 120,
+            "uom": null,
+            "article": "MAGGI TOMATO SAUCE 500GM",
+            "barcode": "8901058011746",
+            "sourceRow": 180,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 6
+          },
+          {
+            "hsn": null,
+            "mrp": 180,
+            "rsp": 180,
+            "uom": null,
+            "article": "MAGGI VEG ATTA NOODLES 290G",
+            "barcode": "8901058022216",
+            "sourceRow": 181,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 24
+          },
+          {
+            "hsn": null,
+            "mrp": 260,
+            "rsp": 225,
+            "uom": null,
+            "article": "MAHAKOSH MUSTARD OIL (B)850G",
+            "barcode": "8904422710979",
+            "sourceRow": 182,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 14
+          },
+          {
+            "hsn": null,
+            "mrp": 75,
+            "rsp": 75,
+            "uom": null,
+            "article": "MESWAKE TOOTH PASTE  100GM",
+            "barcode": "8901207033209",
+            "sourceRow": 183,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 48
+          },
+          {
+            "hsn": null,
+            "mrp": 145,
+            "rsp": 145,
+            "uom": null,
+            "article": "MESWAKE TOOTH PATE  200GM",
+            "barcode": "8901207033377",
+            "sourceRow": 184,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 11
+          },
+          {
+            "hsn": null,
+            "mrp": 84,
+            "rsp": 84,
+            "uom": null,
+            "article": "MILKMAID MINI (P) 210G",
+            "barcode": "8901058021950",
+            "sourceRow": 185,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 36
+          },
+          {
+            "hsn": null,
+            "mrp": 55,
+            "rsp": 55,
+            "uom": null,
+            "article": "MOHAN VANEGAR MALT 500ML",
+            "barcode": "8901131722309",
+            "sourceRow": 186,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 32
+          },
+          {
+            "hsn": null,
+            "mrp": 260,
+            "rsp": 260,
+            "uom": null,
+            "article": "MR MUSCLE FLOOR CLEANER LAVENDER 1LTR+1LTR",
+            "barcode": "8904271201840",
+            "sourceRow": 187,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 8
+          },
+          {
+            "hsn": null,
+            "mrp": 260,
+            "rsp": 260,
+            "uom": null,
+            "article": "MR MUSCLE FLOOR CLEANER LEMON 1LTR+1LTR",
+            "barcode": "8904271200935",
+            "sourceRow": 188,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 8
+          },
+          {
+            "hsn": null,
+            "mrp": 260,
+            "rsp": 260,
+            "uom": null,
+            "article": "MR MUSCLE FLOOR CLEANER LEMON 1LTR+1LTR",
+            "barcode": "8904271201420",
+            "sourceRow": 189,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 8
+          },
+          {
+            "hsn": null,
+            "mrp": 99,
+            "rsp": 99,
+            "uom": null,
+            "article": "MR MUSCLE ORANGE TOILET CLEANER 500ML",
+            "barcode": "8904271202052",
+            "sourceRow": 190,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 6
+          },
+          {
+            "hsn": null,
+            "mrp": 390,
+            "rsp": 390,
+            "uom": null,
+            "article": "NESCAFE CLASSIC JAR 90GM",
+            "barcode": "89080146",
+            "sourceRow": 191,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 12
+          },
+          {
+            "hsn": null,
+            "mrp": 75,
+            "rsp": 75,
+            "uom": null,
+            "article": "NESCAFE CLASSIC LATTE TIN 200ML",
+            "barcode": "89080498",
+            "sourceRow": 192,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 12
+          },
+          {
+            "hsn": null,
+            "mrp": 1350,
+            "rsp": 1150,
+            "uom": null,
+            "article": "NESCAFE GOLD BLEND COFFEE 190GM",
+            "barcode": "8801055724611",
+            "sourceRow": 193,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 3
+          },
+          {
+            "hsn": null,
+            "mrp": 755,
+            "rsp": 755,
+            "uom": null,
+            "article": "NESCAFE GOLD BLEND COFFEE JAR 100G",
+            "barcode": "8801055724604",
+            "sourceRow": 194,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 3
+          },
+          {
+            "hsn": null,
+            "mrp": 50,
+            "rsp": 50,
+            "uom": null,
+            "article": "NESCAFE ICED LATTE TIN 170ML",
+            "barcode": "89080528",
+            "sourceRow": 195,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 13
+          },
+          {
+            "hsn": null,
+            "mrp": 124,
+            "rsp": 124,
+            "uom": null,
+            "article": "NESCAFE SELECT JAR 25GM",
+            "barcode": "89009758",
+            "sourceRow": 196,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 1
+          },
+          {
+            "hsn": null,
+            "mrp": 210,
+            "rsp": 210,
+            "uom": null,
+            "article": "NESCAFE SELECT JAR 50G",
+            "barcode": "89009949",
+            "sourceRow": 197,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 36
+          },
+          {
+            "hsn": null,
+            "mrp": 20,
+            "rsp": 20,
+            "uom": null,
+            "article": "NESTLE KITKAT 2F 18.5GM",
+            "barcode": "8901058033045",
+            "sourceRow": 198,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 150
+          },
+          {
+            "hsn": null,
+            "mrp": 20,
+            "rsp": 20,
+            "uom": null,
+            "article": "NESTLE MUNCH MAXX 42GM",
+            "barcode": "8901058005080",
+            "sourceRow": 199,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 48
+          },
+          {
+            "hsn": null,
+            "mrp": 25,
+            "rsp": 25,
+            "uom": null,
+            "article": "NESTLE MUNCH NUTS MAX 37.5G",
+            "barcode": "8901058020021",
+            "sourceRow": 200,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 20
+          },
+          {
+            "hsn": null,
+            "mrp": 800,
+            "rsp": 712,
+            "uom": null,
+            "article": "NOVA SHUDH GHEE 1LTR",
+            "barcode": "8901842444422",
+            "sourceRow": 201,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 4
+          },
+          {
+            "hsn": null,
+            "mrp": 372,
+            "rsp": 362,
+            "uom": null,
+            "article": "NOVA SHUDH GHEE 500ML",
+            "barcode": "8901842444415",
+            "sourceRow": 202,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 4
+          },
+          {
+            "hsn": null,
+            "mrp": 35,
+            "rsp": 35,
+            "uom": null,
+            "article": "PARLE KRACK/JACK 150",
+            "barcode": "8901719140419",
+            "sourceRow": 203,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 20
+          },
+          {
+            "hsn": null,
+            "mrp": 320,
+            "rsp": 320,
+            "uom": null,
+            "article": "PARLE NUTRICRUNCH DIG MARIE BISCUITS 1KG",
+            "barcode": "8901719127106",
+            "sourceRow": 204,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 12
+          },
+          {
+            "hsn": null,
+            "mrp": 106,
+            "rsp": 106,
+            "uom": null,
+            "article": "PATANJALI KESH KANTI REETHA SHAMPOO 180ML",
+            "barcode": "8904422708860",
+            "sourceRow": 205,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 6
+          },
+          {
+            "hsn": null,
+            "mrp": 110,
+            "rsp": 110,
+            "uom": null,
+            "article": "PATANJALI KESH KANTI REETHA SHAMPOO 180ML",
+            "barcode": "8904422708914",
+            "sourceRow": 206,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 12
+          },
+          {
+            "hsn": null,
+            "mrp": 20,
+            "rsp": 20,
+            "uom": null,
+            "article": "PEARS P&G SOAP 60GM",
+            "barcode": "8909106093829",
+            "sourceRow": 207,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 276
+          },
+          {
+            "hsn": null,
+            "mrp": 180,
+            "rsp": 144,
+            "uom": null,
+            "article": "PEARS POMEGRANATE B WASH 250ML",
+            "barcode": "8901030753985",
+            "sourceRow": 208,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 3
+          },
+          {
+            "hsn": null,
+            "mrp": 211,
+            "rsp": 188,
+            "uom": null,
+            "article": "PEARS PURE & GENTLE SOAP 3*125GM",
+            "barcode": "8901030771293",
+            "sourceRow": 209,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 40
+          },
+          {
+            "hsn": null,
+            "mrp": 260,
+            "rsp": 195,
+            "uom": null,
+            "article": "PONDS COLD CRM HNY & MILK 55ML",
+            "barcode": "8909106063860",
+            "sourceRow": 210,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 9
+          },
+          {
+            "hsn": null,
+            "mrp": 390,
+            "rsp": 220,
+            "uom": null,
+            "article": "POSTLINE FILTERED GROUNDNUT OIL BTL 1LTR",
+            "barcode": "8906013662049",
+            "sourceRow": 211,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 12
+          },
+          {
+            "hsn": null,
+            "mrp": 140,
+            "rsp": 94,
+            "uom": null,
+            "article": "RAJGIRA ATTA 500GM",
+            "barcode": "8908003142142",
+            "sourceRow": 212,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 2
+          },
+          {
+            "hsn": null,
+            "mrp": 150,
+            "rsp": 150,
+            "uom": null,
+            "article": "RED LABEL NATURAL REFILL 250GM",
+            "barcode": "8901030882555",
+            "sourceRow": 213,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 96
+          },
+          {
+            "hsn": null,
+            "mrp": 560,
+            "rsp": 425,
+            "uom": null,
+            "article": "RED LABEL POUCH 1KG",
+            "barcode": "8901030877148",
+            "sourceRow": 214,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 60
+          },
+          {
+            "hsn": null,
+            "mrp": 175,
+            "rsp": 170,
+            "uom": null,
+            "article": "RIN ADVANCE BAR 6*250G",
+            "barcode": "8909106016248",
+            "sourceRow": 215,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 10
+          },
+          {
+            "hsn": null,
+            "mrp": 195,
+            "rsp": 159,
+            "uom": null,
+            "article": "RUCHI STAR SOYA OIL 1LTR",
+            "barcode": "8906032011347",
+            "sourceRow": 216,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 24
+          },
+          {
+            "hsn": null,
+            "mrp": 876,
+            "rsp": 876,
+            "uom": null,
+            "article": "RUCHI STAR SOYA OIL 4KG",
+            "barcode": "8904422713390",
+            "sourceRow": 217,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 1
+          },
+          {
+            "hsn": null,
+            "mrp": 20,
+            "rsp": 20,
+            "uom": null,
+            "article": "SAFFOLA OATS CLASSIC MASALA 38GM",
+            "barcode": "8901088068734",
+            "sourceRow": 218,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 6
+          },
+          {
+            "hsn": null,
+            "mrp": 150,
+            "rsp": 148,
+            "uom": null,
+            "article": "SANCHI GHEE 200GM",
+            "barcode": "8906069960618",
+            "sourceRow": 219,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 4
+          },
+          {
+            "hsn": null,
+            "mrp": 350,
+            "rsp": 345,
+            "uom": null,
+            "article": "SANCHI GHEE 500GM",
+            "barcode": "8906069960601",
+            "sourceRow": 220,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 8
+          },
+          {
+            "hsn": null,
+            "mrp": 152,
+            "rsp": 110,
+            "uom": null,
+            "article": "SHANKER PAPPAD 400GM",
+            "barcode": "54003",
+            "sourceRow": 221,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 2
+          },
+          {
+            "hsn": null,
+            "mrp": 240,
+            "rsp": 219,
+            "uom": null,
+            "article": "SIKKA OIL BOTTLE 1LTR",
+            "barcode": "8908001776042",
+            "sourceRow": 222,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 12
+          },
+          {
+            "hsn": null,
+            "mrp": 65,
+            "rsp": 52,
+            "uom": null,
+            "article": "SINGARA ATTA 250 GM",
+            "barcode": "8908003142302",
+            "sourceRow": 223,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 1
+          },
+          {
+            "hsn": null,
+            "mrp": 50,
+            "rsp": 38,
+            "uom": null,
+            "article": "SIVEYA 400GM",
+            "barcode": "A108298",
+            "sourceRow": 224,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 1
+          },
+          {
+            "hsn": null,
+            "mrp": 99,
+            "rsp": 87,
+            "uom": null,
+            "article": "STORIA COCONUT WATER 750ML",
+            "barcode": "8904272601311",
+            "sourceRow": 225,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 60
+          },
+          {
+            "hsn": null,
+            "mrp": 10,
+            "rsp": 10,
+            "uom": null,
+            "article": "SUNRISE COFFEE POUCH 5G",
+            "barcode": "89081211",
+            "sourceRow": 226,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 120
+          },
+          {
+            "hsn": null,
+            "mrp": 60,
+            "rsp": 39,
+            "uom": null,
+            "article": "SUNSHINE PHENYAL 1LTR",
+            "barcode": "A195818",
+            "sourceRow": 227,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 3
+          },
+          {
+            "hsn": null,
+            "mrp": 250,
+            "rsp": 149,
+            "uom": null,
+            "article": "SUNSHINE PHENYAL 5LTR",
+            "barcode": "A195744",
+            "sourceRow": 228,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 1
+          },
+          {
+            "hsn": null,
+            "mrp": 199,
+            "rsp": 149,
+            "uom": null,
+            "article": "SUNSHINE TOILET CLEANER 1LTR",
+            "barcode": "A23215318",
+            "sourceRow": 229,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 30
+          },
+          {
+            "hsn": null,
+            "mrp": 385,
+            "rsp": 385,
+            "uom": null,
+            "article": "SUNSILK BLACK SHINE SHAMPOO 360ML",
+            "barcode": "8909106023772",
+            "sourceRow": 230,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 6
+          },
+          {
+            "hsn": null,
+            "mrp": 173,
+            "rsp": 155,
+            "uom": null,
+            "article": "SUNSILK BLACK SHP 180ML",
+            "barcode": "8909106023758",
+            "sourceRow": 231,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 12
+          },
+          {
+            "hsn": null,
+            "mrp": 385,
+            "rsp": 385,
+            "uom": null,
+            "article": "SUNSILK THICK & LONG SHAMPOO 360ML",
+            "barcode": "8909106034174",
+            "sourceRow": 232,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 5
+          },
+          {
+            "hsn": null,
+            "mrp": 173,
+            "rsp": 155,
+            "uom": null,
+            "article": "SUNSILK THICK&LONG SHAMPOO 180ML",
+            "barcode": "8909106034167",
+            "sourceRow": 233,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 7
+          },
+          {
+            "hsn": null,
+            "mrp": 169,
+            "rsp": 169,
+            "uom": null,
+            "article": "SURF EXCEL MATIC LIQUID FRONT LOAD 1LTR",
+            "barcode": "8909106051102",
+            "sourceRow": 234,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 12
+          },
+          {
+            "hsn": null,
+            "mrp": 415,
+            "rsp": 375,
+            "uom": null,
+            "article": "SURF EXCEL MATIC LIQUID FRONT LOAD 2LTR",
+            "barcode": "8909106050488",
+            "sourceRow": 235,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 42
+          },
+          {
+            "hsn": null,
+            "mrp": 415,
+            "rsp": 375,
+            "uom": null,
+            "article": "SURF EXCEL MATIC LIQUID FRONT LOAD 2LTR",
+            "barcode": "8909106086616",
+            "sourceRow": 236,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 6
+          },
+          {
+            "hsn": null,
+            "mrp": 383,
+            "rsp": 352,
+            "uom": null,
+            "article": "SURF EXCEL MATIC LIQUID TOP LOAD 2LTR",
+            "barcode": "8909106086609",
+            "sourceRow": 237,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 18
+          },
+          {
+            "hsn": null,
+            "mrp": 555,
+            "rsp": 520,
+            "uom": null,
+            "article": "SURF EXCEL MATIC TOP -LOAD 2KG",
+            "barcode": "8901030523885",
+            "sourceRow": 238,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 15
+          },
+          {
+            "hsn": null,
+            "mrp": 185,
+            "rsp": 185,
+            "uom": null,
+            "article": "TAJ MAHAL REFILL 250GM",
+            "barcode": "8901030658754",
+            "sourceRow": 239,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 24
+          },
+          {
+            "hsn": null,
+            "mrp": 150,
+            "rsp": 75,
+            "uom": null,
+            "article": "TASTY PASTE GINGER GARLIC 1KG",
+            "barcode": "8901044483700",
+            "sourceRow": 240,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 30
+          },
+          {
+            "hsn": null,
+            "mrp": 34,
+            "rsp": 34,
+            "uom": null,
+            "article": "TATA SALT 1KG",
+            "barcode": "8904043901015",
+            "sourceRow": 241,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 3
+          },
+          {
+            "hsn": null,
+            "mrp": 260,
+            "rsp": 260,
+            "uom": null,
+            "article": "TATA TEA AGNI 1KG",
+            "barcode": "8901052005048",
+            "sourceRow": 242,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 48
+          },
+          {
+            "hsn": null,
+            "mrp": 350,
+            "rsp": 249,
+            "uom": null,
+            "article": "TILONI TIL OIL 1 LTR",
+            "barcode": "8906013663947",
+            "sourceRow": 243,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 8
+          },
+          {
+            "hsn": null,
+            "mrp": 180,
+            "rsp": 127,
+            "uom": null,
+            "article": "TILONI TIL OIL 500ML",
+            "barcode": "8906013663923",
+            "sourceRow": 244,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 44
+          },
+          {
+            "hsn": null,
+            "mrp": 95,
+            "rsp": 62,
+            "uom": null,
+            "article": "TILONI TIL OIL200 ML",
+            "barcode": "8906013663916",
+            "sourceRow": 245,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 6
+          },
+          {
+            "hsn": null,
+            "mrp": 90,
+            "rsp": 90,
+            "uom": null,
+            "article": "UJALA BLUE LIQUID 250ML",
+            "barcode": "8902102194934",
+            "sourceRow": 246,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 1
+          },
+          {
+            "hsn": null,
+            "mrp": 75,
+            "rsp": 54,
+            "uom": null,
+            "article": "VARLAKSHMI SABUDANA 500GM",
+            "barcode": "8906022340112",
+            "sourceRow": 247,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 40
+          },
+          {
+            "hsn": null,
+            "mrp": 580,
+            "rsp": 580,
+            "uom": null,
+            "article": "VASELINE DEEP MOISTURE 400ML",
+            "barcode": "8909106093577",
+            "sourceRow": 248,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 36
+          },
+          {
+            "hsn": null,
+            "mrp": 445,
+            "rsp": 430,
+            "uom": null,
+            "article": "VIM DROP LIQUID LEMON POUCH 2LTR",
+            "barcode": "8909106017948",
+            "sourceRow": 249,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 6
+          },
+          {
+            "hsn": null,
+            "mrp": 2800,
+            "rsp": 2355,
+            "uom": null,
+            "article": "VITAL JAR OIL 13.5KG",
+            "barcode": "8906126890131",
+            "sourceRow": 250,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 3
+          },
+          {
+            "hsn": null,
+            "mrp": 200,
+            "rsp": 156,
+            "uom": null,
+            "article": "VITAL POUCH OIL 910G",
+            "barcode": "8906126890148",
+            "sourceRow": 251,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 48
+          },
+          {
+            "hsn": null,
+            "mrp": 1000,
+            "rsp": 812,
+            "uom": null,
+            "article": "VITAL SOYA OIL 5LTR",
+            "barcode": "8906126890353",
+            "sourceRow": 252,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 4
+          },
+          {
+            "hsn": null,
+            "mrp": 610,
+            "rsp": 610,
+            "uom": null,
+            "article": "WAGHBAKRI LEAF PACKET 1KG",
+            "barcode": "8901747000433",
+            "sourceRow": 253,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 18
+          },
+          {
+            "hsn": null,
+            "mrp": 155,
+            "rsp": 155,
+            "uom": null,
+            "article": "WAGHBAKRI LEAF POUCH 250GM",
+            "barcode": "8901747001553",
+            "sourceRow": 254,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 48
+          },
+          {
+            "hsn": null,
+            "mrp": 170,
+            "rsp": 170,
+            "uom": null,
+            "article": "WAGHBAKRI SPECIAL MASALA 250 GM",
+            "barcode": "8901747002093",
+            "sourceRow": 255,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 12
+          },
+          {
+            "hsn": null,
+            "mrp": 625,
+            "rsp": 625,
+            "uom": null,
+            "article": "WAGHBAKRI TEA JAR 1KG",
+            "barcode": "8901747001515",
+            "sourceRow": 256,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 4
+          },
+          {
+            "hsn": null,
+            "mrp": 305,
+            "rsp": 305,
+            "uom": null,
+            "article": "WAGHBAKRI TEA PACKET 500GM",
+            "barcode": "8901747001546",
+            "sourceRow": 257,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 30
+          },
+          {
+            "hsn": null,
+            "mrp": 155,
+            "rsp": 155,
+            "uom": null,
+            "article": "WAGHBAKRI TEA REFILL 250GM",
+            "barcode": "8901747001539",
+            "sourceRow": 258,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 24
+          },
+          {
+            "hsn": null,
+            "mrp": 305,
+            "rsp": 305,
+            "uom": null,
+            "article": "WAGHBAKRI TEA REFILL 500GM",
+            "barcode": "8901747001522",
+            "sourceRow": 259,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 18
+          },
+          {
+            "hsn": null,
+            "mrp": 33,
+            "rsp": 33,
+            "uom": null,
+            "article": "WEIKFIELD CORNFLOUR 100GM",
+            "barcode": "8901808000044",
+            "sourceRow": 260,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 20
+          },
+          {
+            "hsn": null,
+            "mrp": 80,
+            "rsp": 80,
+            "uom": null,
+            "article": "WEIKFIELD CUSTARD VANILA 200GM",
+            "barcode": "8901808000747",
+            "sourceRow": 261,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 4
+          }
+        ],
+        "sha256": "a45e340916f8fb3d3ac827435025a9a07563d62941ecf32727307a6c04eca91e",
+        "markets": [
+          "New Market",
+          "Kolar",
+          "Awadhpuri",
+          "Indrapuri",
+          "Kohefiza"
+        ],
+        "version": 1,
+        "itemCount": 260,
+        "namespace": "genesis-backup",
+        "importedAt": "2026-11-28T12:38:25.186Z",
+        "importedBy": "Administrator",
+        "sourceFile": "GP CLOSING 28.11.26.xlsx",
+        "missingFields": [
+          "HSN",
+          "UOM"
+        ],
+        "sourceStockPoint": "GP",
+        "totalClosingQuantity": 10178
+      },
+      "source_xlsx_base64": "UEsDBBQABgAIAAAAIQBi7p1oXgEAAJAEAAATAAgCW0NvbnRlbnRfVHlwZXNdLnhtbCCiBAIooAAC\nAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\nAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\nAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\nAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\nAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\nAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\nAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\nAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\nAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACs\nlMtOwzAQRfdI/EPkLUrcskAINe2CxxIqUT7AxJPGqmNbnmlp/56J+xBCoRVqN7ESz9x7MvHNaLJu\nbbaCiMa7UgyLgcjAVV4bNy/Fx+wlvxcZknJaWe+gFBtAMRlfX41mmwCYcbfDUjRE4UFKrBpoFRY+\ngOOd2sdWEd/GuQyqWqg5yNvB4E5W3hE4yqnTEOPRE9RqaSl7XvPjLUkEiyJ73BZ2XqVQIVhTKWJS\nuXL6l0u+cyi4M9VgYwLeMIaQvQ7dzt8Gu743Hk00GrKpivSqWsaQayu/fFx8er8ojov0UPq6NhVo\nXy1bnkCBIYLS2ABQa4u0Fq0ybs99xD8Vo0zL8MIg3fsl4RMcxN8bZLqej5BkThgibSzgpceeRE85\nNyqCfqfIybg4wE/tYxx8bqbRB+QERfj/FPYR6brzwEIQycAhJH2H7eDI6Tt77NDlW4Pu8ZbpfzL+\nBgAA//8DAFBLAwQUAAYACAAAACEAtVUwI/QAAABMAgAACwAIAl9yZWxzLy5yZWxzIKIEAiigAAIA\nAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\nAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\nAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\nAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\nAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\nAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\nAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\nAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\nAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAKyS\nTU/DMAyG70j8h8j31d2QEEJLd0FIuyFUfoBJ3A+1jaMkG92/JxwQVBqDA0d/vX78ytvdPI3qyCH2\n4jSsixIUOyO2d62Gl/pxdQcqJnKWRnGs4cQRdtX11faZR0p5KHa9jyqruKihS8nfI0bT8USxEM8u\nVxoJE6UchhY9mYFaxk1Z3mL4rgHVQlPtrYawtzeg6pPPm3/XlqbpDT+IOUzs0pkVyHNiZ9mufMhs\nIfX5GlVTaDlpsGKecjoieV9kbMDzRJu/E/18LU6cyFIiNBL4Ms9HxyWg9X9atDTxy515xDcJw6vI\n8MmCix+o3gEAAP//AwBQSwMEFAAGAAgAAAAhAIE+lJfzAAAAugIAABoACAF4bC9fcmVscy93b3Jr\nYm9vay54bWwucmVscyCiBAEooAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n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\nhB4Z444U7Gua1Md9lWGR6oNHT+4/RTV8a6rn0uq5PvFspP9Vpw5674AovPa9F3LPJPQxCR/HWe3t\nfQ6s9B75AxP2JYTBjCdq6A0IP5cLuqtAHxlsgI+2v1PTsdQpL7Y/qkqiRz+DidmeUEnYqY18rfBJ\n/AlSp7C0YrknsH3+7XU/B/5D9fD6hzczH7+og84TgKc4g9vGAV5fBlQ4uhNCLxsHOL8MqHA0IJTM\nOMDFZUCFowGhW4wDvBkA9nsHBLpo+xOOPmFKdUfSZ59T6PU8HC8+NHCSg39rLwgE7XZ1vdjcpoEz\n91ZzZzrBobMIVxsnnK5Xm0268AJv/WVwu/qOu5W+DMKZxp8uGwo3MNERLHCJ9lTe9XOxPRh8UOda\nfTlwgfaQ+yKYeTeh7znpxPOd6QzNnflsEjpp6Aeb2XR1G6bhgHv4yjuY5/q+uc0p8uFSkgpTwo7+\n7ejfD2djWw0vGKFM0ZFw+5t28g8AAAD//wMAUEsDBBQABgAIAAAAIQDIODKyDScAABbTAAAYAAAA\neGwvd29ya3NoZWV0cy9zaGVldDEueG1snF1djxxHcnw34P9A7Lu00z1fPQTJg2amBRuwgYPPH88r\nciguRHKJ3ZV0Z8P/3dFV2bsVkZmt9Rnnk64zu6dzs6oiMysr+s2f/vrl86vfLvcPt3df315136+u\nXl2+vr/7cPv157dX//HvP343XL16eLz5+uHm893Xy9urv10erv707h//4c3vd/e/PHy6XB5f4Qlf\nH95efXp8/Pb6+vrh/afLl5uH7+++Xb5C8vHu/svNI/7n/c/XD9/uLzcfyk1fPl/3q9Xu+svN7der\n+oTX9y95xt3Hj7fvL+e7979+uXx9rA+5v3y+ecT7P3y6/fYwP+3L+5c87svN/S+/fvvu/d2Xb3jE\nT7efbx//Vh569erL+9f//PPXu/ubnz7D7r92m5v3r/56j//0+P/1/DPluvulL7fv7+8e7j4+fo8n\nX9d39uYfrg/XN++fnuTtf9Fjus31/eW328mBz4/q/75X6rZPz+qfH7b+Ox+2e3rY9Oe6f/3r7Ye3\nV/+zGo/bw+a8/u7Q7Vffbfph9d0Pw3b73Xo4bXbDaT+ujz/+79W7Nx9u4eHJqlf3l49vr37oXo/9\nrru6fvemjKD/vL38/tD8+6vHm5/+cvl8ef94wa90V6+mAfrT3d0vk+I/49IKz/x28/Xy6m9/+QY3\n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"
+    }
+  ],
+  "dcos": [
+    {
+      "id": "c2610edc-a7b6-4fde-9fcf-183c8748c02b",
+      "number": "DCO/GB00000001/26-27",
+      "request_key": "34db7b29-911a-4586-8ced-88049ce68856",
+      "request_hash": "1f8e084146ecb9a9e31002ccbe8aecc8ebfdd875379fd8caf017edea0ccb68e5",
+      "created_by_id": "6",
+      "created_at": "2026-11-28T13:27:53.294Z",
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "payload": {
+        "id": "c2610edc-a7b6-4fde-9fcf-183c8748c02b",
+        "lines": [
+          {
+            "hsn": null,
+            "mrp": 50,
+            "rsp": 38,
+            "uom": null,
+            "amount": 5662,
+            "article": "SIVEYA 400GM",
+            "barcode": "A108298",
+            "quantity": 149,
+            "sourceRow": 224,
+            "sourceSheet": "Sheet1",
+            "closingQuantity": 1
+          }
+        ],
+        "number": "DCO/GB00000001/26-27",
+        "source": "GP",
+        "draftId": "2aceb363-fe3a-4b9e-8dc6-c0d82f91b74b",
+        "remarks": "",
+        "createdAt": "2026-11-28T13:27:53.294Z",
+        "createdBy": "Mr. Pathak",
+        "datasetId": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+        "createdById": 6,
+        "destination": "New Market",
+        "totalAmount": 5662,
+        "totalQuantity": 149,
+        "createdByUsername": "pathak"
+      }
+    }
+  ],
+  "drafts": [
+    {
+      "id": "2aceb363-fe3a-4b9e-8dc6-c0d82f91b74b",
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "created_by_id": "6",
+      "created_at": "2026-11-28T13:25:55.771Z",
+      "updated_at": "2026-11-28T13:27:53.294Z",
+      "payload": {
+        "id": "2aceb363-fe3a-4b9e-8dc6-c0d82f91b74b",
+        "dcoId": "c2610edc-a7b6-4fde-9fcf-183c8748c02b",
+        "lines": [
+          {
+            "barcode": "A108298",
+            "quantity": 149
+          }
+        ],
+        "status": "Completed",
+        "remarks": "",
+        "version": 3,
+        "createdAt": "2026-11-28T13:25:55.771Z",
+        "createdBy": "Mr. Pathak",
+        "datasetId": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+        "updatedAt": "2026-11-28T13:27:53.294Z",
+        "createdById": 6,
+        "destination": "New Market",
+        "createdByUsername": "pathak"
+      }
+    },
+    {
+      "id": "8a188350-98bf-450d-bef0-9336ba3449cd",
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "created_by_id": "6",
+      "created_at": "2026-11-28T13:51:09.985Z",
+      "updated_at": "2026-11-28T13:51:09.985Z",
+      "payload": {
+        "id": "8a188350-98bf-450d-bef0-9336ba3449cd",
+        "lines": [],
+        "status": "In Progress",
+        "remarks": "",
+        "version": 1,
+        "createdAt": "2026-11-28T13:51:09.985Z",
+        "createdBy": "Mr. Pathak",
+        "datasetId": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+        "updatedAt": "2026-11-28T13:51:09.985Z",
+        "createdById": 6,
+        "destination": "Kolar",
+        "createdByUsername": "pathak"
+      }
+    }
+  ],
+  "draftEvents": [
+    {
+      "id": "6ee762df-0233-48de-b2ab-11ca7bc8abbc",
+      "draft_id": "2aceb363-fe3a-4b9e-8dc6-c0d82f91b74b",
+      "at": "2026-11-28T13:25:55.771Z",
+      "payload": {
+        "at": "2026-11-28T13:25:55.771Z",
+        "id": "6ee762df-0233-48de-b2ab-11ca7bc8abbc",
+        "actor": "Mr. Pathak",
+        "after": {
+          "id": "2aceb363-fe3a-4b9e-8dc6-c0d82f91b74b",
+          "lines": [],
+          "status": "In Progress",
+          "remarks": "",
+          "version": 1,
+          "createdAt": "2026-11-28T13:25:55.771Z",
+          "createdBy": "Mr. Pathak",
+          "datasetId": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+          "updatedAt": "2026-11-28T13:25:55.771Z",
+          "createdById": 6,
+          "destination": "New Market",
+          "createdByUsername": "pathak"
+        },
+        "action": "Started",
+        "before": null,
+        "actorId": 6,
+        "actorUsername": "pathak"
+      }
+    },
+    {
+      "id": "a7a757d3-1db0-4a39-a739-9e3a19cf6556",
+      "draft_id": "2aceb363-fe3a-4b9e-8dc6-c0d82f91b74b",
+      "at": "2026-11-28T13:27:34.976Z",
+      "payload": {
+        "at": "2026-11-28T13:27:34.976Z",
+        "id": "a7a757d3-1db0-4a39-a739-9e3a19cf6556",
+        "actor": "Mr. Pathak",
+        "after": {
+          "id": "2aceb363-fe3a-4b9e-8dc6-c0d82f91b74b",
+          "lines": [
+            {
+              "barcode": "A108298",
+              "quantity": 149
+            }
+          ],
+          "status": "In Progress",
+          "remarks": "",
+          "version": 2,
+          "createdAt": "2026-11-28T13:25:55.771Z",
+          "createdBy": "Mr. Pathak",
+          "datasetId": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+          "updatedAt": "2026-11-28T13:27:34.976Z",
+          "createdById": 6,
+          "destination": "New Market",
+          "createdByUsername": "pathak"
+        },
+        "action": "Updated",
+        "before": {
+          "id": "2aceb363-fe3a-4b9e-8dc6-c0d82f91b74b",
+          "lines": [],
+          "status": "In Progress",
+          "remarks": "",
+          "version": 1,
+          "createdAt": "2026-11-28T13:25:55.771Z",
+          "createdBy": "Mr. Pathak",
+          "datasetId": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+          "updatedAt": "2026-11-28T13:25:55.771Z",
+          "createdById": 6,
+          "destination": "New Market",
+          "createdByUsername": "pathak"
+        },
+        "actorId": 6,
+        "actorUsername": "pathak"
+      }
+    },
+    {
+      "id": "1dcd4a9a-b72b-491b-b07d-764db02a7a70",
+      "draft_id": "2aceb363-fe3a-4b9e-8dc6-c0d82f91b74b",
+      "at": "2026-11-28T13:27:53.294Z",
+      "payload": {
+        "at": "2026-11-28T13:27:53.294Z",
+        "id": "1dcd4a9a-b72b-491b-b07d-764db02a7a70",
+        "actor": "Mr. Pathak",
+        "after": {
+          "id": "2aceb363-fe3a-4b9e-8dc6-c0d82f91b74b",
+          "dcoId": "c2610edc-a7b6-4fde-9fcf-183c8748c02b",
+          "lines": [
+            {
+              "barcode": "A108298",
+              "quantity": 149
+            }
+          ],
+          "status": "Completed",
+          "remarks": "",
+          "version": 3,
+          "createdAt": "2026-11-28T13:25:55.771Z",
+          "createdBy": "Mr. Pathak",
+          "datasetId": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+          "updatedAt": "2026-11-28T13:27:53.294Z",
+          "createdById": 6,
+          "destination": "New Market",
+          "createdByUsername": "pathak"
+        },
+        "action": "DCO Created",
+        "before": {
+          "id": "2aceb363-fe3a-4b9e-8dc6-c0d82f91b74b",
+          "lines": [
+            {
+              "barcode": "A108298",
+              "quantity": 149
+            }
+          ],
+          "status": "In Progress",
+          "remarks": "",
+          "version": 2,
+          "createdAt": "2026-11-28T13:25:55.771Z",
+          "createdBy": "Mr. Pathak",
+          "datasetId": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+          "updatedAt": "2026-11-28T13:27:34.976Z",
+          "createdById": 6,
+          "destination": "New Market",
+          "createdByUsername": "pathak"
+        },
+        "actorId": 6,
+        "actorUsername": "pathak"
+      }
+    },
+    {
+      "id": "e736d8c1-d146-454d-a8ca-6b9e7ffd0cee",
+      "draft_id": "8a188350-98bf-450d-bef0-9336ba3449cd",
+      "at": "2026-11-28T13:51:09.985Z",
+      "payload": {
+        "at": "2026-11-28T13:51:09.985Z",
+        "id": "e736d8c1-d146-454d-a8ca-6b9e7ffd0cee",
+        "actor": "Mr. Pathak",
+        "after": {
+          "id": "8a188350-98bf-450d-bef0-9336ba3449cd",
+          "lines": [],
+          "status": "In Progress",
+          "remarks": "",
+          "version": 1,
+          "createdAt": "2026-11-28T13:51:09.985Z",
+          "createdBy": "Mr. Pathak",
+          "datasetId": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+          "updatedAt": "2026-11-28T13:51:09.985Z",
+          "createdById": 6,
+          "destination": "Kolar",
+          "createdByUsername": "pathak"
+        },
+        "action": "Started",
+        "before": null,
+        "actorId": 6,
+        "actorUsername": "pathak"
+      }
+    }
+  ],
+  "stockBalances": [
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "30732045",
+      "opening_quantity": "200.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "4987176342652",
+      "opening_quantity": "1.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "5000394184459",
+      "opening_quantity": "132.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "54003",
+      "opening_quantity": "2.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "690225103121",
+      "opening_quantity": "8.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "690225104142",
+      "opening_quantity": "1.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "7622202225512",
+      "opening_quantity": "121.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "7622202852541",
+      "opening_quantity": "51.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "7622202852565",
+      "opening_quantity": "59.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8410125245170",
+      "opening_quantity": "24.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8801055724604",
+      "opening_quantity": "3.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8801055724611",
+      "opening_quantity": "3.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8850006958056",
+      "opening_quantity": "6.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8850006963104",
+      "opening_quantity": "2.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "89009758",
+      "opening_quantity": "1.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "89009949",
+      "opening_quantity": "36.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901030523885",
+      "opening_quantity": "15.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901030658754",
+      "opening_quantity": "24.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901030702679",
+      "opening_quantity": "12.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901030712999",
+      "opening_quantity": "48.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901030753985",
+      "opening_quantity": "3.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901030771293",
+      "opening_quantity": "40.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901030819414",
+      "opening_quantity": "3.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901030831690",
+      "opening_quantity": "9.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901030831706",
+      "opening_quantity": "15.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901030831720",
+      "opening_quantity": "6.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901030865855",
+      "opening_quantity": "36.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901030865862",
+      "opening_quantity": "6.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901030877148",
+      "opening_quantity": "60.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901030882555",
+      "opening_quantity": "96.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901030900105",
+      "opening_quantity": "17.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901030900112",
+      "opening_quantity": "6.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901030900297",
+      "opening_quantity": "6.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901030902369",
+      "opening_quantity": "66.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901030921797",
+      "opening_quantity": "9.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901030922787",
+      "opening_quantity": "36.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901030926532",
+      "opening_quantity": "3.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901030953217",
+      "opening_quantity": "6.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901030980053",
+      "opening_quantity": "3.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901030987007",
+      "opening_quantity": "18.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901044483700",
+      "opening_quantity": "30.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901052005048",
+      "opening_quantity": "48.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901058003000",
+      "opening_quantity": "24.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901058003017",
+      "opening_quantity": "72.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901058003079",
+      "opening_quantity": "48.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901058005080",
+      "opening_quantity": "48.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901058005653",
+      "opening_quantity": "30.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901058006025",
+      "opening_quantity": "36.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901058011746",
+      "opening_quantity": "6.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901058012637",
+      "opening_quantity": "60.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901058013658",
+      "opening_quantity": "6.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901058013665",
+      "opening_quantity": "3.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901058016178",
+      "opening_quantity": "3.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901058016222",
+      "opening_quantity": "48.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901058020021",
+      "opening_quantity": "20.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901058021950",
+      "opening_quantity": "36.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901058022216",
+      "opening_quantity": "24.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901058031232",
+      "opening_quantity": "96.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901058031287",
+      "opening_quantity": "3.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901058033045",
+      "opening_quantity": "150.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901058117226",
+      "opening_quantity": "20.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901063023901",
+      "opening_quantity": "72.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901063093287",
+      "opening_quantity": "60.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901063093690",
+      "opening_quantity": "20.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901063093713",
+      "opening_quantity": "120.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901063094253",
+      "opening_quantity": "72.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901063142657",
+      "opening_quantity": "54.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901063371255",
+      "opening_quantity": "144.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901063372023",
+      "opening_quantity": "96.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901063401136",
+      "opening_quantity": "1.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901063401143",
+      "opening_quantity": "6.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901088068734",
+      "opening_quantity": "6.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901103110233",
+      "opening_quantity": "119.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901103110295",
+      "opening_quantity": "6.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901103171319",
+      "opening_quantity": "24.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901131722309",
+      "opening_quantity": "32.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901138511838",
+      "opening_quantity": "1.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901138512187",
+      "opening_quantity": "25.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901207033209",
+      "opening_quantity": "48.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901207033377",
+      "opening_quantity": "11.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901262010016",
+      "opening_quantity": "150.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901262010023",
+      "opening_quantity": "30.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901262020015",
+      "opening_quantity": "43.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901262030151",
+      "opening_quantity": "4.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901262151429",
+      "opening_quantity": "60.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901262152211",
+      "opening_quantity": "60.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901262200189",
+      "opening_quantity": "30.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901262200196",
+      "opening_quantity": "30.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901314009319",
+      "opening_quantity": "12.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901314021540",
+      "opening_quantity": "12.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901314077783",
+      "opening_quantity": "24.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901314081025",
+      "opening_quantity": "12.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901314117274",
+      "opening_quantity": "12.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901314308009",
+      "opening_quantity": "12.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901314308108",
+      "opening_quantity": "30.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901314308177",
+      "opening_quantity": "26.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901314310033",
+      "opening_quantity": "36.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901314311832",
+      "opening_quantity": "4.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901314312822",
+      "opening_quantity": "20.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901314644435",
+      "opening_quantity": "24.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901314695543",
+      "opening_quantity": "72.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901314765321",
+      "opening_quantity": "18.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901314765352",
+      "opening_quantity": "24.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901314857644",
+      "opening_quantity": "60.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901314861245",
+      "opening_quantity": "48.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901314868091",
+      "opening_quantity": "18.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901314878427",
+      "opening_quantity": "54.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901396052005",
+      "opening_quantity": "17.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901396602132",
+      "opening_quantity": "1.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901499009791",
+      "opening_quantity": "1.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901499010704",
+      "opening_quantity": "1.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901719127106",
+      "opening_quantity": "12.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901719140419",
+      "opening_quantity": "20.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901725951306",
+      "opening_quantity": "2.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901747000433",
+      "opening_quantity": "18.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901747001515",
+      "opening_quantity": "4.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901747001522",
+      "opening_quantity": "18.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901747001539",
+      "opening_quantity": "24.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901747001546",
+      "opening_quantity": "30.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901747001553",
+      "opening_quantity": "48.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901747002093",
+      "opening_quantity": "12.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901786020508",
+      "opening_quantity": "5.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901786030507",
+      "opening_quantity": "15.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901786060504",
+      "opening_quantity": "30.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901786070503",
+      "opening_quantity": "30.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901786080502",
+      "opening_quantity": "40.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901786090501",
+      "opening_quantity": "25.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901786100507",
+      "opening_quantity": "30.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901786101009",
+      "opening_quantity": "1.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901786120505",
+      "opening_quantity": "20.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901786130504",
+      "opening_quantity": "25.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901786140503",
+      "opening_quantity": "10.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901786150502",
+      "opening_quantity": "10.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901786160501",
+      "opening_quantity": "25.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901786280254",
+      "opening_quantity": "52.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901786281008",
+      "opening_quantity": "10.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901786391011",
+      "opening_quantity": "71.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901786392018",
+      "opening_quantity": "60.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901786395019",
+      "opening_quantity": "7.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901786401017",
+      "opening_quantity": "45.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901786402014",
+      "opening_quantity": "5.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901786405015",
+      "opening_quantity": "8.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901786410507",
+      "opening_quantity": "68.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901786411009",
+      "opening_quantity": "67.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901786421015",
+      "opening_quantity": "51.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901786422012",
+      "opening_quantity": "25.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901786431014",
+      "opening_quantity": "20.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901786435012",
+      "opening_quantity": "15.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901786530502",
+      "opening_quantity": "20.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901786550500",
+      "opening_quantity": "48.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901808000044",
+      "opening_quantity": "20.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901808000747",
+      "opening_quantity": "4.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901842444415",
+      "opening_quantity": "4.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8901842444422",
+      "opening_quantity": "4.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8902102194934",
+      "opening_quantity": "1.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8904043901015",
+      "opening_quantity": "3.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8904271200935",
+      "opening_quantity": "8.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8904271201116",
+      "opening_quantity": "3.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8904271201130",
+      "opening_quantity": "3.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8904271201420",
+      "opening_quantity": "8.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8904271201840",
+      "opening_quantity": "8.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8904271202052",
+      "opening_quantity": "6.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8904271203103",
+      "opening_quantity": "6.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8904271203110",
+      "opening_quantity": "6.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8904271203127",
+      "opening_quantity": "6.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8904272601311",
+      "opening_quantity": "60.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8904422708860",
+      "opening_quantity": "6.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8904422708914",
+      "opening_quantity": "12.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8904422710979",
+      "opening_quantity": "14.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8904422713390",
+      "opening_quantity": "1.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8906004620263",
+      "opening_quantity": "24.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8906006430167",
+      "opening_quantity": "6.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8906006430211",
+      "opening_quantity": "6.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8906006430594",
+      "opening_quantity": "6.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8906006430624",
+      "opening_quantity": "2.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8906006432369",
+      "opening_quantity": "3.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8906006432376",
+      "opening_quantity": "3.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8906006432413",
+      "opening_quantity": "3.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8906006432420",
+      "opening_quantity": "3.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8906006432482",
+      "opening_quantity": "6.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8906006432499",
+      "opening_quantity": "6.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8906006432505",
+      "opening_quantity": "6.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8906006432512",
+      "opening_quantity": "6.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8906006432598",
+      "opening_quantity": "84.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8906007280129",
+      "opening_quantity": "4.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8906013662049",
+      "opening_quantity": "12.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8906013663916",
+      "opening_quantity": "6.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8906013663923",
+      "opening_quantity": "44.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8906013663947",
+      "opening_quantity": "8.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8906014013031",
+      "opening_quantity": "20.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8906014019019",
+      "opening_quantity": "24.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8906014019057",
+      "opening_quantity": "30.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8906014019064",
+      "opening_quantity": "1.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8906014646703",
+      "opening_quantity": "20.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8906014646727",
+      "opening_quantity": "22.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8906014765947",
+      "opening_quantity": "28.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8906014765961",
+      "opening_quantity": "28.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8906016579993",
+      "opening_quantity": "120.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8906020930094",
+      "opening_quantity": "20.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8906021331067",
+      "opening_quantity": "3.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8906021331357",
+      "opening_quantity": "45.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8906022340112",
+      "opening_quantity": "40.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8906026900022",
+      "opening_quantity": "362.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8906032011347",
+      "opening_quantity": "24.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8906035990014",
+      "opening_quantity": "29.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8906035990519",
+      "opening_quantity": "210.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8906035990526",
+      "opening_quantity": "64.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8906069960601",
+      "opening_quantity": "8.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8906069960618",
+      "opening_quantity": "4.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8906126890131",
+      "opening_quantity": "3.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8906126890148",
+      "opening_quantity": "48.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8906126890353",
+      "opening_quantity": "4.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8908001144773",
+      "opening_quantity": "120.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8908001776042",
+      "opening_quantity": "12.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8908002584103",
+      "opening_quantity": "40.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8908003142142",
+      "opening_quantity": "2.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8908003142302",
+      "opening_quantity": "1.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "89080146",
+      "opening_quantity": "12.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8908018853514",
+      "opening_quantity": "36.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8908018853521",
+      "opening_quantity": "60.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8908027851051",
+      "opening_quantity": "240.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "89080443",
+      "opening_quantity": "6.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "89080498",
+      "opening_quantity": "12.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "89080528",
+      "opening_quantity": "13.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "89080658",
+      "opening_quantity": "10.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "89080795",
+      "opening_quantity": "1560.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "89081211",
+      "opening_quantity": "120.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8909106016248",
+      "opening_quantity": "10.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8909106017948",
+      "opening_quantity": "6.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8909106022652",
+      "opening_quantity": "6.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8909106023758",
+      "opening_quantity": "12.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8909106023772",
+      "opening_quantity": "6.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8909106034167",
+      "opening_quantity": "7.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8909106034174",
+      "opening_quantity": "5.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8909106048591",
+      "opening_quantity": "156.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8909106050488",
+      "opening_quantity": "42.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8909106051102",
+      "opening_quantity": "12.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8909106058811",
+      "opening_quantity": "19.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8909106058828",
+      "opening_quantity": "33.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8909106059009",
+      "opening_quantity": "28.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8909106059160",
+      "opening_quantity": "17.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8909106059184",
+      "opening_quantity": "24.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8909106059610",
+      "opening_quantity": "12.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8909106059993",
+      "opening_quantity": "42.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8909106063860",
+      "opening_quantity": "9.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8909106071605",
+      "opening_quantity": "156.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8909106071728",
+      "opening_quantity": "77.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8909106078321",
+      "opening_quantity": "24.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8909106081000",
+      "opening_quantity": "69.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8909106086609",
+      "opening_quantity": "18.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8909106086616",
+      "opening_quantity": "6.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8909106093577",
+      "opening_quantity": "36.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8909106093829",
+      "opening_quantity": "276.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8909106098497",
+      "opening_quantity": "300.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8927050001325",
+      "opening_quantity": "12.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "8927100002623",
+      "opening_quantity": "9.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "A108298",
+      "opening_quantity": "1.000",
+      "dispatched_quantity": "149.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "A195744",
+      "opening_quantity": "1.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "A195818",
+      "opening_quantity": "3.000",
+      "dispatched_quantity": "0.000"
+    },
+    {
+      "dataset_id": "392cbbc5-64e8-43f0-811f-c1bcda1ab0bb",
+      "barcode": "A23215318",
+      "opening_quantity": "30.000",
+      "dispatched_quantity": "0.000"
+    }
+  ],
+  "stockMovements": []
+}

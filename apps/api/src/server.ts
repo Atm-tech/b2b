@@ -1,4 +1,5 @@
 import {createRetailerFinanceService} from './retailer-finance.js';
+import { createGenesisRouter, genesisBoundary } from "./genesis-routes.js";
 import {createOpenCaseService} from './whatsapp-open-cases.js';
 import {executeDatabaseTransaction} from './db.js';
 import { isWhatsAppWarehouseUser } from "./warehouse-order-visibility.js";
@@ -337,6 +338,9 @@ app.get("/goods-warrants/logo", (_req, res) => {
   res.sendFile(goodsWarrantLogoPath);
 });
 
+// Restricted operators cannot reach existing B2B reads or mutations, even by URL.
+app.use(genesisBoundary(getUserBySessionToken));
+app.use("/genesis-backup", createGenesisRouter({ getUserByToken: getUserBySessionToken, query: executeDatabaseQuery }));
 app.use("/guides", createGuideRouter({ isAdmin: isWhatsAppAdminUser, query: executeDatabaseQuery, getUserByToken: getUserBySessionToken }));
 
 app.post("/auth/login", async (req, res) => {

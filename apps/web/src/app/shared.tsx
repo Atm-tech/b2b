@@ -71,6 +71,7 @@ export function writeStoredJson(key: string, value: unknown) {
 }
 
 export type ViewKey =
+  | "GenesisBackup"
   | "Overview"
   | "Users"
   | "Warehouses"
@@ -98,6 +99,7 @@ export type ViewKey =
   | "Notes";
 
 export const roleViews: Record<UserRole, ViewKey[]> = {
+  "Genesis Operator": ["GenesisBackup"],
   Admin: ["Overview", "Users", "Warehouses", "Products", "Parties", "Purchase", "Sales", "WhatsApp", "Marketing", "Payments", "Receipts", "Ledger", "Stock", "Delivery", "VoiceTrainer", "Settings", "Notes"],
   "Warehouse Manager": ["Overview", "Receipts", "Stock", "Ledger", "Notes"],
   "Delivery Manager": ["Overview", "Delivery", "Ledger", "Notes"],
@@ -112,6 +114,7 @@ export const roleViews: Record<UserRole, ViewKey[]> = {
 };
 
 export const simpleRoleViews: Record<UserRole, ViewKey[]> = {
+  "Genesis Operator": ["GenesisBackup"],
   Admin: ["Overview", "Users", "Warehouses", "Products", "Purchase", "Sales", "WhatsApp", "Marketing", "Payments", "Receipts", "Ledger", "Stock", "Delivery", "VoiceTrainer", "Settings", "Notes"],
   "Warehouse Manager": ["Overview", "Receipts", "Stock"],
   "Delivery Manager": ["Overview", "Delivery"],
@@ -126,6 +129,7 @@ export const simpleRoleViews: Record<UserRole, ViewKey[]> = {
 };
 
 export const labels: Record<ViewKey, string> = {
+  GenesisBackup: "Genesis Backup",
   Overview: "Home",
   Users: "Users",
   Warehouses: "Warehouses",
@@ -288,7 +292,7 @@ export function displayLabel(view: ViewKey, user?: AppUser | null) {
 
 export function getVisibleViews(user: AppUser) {
   const roles = user.roles && user.roles.length > 0 ? user.roles : [user.role];
-  return Array.from(new Set(roles.flatMap((role) => roleViews[role] || [])));
+  return Array.from(new Set([...roles.flatMap((role) => roleViews[role] || []), ...(roles.includes("Admin") ? ["GenesisBackup" as ViewKey] : [])]));
 }
 
 export function shouldForceSimpleMode(user: AppUser | null) {
@@ -307,7 +311,7 @@ export function preferredSimpleMode(user: AppUser) {
 export function getVisibleViewsForMode(user: AppUser, simpleMode: boolean) {
   const roles = user.roles && user.roles.length > 0 ? user.roles : [user.role];
   const source = simpleMode || shouldForceSimpleMode(user) ? simpleRoleViews : roleViews;
-  return Array.from(new Set(roles.flatMap((role) => source[role] || [])));
+  return Array.from(new Set([...roles.flatMap((role) => source[role] || []), ...(roles.includes("Admin") ? ["GenesisBackup" as ViewKey] : [])]));
 }
 
 export function clearSessionState(setCurrentUser: React.Dispatch<React.SetStateAction<AppUser | null>>, setSessionToken: React.Dispatch<React.SetStateAction<string>>, setSnapshot: React.Dispatch<React.SetStateAction<AppSnapshot | null>>) {

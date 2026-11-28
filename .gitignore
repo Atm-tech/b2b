@@ -14,5 +14,6 @@ data/
 scripts/__pycache__/
 .chrome-sessions/
 uploads/
+.local/
 temp-*.csv
 temp-*.txt
