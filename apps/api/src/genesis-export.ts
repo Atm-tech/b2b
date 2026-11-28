@@ -7,17 +7,17 @@ const clean = (value: unknown) => String(value ?? "").replace(/[\t\r\n]/g," ");
 const timestamp = (value:string) => new Date(value).toLocaleString("en-GB",{timeZone:"Asia/Kolkata",hour12:false})+" IST";
 export function genesisExportRows(dcos:GenesisDco[], profile:GenesisExportProfile, headers:boolean):Row[] {
   const rows:Row[]=[];
-  const titles:Record<GenesisExportProfile,string[]>={ginesys:["DCO Number","Barcode","Quantity"],barcode:["Barcode","Quantity"],summary:["Barcode","Article","Quantity","Amount"],detailed:["DCO Number","Created at (IST)","Login ID","Prepared By","Market","Barcode","Article","Quantity","MRP","RSP","Amount"]};
+  const titles:Record<GenesisExportProfile,string[]>={ginesys:["DCO Number","Barcode","Quantity","Market"],barcode:["Barcode","Quantity","Market"],summary:["Barcode","Article","Quantity","Amount","Market"],detailed:["DCO Number","Created at (IST)","Login ID","Prepared By","Market","Barcode","Article","Quantity","MRP","RSP","Amount"]};
   if(headers)rows.push(titles[profile]);
-  const totals=new Map<string,{article:string;quantity:number;amount:number}>();
+  const totals=new Map<string,{barcode:string;market:string;article:string;quantity:number;amount:number}>();
   for(const dco of dcos)for(const line of [...dco.lines].sort((a,b)=>a.article.localeCompare(b.article,"en",{sensitivity:"base",numeric:true}))){
     if(!Number.isSafeInteger(line.quantity)||line.quantity<=0||line.barcode.includes("."))throw Error(`DCO ${dco.number} has a legacy decimal barcode or quantity. Review it before exporting; values will not be rounded.`);
-    if(profile==="ginesys")rows.push([dco.number,line.barcode,line.quantity]);
-    else if(profile==="barcode")rows.push([line.barcode,line.quantity]);
+    if(profile==="ginesys")rows.push([dco.number,line.barcode,line.quantity,dco.destination]);
+    else if(profile==="barcode")rows.push([line.barcode,line.quantity,dco.destination]);
     else if(profile==="detailed")rows.push([dco.number,timestamp(dco.createdAt),dco.createdByUsername||String(dco.createdById),dco.createdBy,dco.destination,line.barcode,line.article,line.quantity,line.mrp,line.rsp,line.amount]);
-    else {const before=totals.get(line.barcode)||{article:line.article,quantity:0,amount:0};before.quantity+=line.quantity;before.amount=Math.round((before.amount+line.amount)*100)/100;totals.set(line.barcode,before);}
+    else {const key=JSON.stringify([dco.destination,line.barcode]);const before=totals.get(key)||{barcode:line.barcode,market:dco.destination,article:line.article,quantity:0,amount:0};before.quantity+=line.quantity;before.amount=Math.round((before.amount+line.amount)*100)/100;totals.set(key,before);}
   }
-  if(profile==="summary")for(const [barcode,item] of [...totals.entries()].sort((a,b)=>a[1].article.localeCompare(b[1].article,"en",{sensitivity:"base",numeric:true})))rows.push([barcode,item.article,item.quantity,item.amount]);
+  if(profile==="summary")for(const [,item] of [...totals.entries()].sort((a,b)=>a[1].market.localeCompare(b[1].market)||a[1].article.localeCompare(b[1].article,"en",{sensitivity:"base",numeric:true})))rows.push([item.barcode,item.article,item.quantity,item.amount,item.market]);
   return rows;
 }
 export function genesisExportFile(dcos:GenesisDco[], profile:GenesisExportProfile, format:"txt"|"xlsx", headers:boolean):Buffer {

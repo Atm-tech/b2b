@@ -112,7 +112,7 @@ test("isolated PostgreSQL: atomic saves, retry, history, access, exports and com
     const combined=await request('/genesis-backup/exports','operator',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(exportBody)});
     assert.equal(combined.status,200);
     const combinedText=await combined.text();assert.ok(combinedText.includes(saved.number+'\tA108298\t3\r\n')&&combinedText.includes(finalized.number+'\t001234\t5\r\n'));
-    assert.ok(combinedText.trim().split('\r\n').every(row=>row.split('\t').length===3));
+    assert.ok(combinedText.trim().split('\r\n').every(row=>row.split('\t').length===4));
     assert.equal((await request('/genesis-backup/exports','other',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(exportBody)})).status,400);
     const separated=await request('/genesis-backup/exports','operator',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({...exportBody,split:true,format:'xlsx'})});
     assert.equal(separated.status,200);assert.equal(separated.headers.get('content-type'),'application/zip');

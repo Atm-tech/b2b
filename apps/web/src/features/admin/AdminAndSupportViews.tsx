@@ -206,7 +206,7 @@ export function ReturnsWorkspace({
           {mode === "Adhoc" ? <label className="wide-field">{side === "Purchase" ? "PO" : "SO"}<select value={linkedOrderId} onChange={(e) => { setLinkedOrderId(e.target.value); setLines([]); }}><option value="">Select</option>{orderGroups.map((group) => <option key={group.id} value={group.id}>{group.id}</option>)}</select></label> : null}
           <label className="wide-field">Search product<input value={productSearch} onChange={(e) => setProductSearch(e.target.value)} placeholder="Type product, brand, or SKU" /></label>
           <label className="wide-field">Note<input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Return note" /></label>
-          {mode === "Planned" ? <div className="payment-card-actions wide-field"><button className="ghost-button" type="button" onClick={addPlannedLine} disabled={!partyId || filteredPlannedProducts.length === 0}>Add product</button></div> : null}
+          {mode === "Planned" ? <div className="payment-card-actions wide-field bconnect-form-actions"><button className="ghost-button" type="button" onClick={addPlannedLine} disabled={!partyId || filteredPlannedProducts.length === 0}>Add product</button></div> : null}
           {mode === "Adhoc" && selectedGroup ? <div className="stack-list wide-field">
             {filteredSelectedGroupLines.length === 0 ? <div className="empty-card">No matching products in this {side === "Purchase" ? "PO" : "SO"}.</div> : filteredSelectedGroupLines.map((line) => <article className="list-card" key={line.id}><div className="payment-update-head"><div><strong>{productNameBySku(products, line.productSku)}</strong><p>{side === "Purchase" ? (line as PurchaseOrder).supplierName : (line as SalesOrder).shopName}</p></div><button className="ghost-button" type="button" onClick={() => addAdhocLine(line)}>Select item</button></div></article>)}
           </div> : null}
@@ -224,7 +224,7 @@ export function ReturnsWorkspace({
               {uploadingKey === line.clientKey ? <p className="small-label">Uploading photo...</p> : null}
             </article>)}
           </div>
-          <div className="payment-card-actions wide-field"><button className="primary-button" type="submit" disabled={!partyId || !warehouseId || lines.length === 0}>{side} return submit</button></div>
+          <div className="payment-card-actions wide-field bconnect-form-actions"><button className="primary-button" type="submit" disabled={!partyId || !warehouseId || lines.length === 0}>{side} return submit</button></div>
         </form>
       </Panel>}
       right={<Panel title={`${side} Return History`} eyebrow="Submitted by you">
@@ -1137,7 +1137,7 @@ export function GoodsWarrantView({
                 : `Amount split is not exact. ${formatCurrencyInr(totalAmountNumber)} cannot be divided cleanly into ${formatCurrencyInr(denominationAmountNumber)} vouchers.`}
             </div>
           ) : null}
-          <div className="payment-card-actions wide-field">
+          <div className="payment-card-actions wide-field bconnect-form-actions">
             <button className="primary-button" type="submit" disabled={!outletSelected || !hasExactDenominationSplit || receivedAmountNumber < 0}>Generate and print</button>
             <button className="ghost-button" type="button" onClick={resetForm}>Clear</button>
             <button className="ghost-button" type="button" onClick={() => void clearRegister()} disabled={snapshot.goodsWarrants.length === 0}>Remove old vouchers</button>
@@ -1179,7 +1179,7 @@ export function GoodsWarrantView({
                 <label>Valid through<input type="date" value={editDrafts[item.id]?.validThrough || today} onChange={(e) => setEditDraftValue(item.id, "validThrough", e.target.value)} /></label>
                 <label className="wide-field">Note<input value={editDrafts[item.id]?.note || ""} onChange={(e) => setEditDraftValue(item.id, "note", e.target.value)} /></label>
                 <div className="message wide-field">Bonus value: {formatCurrencyInr(Math.max(Number(editDrafts[item.id]?.amount || 0) - Number(editDrafts[item.id]?.receivedAmount || 0), 0))}</div>
-                <div className="payment-card-actions wide-field">
+                <div className="payment-card-actions wide-field bconnect-form-actions">
                   <button className="primary-button" type="button" onClick={() => void saveWarrantEdit(item.id)}>Save voucher</button>
                   <button className="ghost-button" type="button" onClick={() => setEditingWarrantId("")}>Cancel</button>
                 </div>
@@ -1345,7 +1345,7 @@ export function StandaloneExcelMaker() {
           <label>Reference no<input value={config.referenceNumber} placeholder="Optional fixed reference" onChange={(event) => setConfig((current) => ({ ...current, referenceNumber: event.target.value }))} /></label>
           <label className="wide-field">Remark<input value={config.remark} placeholder="Optional narration / remark" onChange={(event) => setConfig((current) => ({ ...current, remark: event.target.value }))} /></label>
           {makerError ? <p className="message error wide-field">{makerError}</p> : null}
-          <div className="payment-card-actions wide-field">
+          <div className="payment-card-actions wide-field bconnect-form-actions">
             <button className="primary-button" type="submit">Download Excel</button>
             <button className="ghost-button" type="button" onClick={addPartyRow}>Add party row</button>
             <button className="ghost-button" type="button" onClick={clearAllRows}>Clear rows</button>
@@ -1517,7 +1517,7 @@ export function ProductAdminView({
           <label>Tol. Kg<input type="number" step="any" value={productForm.toleranceKg} onChange={(event) => updateProductForm((current) => ({ ...current, toleranceKg: event.target.value }))} /></label>
           <label>Tol. %<input type="number" step="any" value={productForm.tolerancePercent} onChange={(event) => updateProductForm((current) => ({ ...current, tolerancePercent: event.target.value }))} /></label>
           <label>Warehouses<select multiple value={productForm.allowedWarehouseIds.length > 0 ? productForm.allowedWarehouseIds : prioritizeWarehouseIds(snapshot.warehouses.map((warehouse) => warehouse.id))} onChange={(event) => updateProductForm((current) => ({ ...current, allowedWarehouseIds: prioritizeWarehouseIds(Array.from(event.target.selectedOptions).map((option) => option.value)) }))}>{snapshot.warehouses.map((warehouse) => <option key={warehouse.id} value={warehouse.id}>{warehouse.name}</option>)}</select></label>
-          <div className="payment-card-actions wide-field">
+          <div className="payment-card-actions wide-field bconnect-form-actions">
             <button className="primary-button" type="submit">{selectedSku ? "Modify product" : "Create product"}</button>
             <button className="ghost-button" type="button" onClick={() => { setSelectedSku(""); setSkuSearch(""); setProductForm(emptyForm); }}>Clear form</button>
             {selectedSku ? <button className="ghost-button danger-button" type="button" onClick={() => { onDelete(selectedSku); setSelectedSku(""); setSkuSearch(""); setProductForm(emptyForm); }}>Delete product</button> : null}

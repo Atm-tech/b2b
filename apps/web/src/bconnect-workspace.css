@@ -1,0 +1,200 @@
+/* Shared operations styling, based on the Genesis workspace. */
+.app-shell {
+  --panel: #fff;
+  --line: #dce6ec;
+  --muted: #52677a;
+  --brand: #087f7b;
+  --brand-soft: #e6f5f2;
+  --glass-shadow: 0 8px 26px #173b4c0b;
+  --radius-panel: 22px;
+  --radius-card: 14px;
+  color: #162d43;
+  background: #eff4f8;
+  min-height: 100dvh;
+}
+.app-shell .app-topbar {
+  background: #fff;
+  color: #162d43;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  box-shadow: var(--glass-shadow);
+  padding: 18px 24px;
+  gap: 16px;
+}
+.app-shell .app-topbar-copy strong { color: #162d43; font-size: clamp(21px, 2vw, 30px); line-height: 1.25; }
+.app-shell .app-topbar-copy p { color: var(--muted); margin: 6px 0 0; }
+.app-shell .app-topbar-copy .small-label,
+.app-shell .content-shell .eyebrow {
+  display: inline-block;
+  width: fit-content;
+  color: #087f7b;
+  background: #e4f2f1;
+  border-radius: 999px;
+  padding: 5px 10px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .07em;
+}
+.app-shell .hero-compact { display: none; }
+.app-shell .workspace-shell { gap: 18px; align-items: start; }
+.app-shell .content-shell { min-width: 0; gap: 18px; }
+.app-shell .content-shell .panel {
+  background: #fff;
+  background-image: none;
+  border: 1px solid #e0e9ef;
+  border-radius: 22px;
+  box-shadow: 0 8px 26px #173b4c09;
+  padding: 22px;
+  min-width: 0;
+  color: #162d43;
+  backdrop-filter: none;
+}
+.app-shell .content-shell .section-head { margin-bottom: 18px; align-items: center; gap: 14px; }
+.app-shell .content-shell :is(h1,h2,h3) { color: #162d43; line-height: 1.3; overflow-wrap: anywhere; }
+.app-shell .content-shell .section-head h2 { font-size: clamp(19px,1.5vw,24px); margin: 8px 0 0; }
+.app-shell .sidebar {
+  background: #103a48;
+  color: #fff;
+  border: 1px solid #207f86;
+  box-shadow: 0 8px 26px #103a4814;
+  border-radius: 20px;
+  padding: 18px 12px;
+}
+.app-shell .sidebar .sidebar-head { padding: 0 10px 12px; }
+.app-shell .sidebar .sidebar-head :is(h2,.eyebrow) { color: #e4f3f5; }
+.app-shell .sidebar .side-nav { gap: 7px; }
+.app-shell .sidebar .tab-button {
+  border: 1px solid transparent;
+  border-radius: 11px;
+  background: transparent;
+  box-shadow: none;
+  color: #d0e6ec;
+  min-height: 46px;
+  padding: 11px 12px;
+  text-align: left;
+}
+.app-shell .sidebar .tab-button :is(small,span) { color: inherit; }
+.app-shell .sidebar .tab-button:is(:hover,:focus-visible) { background: #1c5260; color: #fff; }
+.app-shell .sidebar .tab-button:is(.active,[aria-current="page"]) { background: #e9faf6; color: #075e5c; border-color: #7ed1c1; }
+.app-shell :is(.primary-button,.ghost-button) {
+  min-height: 44px;
+  padding: 11px 16px;
+  border-radius: 11px;
+  line-height: 1.3;
+  font-size: 14px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  box-sizing: border-box;
+  text-align: center;
+  box-shadow: none;
+  white-space: normal;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+.app-shell .primary-button { background: #087f7b; border: 1px solid #087f7b; color: #fff; }
+.app-shell .primary-button:hover:not(:disabled) { background: #066965; border-color: #066965; transform: none; }
+.app-shell .ghost-button { background: #f5fafc; border: 1px solid #ccdae4; color: #234c5b; }
+.app-shell .ghost-button:hover:not(:disabled) { background: #e8f3f5; border-color: #87b9bc; transform: none; }
+.app-shell button:disabled { cursor: not-allowed; opacity: .5; }
+.app-shell :is(button,input,select,textarea,[tabindex]):focus-visible { outline: 3px solid #16a99b; outline-offset: 3px; }
+.app-shell .content-shell :is(.form-grid,.form-shell) { gap: 16px; align-items: start; }
+.app-shell .content-shell :is(.form-grid,.form-shell) label { gap: 7px; color: #29485d; font-size: 14px; font-weight: 650; min-width: 0; }
+.app-shell .content-shell :is(input,select,textarea):not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]) {
+  border: 1px solid #b7c9d4;
+  border-radius: 9px;
+  background: #fff;
+  color: #162d43;
+  box-shadow: none;
+  min-height: 44px;
+  padding: 11px 12px;
+  font: inherit;
+  box-sizing: border-box;
+  max-width: 100%;
+}
+.app-shell .content-shell input::placeholder,
+.app-shell .content-shell textarea::placeholder { color: #718495; opacity: 1; }
+.app-shell .content-shell :is(input,select,textarea):disabled { background: #f1f5f8; color: #617486; }
+.app-shell .content-shell :is(input[type="checkbox"],input[type="radio"]) { accent-color: #087f7b; min-width: 18px; min-height: 18px; }
+.app-shell .content-shell :is(.payment-card-actions,.settings-line,.segmented-tabs) { gap: 10px; align-items: center; }
+.app-shell .content-shell :is(.payment-card-actions,.settings-line) { flex-wrap: wrap; }
+.app-shell .content-shell .form-grid > :is(.primary-button,.ghost-button) { align-self: end; min-height: 46px; }
+.app-shell .content-shell .collapsible-trigger { padding: 0; border: 0; background: none; box-shadow: none; gap: 14px; text-align: left; width: 100%; }
+.app-shell .content-shell .collapsible-icon { flex: none; border-radius: 8px; padding: 8px 12px; background: #eef6f8; color: #08726d; font-size: 12px; }
+.app-shell .content-shell .collapsible-body { margin-top: 20px; border-top: 1px solid #e1eaf0; padding-top: 18px; }
+.app-shell .content-shell .metric-card { text-align: left; border-left: 4px solid #168d88; min-height: 132px; }
+.app-shell .content-shell .metric-card strong { font-size: clamp(24px,2.5vw,36px); color: #162d43; }
+.app-shell .content-shell .metric-card.tone-danger { border-left-color: #c42d2d; }
+.app-shell .content-shell .metric-card.tone-pending { border-left-color: #c08a1f; }
+.app-shell .content-shell .metric-card.tone-good { border-left-color: #258254; }
+.app-shell .content-shell .metric-card p { color: #52677a; }
+.app-shell .content-shell .metric-card-hint { color: #087f7b; font-size: 12px; }
+.app-shell .content-shell .table-wrap { max-width: 100%; overflow: auto; border: 1px solid #dce6ec; border-radius: 12px; overscroll-behavior-inline: contain; }
+.app-shell .content-shell .table-wrap table { width: 100%; border-collapse: collapse; margin: 0; font-size: 14px; }
+.app-shell .content-shell table th { background: #e9f0f5; color: #365368; text-align: left; padding: 13px 12px; font-size: 12px; font-weight: 750; white-space: nowrap; border-bottom: 1px solid #d0dee8; }
+.app-shell .content-shell table td { padding: 12px; border-bottom: 1px solid #e1eaf0; vertical-align: middle; line-height: 1.5; }
+.app-shell .content-shell tbody tr:nth-child(even) { background: #f8fbfd; }
+.app-shell .content-shell tbody tr:hover { background: #eff8f7; }
+.bconnect-table-tools { display: flex; align-items: end; flex-wrap: wrap; gap: 12px; margin-top: 16px; }
+.bconnect-table-tools label { display: grid; gap: 6px; flex: 1 1 220px; max-width: 440px; font-size: 13px; font-weight: 650; }
+.bconnect-table-tools input { width: 100%; }
+.bconnect-table-tools [role="status"] { color: #52677a; font-size: 13px; padding-bottom: 12px; }
+.bconnect-empty-state { padding: 28px 16px !important; text-align: center; color: #52677a; }
+.app-shell .content-shell :is(.empty-card,.message) { border-radius: 12px; padding: 16px; box-shadow: none; }
+.app-shell .content-shell .empty-card { background: #f5f9fc; border: 1px dashed #bfd1dc; color: #52677a; }
+.app-shell .content-shell .message.error { background: #fff0ef; border: 1px solid #f0c9c4; color: #972b26; }
+.app-shell .content-shell .message.success { background: #e8f7ee; border: 1px solid #c4e5d3; color: #175a35; }
+/* Existing editor actions remain native form controls with their original handlers. */
+.app-shell .content-shell .bconnect-form-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 14px;
+  margin-top: 12px;
+  border: 1px solid #207f86;
+  border-radius: 16px;
+  background: #103a48;
+  color: #fff;
+}
+.app-shell .content-shell .bconnect-form-actions > button { flex: 1 1 140px; min-height: 48px; }
+.app-shell .content-shell .bconnect-form-actions > .primary-button { background: #0fa393; border-color: #34bcae; flex-grow: 2; }
+.app-shell .content-shell .bconnect-form-actions > .order-cancel-button { margin-left: 0; background: #fff1ef; color: #a32b24; border: 1px solid #efc0b9; }
+@media(max-width: 760px) {
+  .app-shell .app-topbar { padding: 16px; border-radius: 18px; }
+  .app-shell .app-topbar-copy strong { font-size: 21px; }
+  .app-shell .content-shell .panel { padding: 16px; border-radius: 18px; }
+  .app-shell .content-shell .form-grid { grid-template-columns: minmax(0,1fr); }
+  .app-shell .content-shell .form-grid > * { min-width: 0; }
+  .app-shell .content-shell .form-grid > label { grid-column: 1 / -1; }
+  .app-shell .content-shell .payment-card-actions > :is(.primary-button,.ghost-button) { flex: 1 1 120px; }
+  .app-shell .content-shell table th,.app-shell .content-shell table td { padding: 11px 10px; }
+  .bconnect-table-tools label { max-width: none; }
+  .app-shell .content-shell .bconnect-form-actions { gap: 8px; padding: 10px; }
+  .app-shell .content-shell .bconnect-form-actions > button { flex-basis: calc(50% - 8px); }
+}
+@media print {
+  .bconnect-table-tools,.bconnect-form-actions { display: none !important; }
+  .app-shell,.app-shell .content-shell .panel { background: white; box-shadow: none; }
+  .app-shell .content-shell .table-wrap { overflow: visible; border: 0; }
+}
+
+.app-shell .sidebar .sidebar-head .eyebrow{background:#1c5260;color:#d0e6ec;border-radius:999px;padding:5px 10px}
+.app-shell .content-shell .metric-card{background:#fff!important}
+
+.app-shell{align-content:start}
+.app-shell .app-topbar{align-self:start;height:auto;min-height:0}
+.bconnect-module-picker{display:none}
+@media(max-width:760px){
+ .app-shell .app-topbar{display:flex;flex-wrap:wrap;align-items:center;gap:12px;position:relative;top:auto}
+ .app-shell .app-topbar-copy{order:0;flex:1;min-width:0;text-align:left;justify-self:auto}
+ .app-shell .app-topbar-copy strong{display:block;max-width:none;white-space:normal;overflow:visible;font-size:22px}
+ .app-shell .app-topbar-copy .small-label{display:inline-block}
+ .app-shell .app-topbar-logo{display:none}
+ .app-shell .app-topbar .hero-top-actions{order:1;position:static;margin:0;width:auto;min-width:0;display:flex;align-items:center}
+ .app-shell .app-topbar .sidebar-toggle{display:none}
+ .app-shell .bconnect-module-picker{display:grid;order:2;flex-basis:100%;gap:6px;color:#52677a;font-size:12px;font-weight:650}
+ .bconnect-module-picker select{width:100%;min-height:44px;padding:10px;border:1px solid #b7c9d4;border-radius:9px;background:#f7fbfd;color:#162d43;font:inherit;font-size:14px}
+}

@@ -167,7 +167,7 @@ export function WarehouseOperationsView({
                 <label>Weighing photo<input type="file" accept="image/*" onChange={(e) => void uploadWeighingProof(order.id, e.target.files?.[0] || null, "incoming")} /></label>
                 <label className="wide-field">Proof name<input value={draft.weighingProofName} onChange={(e) => setIncomingDrafts((current) => ({ ...current, [order.id]: { ...draft, weighingProofName: e.target.value } }))} /></label>
                 <label className="wide-field">Note<input value={draft.note} onChange={(e) => setIncomingDrafts((current) => ({ ...current, [order.id]: { ...draft, note: e.target.value } }))} placeholder="Complete or partial receiving note" /></label>
-                <div className="payment-card-actions wide-field">
+                <div className="payment-card-actions wide-field bconnect-form-actions">
                   <span className="small-label">{Number(draft.receivedQuantity || 0) < pendingQty ? `Partial receive: ${pendingQty - Number(draft.receivedQuantity || 0)} pending` : "Complete receive"}</span>
                   <button className="primary-button" type="submit">{Number(draft.receivedQuantity || 0) < pendingQty ? "Receive partial" : "Receive complete"}</button>
                 </div>
@@ -228,7 +228,7 @@ export function WarehouseOperationsView({
           <label className="wide-field">Dockets<select multiple value={consignmentDraft.docketIds} onChange={(e) => setConsignmentDraft((current) => ({ ...current, docketIds: Array.from(e.target.selectedOptions).map((option) => option.value) }))}>
             {openDockets.filter((docket) => !consignmentDraft.warehouseId || docket.warehouseId === consignmentDraft.warehouseId).map((docket) => <option key={docket.id} value={docket.id}>{`${docket.id} · ${docket.shopName} · ${docket.weightKg.toFixed(2)} kg`}</option>)}
           </select></label>
-          <div className="payment-card-actions wide-field">
+          <div className="payment-card-actions wide-field bconnect-form-actions">
             <span className="small-label">{selectedDockets.length} docket(s) · {selectedDocketWeight.toFixed(2)} kg total consignment weight</span>
             <button className="primary-button" type="submit">Create consignment</button>
           </div>
@@ -1122,7 +1122,7 @@ export function WarehouseOperationsViewV2({
         <label>Weighing photo<input type="file" accept="image/*" onChange={(e) => void uploadWeighingProof(group.id, e.target.files?.[0] || null, "outgoing")} /></label>
         <label>Proof name<input value={draft.weighingProofName} onChange={(e) => setOutgoingDrafts((current) => ({ ...current, [group.id]: { ...draft, weighingProofName: e.target.value } }))} /></label>
         {canManageDeliveryTagging && !isSelfCollection ? <label>Out delivery<select value={draft.assignedTo} onChange={(e) => setOutgoingDrafts((current) => ({ ...current, [group.id]: { ...draft, assignedTo: e.target.value } }))}>{outboundDeliveryUsers.map((user) => <option key={user.id} value={user.username}>{user.fullName || user.username}</option>)}</select></label> : null}
-        <div className="payment-card-actions wide-field">
+        <div className="payment-card-actions wide-field bconnect-form-actions">
           {mode === "check-out" ? <>
             <button className="ghost-button" type="button" disabled={isProcessing} onClick={async () => {
               setProcessingSendKeys((current) => ({ ...current, [group.id]: true }));
@@ -1149,7 +1149,7 @@ export function WarehouseOperationsViewV2({
           </> : !isSelfCollection ? <p className="message success wide-field">This order is already inside a bundled outbound flow.</p> : <p className="message success wide-field">Self collection order. Customer will collect directly from warehouse, so no delivery tagging is needed.</p>}
         </div>
         {paymentPending > 0 && first.paymentMode !== "Cash" ? <p className="message success wide-field">Customer payment is still pending, but outbound processing is allowed for now.</p> : null}
-        <div className="payment-card-actions wide-field">
+        <div className="payment-card-actions wide-field bconnect-form-actions">
           <button className="ghost-button" type="button" onClick={() => setExpandedSendSummary((current) => ({ ...current, [group.id]: !summaryExpanded }))}>{summaryExpanded ? "Hide summary" : "Show summary"}</button>
         </div>
         {summaryExpanded ? <article className="list-card warehouse-summary-card wide-field">
@@ -1295,7 +1295,7 @@ export function WarehouseOperationsViewV2({
       }}>
         <div><span className="small-label">Warehouse</span><strong>{warehouseById.get(effectiveWarehouseId)?.name || "Select dockets from one warehouse"}</strong></div>
         <div><span className="small-label">Assignment</span><strong>{defaultOutboundDeliveryUsername} will get the assignment immediately</strong></div>
-        <div className="payment-card-actions wide-field">
+        <div className="payment-card-actions wide-field bconnect-form-actions">
           <span className="small-label">{selectedDockets.length} docket(s) - {selectedDocketWeight.toFixed(2)} kg total consignment weight</span>
           {hasMixedWarehouses ? <span className="small-label">Select dockets from only one warehouse.</span> : null}
           <button className="primary-button" type="submit" disabled={submittingConsignment || hasMixedWarehouses || selectedDockets.length === 0}>{submittingConsignment ? "Creating DCO..." : "Create DCO"}</button>
@@ -1328,7 +1328,7 @@ export function WarehouseOperationsViewV2({
           }
         }}>
           <label className="wide-field">Command / last 4 digits<input autoComplete="off" value={warehouseCommand} onChange={(event) => setWarehouseCommand(event.target.value)} placeholder="IN → 4825, or OUT → 4825" /></label>
-          <div className="payment-card-actions wide-field"><button className="primary-button" type="submit">Open</button>{commandOrderId ? <button className="ghost-button" type="button" onClick={() => setCommandOrderId("")}>Show all {activeTab === "in" ? "POs" : "SOs"}</button> : null}</div>
+          <div className="payment-card-actions wide-field bconnect-form-actions"><button className="primary-button" type="submit">Open</button>{commandOrderId ? <button className="ghost-button" type="button" onClick={() => setCommandOrderId("")}>Show all {activeTab === "in" ? "POs" : "SOs"}</button> : null}</div>
         </form>
         {warehouseCommand.trim().length >= 4 && commandCandidates.length !== 1 ? <div className="stack-list top-gap">{commandCandidates.length === 0 ? <p className="helper-text">No active {activeTab === "in" ? "PO" : "SO"} matches these digits.</p> : commandCandidates.map((group) => {
           const first = group.lines[0];
@@ -1462,7 +1462,7 @@ export function WarehouseOperationsViewV2({
                 <label>Freight amount<input type="number" step="any" value={inboundExternalFreightAmount} disabled={submittingInboundTag} onChange={(e) => setInboundExternalFreightAmount(e.target.value)} /></label>
               </>}
             </div> : <p className="message success wide-field">Select pickup orders first, then choose internal or external transport.</p>}
-            <div className="payment-card-actions wide-field">
+            <div className="payment-card-actions wide-field bconnect-form-actions">
               <span className="small-label">{selectedInboundGroups.length} self-collection pickup order(s) selected</span>
               <span className="small-label">{optimizeInboundGroups(sortGroupsForInboundTag(pendingReceiveGroups.filter((group) => selectedInboundGroups.includes(group.id) && !inboundTaskForGroup(group.id) && groupNeedsPickupTask(group)))).reduce((sum, group) => sum + groupWeight(group, true), 0).toFixed(2)} kg selected</span>
               {selectedInboundGroups.length > 0 ? <a className="ghost-button" href={mapsDirectionsUrl([...optimizeInboundGroups(sortGroupsForInboundTag(pendingReceiveGroups.filter((group) => selectedInboundGroups.includes(group.id) && !inboundTaskForGroup(group.id) && groupNeedsPickupTask(group)))).map((group) => supplierAddress(group)), warehouseById.get(pendingReceiveGroups.find((group) => selectedInboundGroups.includes(group.id))?.lines[0]?.warehouseId || "")?.name || "Warehouse"])} target="_blank" rel="noreferrer">Map pickup route</a> : null}
@@ -1694,7 +1694,7 @@ export function WarehouseOperationsViewV2({
                   <label>Freight amount<input type="number" step="any" value={outboundExternalFreightAmount} disabled={submittingOutboundTag} onChange={(e) => setOutboundExternalFreightAmount(e.target.value)} /></label>
                 </>}
               </div> : <p className="message success wide-field">Select bundled consignments first, then choose internal or external transport.</p>}
-              <div className="payment-card-actions wide-field">
+              <div className="payment-card-actions wide-field bconnect-form-actions">
                 <span className="small-label">{selectedOutboundGroups.length} bundled consignment selected</span>
                 <span className="small-label">{bundleReadyConsignments.filter((item) => selectedOutboundGroups.includes(item.id)).reduce((sum, item) => sum + item.totalWeightKg, 0).toFixed(2)} kg selected</span>
                 <button className="primary-button" type="submit" disabled={submittingOutboundTag}>{submittingOutboundTag ? "Tagging..." : "Tag outbound delivery"}</button>

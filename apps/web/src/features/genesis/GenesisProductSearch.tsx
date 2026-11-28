@@ -53,7 +53,7 @@ export function GenesisProductSearch({ products, query, onQuery, onSelect, disab
       }} />
     {show ? <div className="genesis-search-results"><ul id={`${id}-suggestions`} role="listbox" aria-label="Matching GP products">{matches.map((product,index) => <li key={product.barcode} id={`${id}-${product.barcode}`} role="option" aria-selected={active === index}
       onMouseDown={event => event.preventDefault()} onClick={() => select(product)} onMouseEnter={() => setActive(index)}>
-      <strong>{product.article}</strong><span>{product.barcode}</span><small>MRP ₹{product.mrp.toFixed(2)} · RSP ₹{product.rsp.toFixed(2)} · Available {product.availableQuantity ?? 0}</small>
+      <strong>{product.article}</strong><span>{product.barcode}</span><small>MRP ₹{product.mrp.toFixed(2)} | RSP ₹{product.rsp.toFixed(2)} | Available {product.availableQuantity ?? 0}</small>
     </li>)}</ul><p role="status">{matches.length ? `${matches.length} suggestions. Choose a product; ↑ ↓ and Enter also work.` : "No matching products in this GP dataset."}</p></div> : null}
   </div>;
 }

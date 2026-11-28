@@ -111,13 +111,13 @@ not Genesis challan barcodes.
   downloaded PDF through the browser/PDF viewer.
 - Save opens a print/export dialog. The register supports individual DCO export,
   checkbox selection, Select all, and full filtered date-range export.
-- Ginesys import: exactly DCO Number, Barcode and Quantity. Defaults to no header.
+- Ginesys import: DCO Number, Barcode, Quantity and Market. Defaults to no header.
   Combined exports retain the DCO number on every line, even across a full day.
 - Detailed report: document, timestamp, creator, market, product, quantities, rates
   and amounts. Includes headings by default.
-- Cumulative quantities: one row per barcode across selected DCOs, with article,
+- Cumulative quantities: one row per market and barcode across selected DCOs, with article,
   total quantity and actual total amount. Includes headings by default.
-- Legacy barcode + quantity: two columns, no header by default. Multiple DCOs must
+- Legacy barcode + quantity: Barcode, Quantity and Market columns, no header by default. Multiple DCOs must
   use separate files so document boundaries cannot be lost.
 - All profiles support Excel and tab-separated TXT with CRLF endings. Column
   headings can be enabled explicitly. Excel barcodes are text, quantities have
@@ -128,7 +128,7 @@ not Genesis challan barcodes.
 
 All exports are generated from persisted DCOs and checked against the requesting
 account's access. Names, MRP, RSP and amounts are excluded from the Ginesys and
-two-column import formats. Legacy fractional quantities are never silently rounded
+barcode import formats. Legacy fractional quantities are never silently rounded
 for import; they require review. Amounts are calculated
 using the uploaded RSP and quantity. Admin can export a complete JSON archive
 containing every dataset, original workbook bytes, active version, saved DCO and
@@ -173,3 +173,7 @@ These are the temporary operator passwords requested by the owner for mobile tes
 The separate `aapoorti_genesis` database must exist on the shared PostgreSQL server. When GENESIS_DATABASE_URL is unset, only the database name is derived from DATABASE_URL; no B2B tables are used. An explicit GENESIS_DATABASE_URL overrides this choice. Production startup restores the owner-authorized committed GP snapshot only if the Genesis datasets table is empty, under a transaction and advisory lock. Operator ownership is mapped by username to hosted authentication IDs, with original IDs retained in audit payloads. Nonempty Genesis databases are never reseeded.
 
 Camera decoding now uses a lazy-loaded ZXing browser reader, including browsers without native BarcodeDetector. Frames stay on-device; audio is not requested. Closing the camera or leaving the scanning screen stops its tracks. Tested with native BarcodeDetector disabled and a generated EAN-13 camera stream; real phone hardware still requires user verification.
+
+## Multiple DCO export
+
+Choose Today, Yesterday or Custom date range in Saved DCOs. Tick individual rows or Select all, then Export selected DCOs; Export full date range includes all matching records. Choose Excel or TXT and One combined file or DCO by DCO separate files (ZIP). All profiles include Market. Ginesys now has four columns in order: DCO Number, Barcode, Quantity, Market; barcode exports retain Barcode and Quantity as the first two columns, followed by Market. Cumulative quantities group by market and barcode, so destinations never merge. Print/PDF already show each DCO destination.

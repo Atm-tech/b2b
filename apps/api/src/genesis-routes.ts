@@ -1,6 +1,5 @@
 import express from "express";
 import multer from "multer";
-import * as XLSX from "xlsx";
 import { canUseGenesis, isGenesisOperator, genesisOperators, type AppUser } from "@aapoorti-b2b/domain";
 import { createGenesisService } from "./genesis-service.js";
 import { genesisExportFile, genesisZip, type GenesisExportProfile } from "./genesis-export.js";
@@ -83,16 +82,9 @@ export function createGenesisRouter(deps: Dependencies, service = createGenesisS
   router.get("/dcos/:id/export/:format", run(async (req, res) => {
     const dco = await service.get(String(req.params.id), res.locals.user, res.locals.admin);
     const filename = dco.number.replace(/[^a-zA-Z0-9-]/g, "_");
-    const rows = dco.lines.map(line => [line.barcode, line.quantity]);
-    if (req.params.format === "txt") {
-      res.type("text/plain").attachment(`${filename}.txt`).send(rows.map(row => row.join("\t")).join("\r\n") + "\r\n"); return;
-    }
-    if (req.params.format !== "xlsx") throw Error("Choose txt or xlsx.");
-    const workbook = XLSX.utils.book_new();
-    const sheet = XLSX.utils.aoa_to_sheet(rows);
-    sheet["!cols"] = [{ wch: 24 }, { wch: 14 }];
-    XLSX.utils.book_append_sheet(workbook, sheet, "DCO");
-    res.type("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet").attachment(`${filename}.xlsx`).send(XLSX.write(workbook, { type: "buffer", bookType: "xlsx" }));
+    if (req.params.format !== "txt" && req.params.format !== "xlsx") throw Error("Choose txt or xlsx.");
+    const format=req.params.format;
+    res.type(format==="txt"?"text/plain":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet").attachment(`${filename}.${format}`).send(genesisExportFile([dco],"barcode",format,false));
   }));
   router.get("/archive", admin, run(async (_req, res) => {
     const archive = await service.exportArchive();

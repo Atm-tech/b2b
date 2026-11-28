@@ -3,6 +3,7 @@ import ReactDOM from "react-dom/client";
 import App from "./App";
 import { FeedbackToasts } from "./components/FeedbackToasts";
 import "./styles.css";
+import "./bconnect-workspace.css";
 
 const GuidePortal = React.lazy(() => import("./features/guides/GuidePortal"));
 const isGuideRoute = /^\/guide(?:\/|$)/.test(window.location.pathname);

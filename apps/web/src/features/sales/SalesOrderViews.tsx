@@ -339,7 +339,7 @@ export function SalesOrderSummary({ snapshot, currentUser, orders, onUpdateSo, o
                 </select></label>
                 <label>Date<input type="date" value={draft.operationDate} onChange={(e) => setCollectionDraftValue(group.id, "operationDate", e.target.value)} /></label>
                 {draft.mode === "Cash" ? <label>Cash timing<select value={draft.cashTiming} onChange={(e) => setCollectionDraftValue(group.id, "cashTiming", e.target.value)}><option value="">Select</option><option>In Hand</option><option>At Delivery</option><option>Later</option></select></label> : null}
-                <div className="payment-card-actions wide-field">
+                <div className="payment-card-actions wide-field bconnect-form-actions">
                   <button className="ghost-button" type="button" onClick={() => setCollectionDraftValue(group.id, "amount", group.pendingAmount.toFixed(2))}>Set full</button>
                   <button className="primary-button" type="button" disabled={collectedAmount <= 0} onClick={() => void (async () => {
                     const collectedBySalesman = !roles.includes("Collection Agent");
@@ -668,15 +668,7 @@ export function SalesOrderEditor({ snapshot, currentUser, initialOrderId, onNewO
             <span className="status-pill">{salesFulfillmentStatus(selectedGroup.lines)} / Payment {salesPaymentStatus(snapshot, selectedGroup.id)}</span>
           </div>
           {!editState.editable ? <p className="message error wide-field">{editState.reason}</p> : null}
-          <div className="payment-card-actions wide-field order-editor-toolbar">
-            <button className="ghost-button" type="button" onClick={() => {
-              if (!confirmDiscardChanges()) return;
-              onDirtyChange(false);
-              onNewOrder();
-            }}>Back</button>
-            <button className="order-add-button" type="button" onClick={addSalesDraftLine} disabled={!editState.editable || snapshot.products.length === 0}>Add product</button>
-            <button className="order-cancel-button" type="button" onClick={() => void cancelSalesGroup()} disabled={!editState.editable}>Cancel SO</button>
-          </div>
+
           <div className="wide-field compact-order-editor">{draft?.lines.length ? <>
             <div className="compact-order-editor-head">
               <span>Action</span>
@@ -687,11 +679,14 @@ export function SalesOrderEditor({ snapshot, currentUser, initialOrderId, onNewO
             </div>
             {draft.lines.map((line, index) => <div className="compact-order-editor-row" data-product-sku={line.productSku} key={line.clientKey || line.id || `${line.productSku}-${index}`}><div className="compact-order-editor-actions"><button className="order-add-button compact-icon-button" type="button" onClick={addSalesDraftLine} disabled={!editState.editable || snapshot.products.length === 0} aria-label="Add product">+</button><button className="ghost-button compact-icon-button" type="button" onClick={() => { onDirtyChange(true); setDraft((current) => current ? { ...current, lines: current.lines.filter((item) => item !== line) } : current); }} disabled={!editState.editable || draft.lines.length <= 1} aria-label="Remove product">-</button></div><div className="compact-order-editor-product">{!line.id ? <OrderProductSelect products={snapshot.products.map((product) => ({ sku: product.sku, label: productDisplayLabel(product) || product.sku }))} value={line.productSku} onChange={(productSku) => updateSalesDraftLine(line.clientKey, { productSku })} disabled={!editState.editable} /> : <strong>{productNameBySku(snapshot.products, line.productSku)}</strong>}</div><input type="number" step="any" min="0" aria-label="Quantity" value={line.quantity} onChange={(e) => updateSalesDraftLine(line.clientKey, { quantity: e.target.value })} disabled={!editState.editable} /><input type="number" step="any" min="0" aria-label="Rate" value={line.rate} onChange={(e) => updateSalesDraftLine(line.clientKey, { rate: e.target.value })} disabled={!editState.editable} /><input type="number" step="any" min="0" max={line.rate || undefined} value={line.cdTodRate} onChange={(e) => updateSalesDraftLine(line.clientKey, { cdTodRate: e.target.value })} disabled={!editState.editable} aria-label="Net rate after CD and TOD" /></div>)}
           </> : <div className="empty-card">No sales order lines available.</div>}</div>
-          <div className="payment-card-actions wide-field"><button className="primary-button" type="submit" disabled={!editState.editable}>Update sales order</button><button className="ghost-button" type="button" onClick={() => {
-            if (!confirmDiscardChanges()) return;
-            onDirtyChange(false);
-            onNewOrder();
-          }}>New SO</button></div>
+          <div className="payment-card-actions wide-field bconnect-form-actions" role="group" aria-label="Order actions"><button className="ghost-button" type="button" onClick={() => {
+              if (!confirmDiscardChanges()) return;
+              onDirtyChange(false);
+              onNewOrder();
+            }}>Back</button>
+            <button className="order-add-button" type="button" onClick={addSalesDraftLine} disabled={!editState.editable || snapshot.products.length === 0}>Add product</button>
+            <button className="primary-button" type="submit" disabled={!editState.editable}>Update sales order</button>
+              <button className="order-cancel-button" type="button" onClick={() => void cancelSalesGroup()} disabled={!editState.editable}>Cancel SO</button></div>
         </> : null}
       </form>}
     </Panel>

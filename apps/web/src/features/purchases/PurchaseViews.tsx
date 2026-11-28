@@ -311,7 +311,7 @@ export function PurchaserPurchaseSummary({ snapshot, currentUser, orders, onUpda
                 <div><span className="small-label">UTR</span><strong>{payment.utrNumber || "-"}</strong></div>
                 <div><span className="small-label">Supplier</span><strong>{order?.supplierName || "Supplier"}</strong></div>
                 <div className="wide-field"><span className="small-label">Note</span><strong>{payment.verificationNote || "No note"}</strong></div>
-                <div className="payment-card-actions wide-field">
+                <div className="payment-card-actions wide-field bconnect-form-actions">
                   {proofUrl ? <a className="primary-button" href={proofUrl} target="_blank" rel="noreferrer">Open payment proof</a> : null}
                   {invoiceGroup ? <button className="ghost-button" type="button" onClick={() => void sharePurchaseInvoicePdf(snapshot, invoiceGroup)}>WhatsApp Share</button> : null}
                   {invoiceGroup ? <button className="ghost-button" type="button" onClick={() => downloadPurchaseInvoicePdf(snapshot, invoiceGroup)}>Download PDF</button> : null}
@@ -620,15 +620,7 @@ export function PurchaseCartEditor({
               <span className="status-pill">{purchaseWorkflowStatus(snapshot, selectedGroup.id)}</span>
             </div>
             {!editState.editable ? <p className="message error wide-field">{editState.reason}</p> : null}
-            <div className="payment-card-actions wide-field order-editor-toolbar">
-              <button className="ghost-button" type="button" onClick={() => {
-                if (!confirmDiscardChanges()) return;
-                onDirtyChange(false);
-                onExit();
-              }}>Back</button>
-              <button className="order-add-button" type="button" onClick={addDraftLine} disabled={!editState.editable || snapshot.products.length === 0}>Add product</button>
-              <button className="order-cancel-button" type="button" onClick={() => void cancelPurchaseGroup()} disabled={!editState.editable}>Cancel PO</button>
-            </div>
+
             <div className="wide-field compact-order-editor">
               <div className="compact-order-editor-head">
                 <span>Action</span>
@@ -652,9 +644,14 @@ export function PurchaseCartEditor({
                 );
               })}
             </div>
-            <div className="payment-card-actions wide-field">
+            <div className="payment-card-actions wide-field bconnect-form-actions" role="group" aria-label="Order actions"><button className="ghost-button" type="button" onClick={() => {
+                if (!confirmDiscardChanges()) return;
+                onDirtyChange(false);
+                onExit();
+              }}>Back</button>
+              <button className="order-add-button" type="button" onClick={addDraftLine} disabled={!editState.editable || snapshot.products.length === 0}>Add product</button>
               <button className="primary-button" type="submit" disabled={!editState.editable}>Update purchase order</button>
-            </div>
+              <button className="order-cancel-button" type="button" onClick={() => void cancelPurchaseGroup()} disabled={!editState.editable}>Cancel PO</button></div>
           </> : null}
         </form>
       </>}

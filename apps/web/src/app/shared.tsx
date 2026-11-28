@@ -3055,7 +3055,7 @@ export function QrScanOverlay({
         <label className="wide-field">Paste QR link or code
           <input value={manualValue} onChange={(e) => setManualValue(e.target.value)} placeholder="https://... or AAPOORTI|Sales|SO-123" />
         </label>
-        <div className="payment-card-actions wide-field">
+        <div className="payment-card-actions wide-field bconnect-form-actions">
           <button className="primary-button" type="button" onClick={() => void openFromValue(manualValue)}>Open status</button>
         </div>
         <label className="wide-field">Scan from image

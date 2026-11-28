@@ -296,7 +296,7 @@ export function PurchaserPaymentsView({
                 <label className="wide-field">Proof file<input type="file" accept="image/*,.pdf" onChange={(e) => void uploadCreateProof(group.id, e.target.files?.[0] || null)} /></label>
                 <label>Proof name<input value={createDraft.proofName} onChange={(e) => setCreateDraftValue(group.id, "proofName", e.target.value)} /></label>
                 <label className="wide-field">Note<input value={createDraft.verificationNote} onChange={(e) => setCreateDraftValue(group.id, "verificationNote", e.target.value)} placeholder="Message for accounts" /></label>
-                <div className="payment-card-actions wide-field">
+                <div className="payment-card-actions wide-field bconnect-form-actions">
                   <button className="primary-button" type="submit">Submit payment proof</button>
                   {uploadingId === group.id ? <span className="small-label">Uploading proof...</span> : null}
                   {proofUrl ? <a className="ghost-button" href={proofUrl} target="_blank" rel="noreferrer">Show proof</a> : null}
@@ -377,7 +377,7 @@ export function PurchaserPaymentsView({
                   </select></label>
                   <label className="wide-field">Proof file<input type="file" accept="image/*,.pdf" onChange={(e) => void uploadProof(payment.id, e.target.files?.[0] || null)} /></label>
                   <label className="wide-field">Note<input value={draft.verificationNote} onChange={(e) => setDraftValue(payment.id, "verificationNote", e.target.value)} placeholder="Update for accounts or supplier" /></label>
-                  <div className="payment-card-actions wide-field">
+                  <div className="payment-card-actions wide-field bconnect-form-actions">
                     <button className="primary-button" type="submit">Update payment</button>
                     <button className="ghost-button" type="button" onClick={() => void onUpdatePayment(payment.id, {
                       amount: Number(draft.amount || payment.amount),
@@ -576,7 +576,7 @@ export function SalesPaymentsView({
                 <label className="wide-field">Proof file<input type="file" accept="image/*,.pdf" onChange={async (e) => { const file = e.target.files?.[0]; if (!file) return; const uploaded = await onUploadProof(file); if (uploaded && typeof uploaded === "object" && "fileName" in uploaded) setCollectionDraftValue(group.id, "proofName", String((uploaded as { fileName: string }).fileName)); }} /></label>
                 <label>Proof name<input value={draft.proofName} onChange={(e) => setCollectionDraftValue(group.id, "proofName", e.target.value)} /></label>
                 <label className="wide-field">Note<input value={draft.verificationNote} onChange={(e) => setCollectionDraftValue(group.id, "verificationNote", e.target.value)} placeholder="Cash collected or bank-received note" /></label>
-                <div className="payment-card-actions wide-field">
+                <div className="payment-card-actions wide-field bconnect-form-actions">
                   <button className="ghost-button" type="button" onClick={() => setCollectionDraftValue(group.id, "amount", group.pendingAmount.toFixed(2))}>Set full</button>
                   <button className="primary-button" type="submit">Submit collection</button>
                   {proofUrl ? <a className="ghost-button" href={proofUrl} target="_blank" rel="noreferrer">Show proof</a> : null}
@@ -645,7 +645,7 @@ export function SalesPaymentsView({
                 <label className="wide-field">Proof name<input value={draft.proofName} onChange={(e) => setDraftValue(payment.id, "proofName", e.target.value)} /></label>
                 <label className="wide-field">Proof file<input type="file" accept="image/*,.pdf" onChange={async (e) => { const file = e.target.files?.[0]; if (!file) return; const uploaded = await onUploadProof(file); if (uploaded && typeof uploaded === "object" && "fileName" in uploaded) setDraftValue(payment.id, "proofName", String((uploaded as { fileName: string }).fileName)); }} /></label>
                 <label className="wide-field">Note<input value={draft.verificationNote} onChange={(e) => setDraftValue(payment.id, "verificationNote", e.target.value)} placeholder="Update for accounts" /></label>
-                <div className="payment-card-actions wide-field">
+                <div className="payment-card-actions wide-field bconnect-form-actions">
                   <button className="primary-button" type="submit">Submit to accounts</button>
                   {proofUrl ? <a className="ghost-button" href={proofUrl} target="_blank" rel="noreferrer">Show proof</a> : null}
                   {proofUrl ? <a className="ghost-button" href={`https://wa.me/?text=${whatsappText}`} target="_blank" rel="noreferrer">Share via WhatsApp</a> : null}
@@ -1375,7 +1375,7 @@ function sanitizeExcelPayeeName(value: string) {
               <label>Date<input type="date" value={quickPurchaseForm.operationDate} onChange={(e) => setQuickPurchaseForm((current) => ({ ...current, operationDate: e.target.value }))} /></label>
               <label>UTR<input value={quickPurchaseForm.utrNumber} onChange={(e) => setQuickPurchaseForm((current) => ({ ...current, utrNumber: e.target.value }))} placeholder="Required for bank transfer" /></label>
               <label>Reference<input value={quickPurchaseForm.referenceNumber} onChange={(e) => setQuickPurchaseForm((current) => ({ ...current, referenceNumber: e.target.value }))} placeholder="Optional if same as UTR" /></label>
-              <div className="payment-card-actions wide-field">
+              <div className="payment-card-actions wide-field bconnect-form-actions">
                 <button className="primary-button" type="submit" disabled={!quickPurchaseForm.linkedOrderId || !(quickPurchaseForm.referenceNumber.trim() || quickPurchaseForm.utrNumber.trim())}>Mark PO complete</button>
               </div>
             </form>
@@ -1393,7 +1393,7 @@ function sanitizeExcelPayeeName(value: string) {
               <label>Date<input type="date" value={quickSalesForm.operationDate} onChange={(e) => setQuickSalesForm((current) => ({ ...current, operationDate: e.target.value }))} /></label>
               <label>Amount<input type="number" step="any" value={quickSalesForm.amount} onChange={(e) => setQuickSalesForm((current) => ({ ...current, amount: e.target.value }))} /></label>
               <label>{quickSalesForm.mode === "Cash" ? "Ref" : "Ref Number"}<input value={quickSalesForm.referenceNumber} onChange={(e) => setQuickSalesForm((current) => ({ ...current, referenceNumber: e.target.value }))} placeholder={quickSalesForm.mode === "Cash" ? "Optional for cash" : "Required for UPI/bank"} /></label>
-              <div className="payment-card-actions wide-field">
+              <div className="payment-card-actions wide-field bconnect-form-actions">
                 <button className="primary-button" type="submit" disabled={!quickSalesForm.linkedOrderId || !(Number(quickSalesForm.amount || 0) > 0) || (quickSalesForm.mode !== "Cash" && !quickSalesForm.referenceNumber.trim())}>Mark SO complete</button>
               </div>
             </form>
@@ -1433,7 +1433,7 @@ function sanitizeExcelPayeeName(value: string) {
             <label className="wide-field">Note<input value={advanceCreateForm.verificationNote} onChange={(e) => setAdvanceCreateForm((current) => ({ ...current, verificationNote: e.target.value }))} /></label>
             {advanceMakerError ? <p className="message error wide-field">{advanceMakerError}</p> : null}
             {renderSupplierUpdateWarning(advanceMakerSupplierFix)}
-            <div className="payment-card-actions wide-field">
+            <div className="payment-card-actions wide-field bconnect-form-actions">
               <button className="primary-button" type="submit" disabled={!advanceCreateForm.supplierId || !(Number(advanceCreateForm.amount || 0) > 0) || !advanceCreateForm.referenceNumber.trim()}>Create advance</button>
               {advanceCreateForm.mode !== "Cash" ? <button className="ghost-button" type="button" onClick={generateAdvanceExcel} disabled={!advanceCreateForm.supplierId || !(Number(advanceCreateForm.amount || 0) > 0)}>Generate Excel</button> : null}
             </div>
@@ -1473,7 +1473,7 @@ function sanitizeExcelPayeeName(value: string) {
             </> : null}
             {paymentMakerError ? <p className="message error wide-field">{paymentMakerError}</p> : null}
             {renderSupplierUpdateWarning(paymentMakerSupplierFix)}
-            <div className="payment-card-actions wide-field">
+            <div className="payment-card-actions wide-field bconnect-form-actions">
               <button className="primary-button" type="submit" disabled={!createForm.linkedOrderId || !(Number(createForm.amount || 0) > 0)}>Record against PO</button>
               <button className="ghost-button" type="button" onClick={openAccountsPaymentPreview} disabled={!createForm.linkedOrderId || !(Number(createForm.amount || 0) > 0)}>{makePaymentMode === "Excel" ? "Generate Excel" : "Make cheque"}</button>
             </div>
@@ -1663,7 +1663,7 @@ function sanitizeExcelPayeeName(value: string) {
           </> : null}
           {paymentMakerError ? <p className="message error wide-field">{paymentMakerError}</p> : null}
           {renderSupplierUpdateWarning(paymentMakerSupplierFix)}
-          <div className="payment-card-actions wide-field">
+          <div className="payment-card-actions wide-field bconnect-form-actions">
             <button className="primary-button" type="submit">Record payment</button>
             <button className="ghost-button" type="button" onClick={openAccountsPaymentPreview}>{makePaymentMode === "Excel" ? "Generate Excel" : "Make payment"}</button>
           </div>
@@ -1704,7 +1704,7 @@ function sanitizeExcelPayeeName(value: string) {
               </div>
               {payment.side === "Purchase" && payment.mode === "Cash" && !purchaseCashTask && purchaseOrder && purchaseOrder.deliveryMode === "Self Collection" ? <div className="form-grid top-gap">
                 <label>In delivery<select value={deliveryAssignments[payment.id] || deliveryUsers[0]?.username || "in"} onChange={(e) => setDeliveryAssignments((current) => ({ ...current, [payment.id]: e.target.value }))}>{deliveryUsers.map((user) => <option key={user.id} value={user.username}>{user.fullName || user.username}</option>)}</select></label>
-                <div className="payment-card-actions wide-field">
+                <div className="payment-card-actions wide-field bconnect-form-actions">
                   <button className="ghost-button" type="button" onClick={() => void onCreateDeliveryTask({
                     side: "Purchase",
                     linkedOrderId: payment.linkedOrderId,

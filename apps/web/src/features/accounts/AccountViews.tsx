@@ -1000,7 +1000,7 @@ export function AccountsOverview({
           <label className="wide-field">Proof file<input type="file" accept="image/*,.pdf" onChange={async (e) => { const file = e.target.files?.[0]; if (!file) return; const uploaded = await onUploadProof(file); if (uploaded && typeof uploaded === "object" && "fileName" in uploaded) setAdvanceForm((current) => ({ ...current, proofName: String((uploaded as { fileName: string }).fileName) })); }} /></label>
           <label>Proof name<input value={advanceForm.proofName} onChange={(e) => setAdvanceForm((current) => ({ ...current, proofName: e.target.value }))} /></label>
           <label className="wide-field">Note<input value={advanceForm.verificationNote} onChange={(e) => setAdvanceForm((current) => ({ ...current, verificationNote: e.target.value }))} /></label>
-          <div className="payment-card-actions wide-field">
+          <div className="payment-card-actions wide-field bconnect-form-actions">
             <button className="primary-button" type="submit" disabled={!advanceForm.supplierId || Number(advanceForm.amount || 0) <= 0}>Post advance</button>
           </div>
         </form>

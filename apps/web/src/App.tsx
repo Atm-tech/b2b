@@ -1381,7 +1381,7 @@ function App() {
                 <label>Contact<input value={partyEditForm.contactPerson} onChange={(e) => setPartyEditForm((current) => ({ ...current, contactPerson: e.target.value }))} /></label>
                 <label>City<input value={partyEditForm.city} onChange={(e) => setPartyEditForm((current) => ({ ...current, city: e.target.value }))} /></label>
                 <label className="wide-field">Address<input value={partyEditForm.address} onChange={(e) => setPartyEditForm((current) => ({ ...current, address: e.target.value }))} /></label>
-                <div className="payment-card-actions wide-field">
+                <div className="payment-card-actions wide-field bconnect-form-actions">
                   <button className="primary-button" type="submit">{partyEditForm.type === "Shop" ? "Update customer" : "Update supplier"}</button>
                   <button className="ghost-button" type="button" onClick={() => setAccountsPartyUpdateId("")}>Cancel</button>
                 </div>
@@ -1405,7 +1405,7 @@ function App() {
                 <label>UTR<input value={accountsPartyPaymentForm.utrNumber} onChange={(e) => setAccountsPartyPaymentForm((current) => ({ ...current, utrNumber: e.target.value }))} placeholder="Leave blank if pending" /></label>
                 <label>Date<input type="date" value={accountsPartyPaymentForm.operationDate} onChange={(e) => setAccountsPartyPaymentForm((current) => ({ ...current, operationDate: e.target.value }))} /></label>
                 <label className="wide-field">Note<input value={accountsPartyPaymentForm.verificationNote} onChange={(e) => setAccountsPartyPaymentForm((current) => ({ ...current, verificationNote: e.target.value }))} /></label>
-                <div className="payment-card-actions wide-field">
+                <div className="payment-card-actions wide-field bconnect-form-actions">
                   <button className="primary-button" type="submit">Save payment</button>
                   <button className="ghost-button" type="button" onClick={() => setAccountsPartyPaymentId("")}>Cancel</button>
                 </div>
@@ -1502,6 +1502,7 @@ function App() {
             </div> : null}
           </div>
         </div>
+        <label className="bconnect-module-picker"><span>Workspace</span><select aria-label="Switch workspace" value={activeView} onChange={event=>navigateToView(event.target.value as ViewKey)}>{safeVisibleViews.map(view=><option key={view} value={view}>{displayLabel(view,currentUser)}</option>)}</select></label>
       </header>
 
       {isOffline ? <div className="offline-pill" role="status">Offline mode</div> : null}
