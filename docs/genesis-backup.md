@@ -79,7 +79,7 @@ a browser; actual scanner hardware is not attached to the test environment.
 
 Destinations: New Market, Kolar, Awadhpuri, Indrapuri and Kohefiza. Scan with a
 keyboard barcode scanner, enter an item code, or use camera scanning where the
-browser supports BarcodeDetector. Camera requires browser permission and HTTPS
+browser provides camera access; ZXing decodes standard 1D product barcodes without requiring BarcodeDetector. Camera requires browser permission and HTTPS
 in a hosted deployment. Actual hardware/camera scanning has not been tested.
 
 Prepare a draft by choosing New DCO, tagging a destination market and pressing
@@ -171,3 +171,5 @@ These are the temporary operator passwords requested by the owner for mobile tes
 ## Hosted initialization
 
 The separate `aapoorti_genesis` database must exist on the shared PostgreSQL server. When GENESIS_DATABASE_URL is unset, only the database name is derived from DATABASE_URL; no B2B tables are used. An explicit GENESIS_DATABASE_URL overrides this choice. Production startup restores the owner-authorized committed GP snapshot only if the Genesis datasets table is empty, under a transaction and advisory lock. Operator ownership is mapped by username to hosted authentication IDs, with original IDs retained in audit payloads. Nonempty Genesis databases are never reseeded.
+
+Camera decoding now uses a lazy-loaded ZXing browser reader, including browsers without native BarcodeDetector. Frames stay on-device; audio is not requested. Closing the camera or leaving the scanning screen stops its tracks. Tested with native BarcodeDetector disabled and a generated EAN-13 camera stream; real phone hardware still requires user verification.

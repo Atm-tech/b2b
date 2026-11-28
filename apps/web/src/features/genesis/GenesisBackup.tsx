@@ -1,3 +1,4 @@
+import { startGenesisCamera } from "./genesisCamera";
 import { useEffect, useRef, useState } from "react";
 import axios from "axios";
 import { isGenesisOperator, genesisDestinations, type AppUser, type GenesisDataset, type GenesisDco, type GenesisProduct, type GenesisDraft, type GenesisDraftEvent, type GenesisStock } from "@aapoorti-b2b/domain";
@@ -63,6 +64,7 @@ export function GenesisBackup({ user, token, onLogout }: { user: AppUser; token:
   const scanInput = useRef<HTMLInputElement>(null);
   const quantityInput = useRef<HTMLInputElement>(null);
   const video = useRef<HTMLVideoElement>(null);
+  const cameraLookup = useRef(lookup);cameraLookup.current=lookup;
   const key = useRef(crypto.randomUUID());
   const retryPending = useRef(false);
   const auth = { headers: { authorization: `Bearer ${token}` } };
@@ -114,30 +116,10 @@ export function GenesisBackup({ user, token, onLogout }: { user: AppUser; token:
     return () => document.removeEventListener("keydown",capture,true);
   }, [stockAlert,scannerMode,draft?.id,scanning,camera,busy,review,selected]);
   useEffect(() => {
-    if (!camera) return;
-    let stopped = false, stream: MediaStream | undefined, timer: ReturnType<typeof setTimeout>;
-    const start = async () => {
-      type Detector = { detect(video: HTMLVideoElement): Promise<{ rawValue: string }[]> };
-      const Constructor = (window as unknown as { BarcodeDetector?: new (options: { formats: string[] }) => Detector }).BarcodeDetector;
-      if (!Constructor) throw Error("Camera barcode scanning is unavailable in this browser. Use a barcode scanner or enter the barcode below.");
-      const detector = new Constructor({ formats: ["ean_13", "ean_8", "upc_a", "upc_e", "code_128", "code_39", "itf"] });
-      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
-      if (stopped) { stream.getTracks().forEach(track => track.stop()); return; }
-      video.current!.srcObject = stream;
-      await video.current!.play();
-      const tick = async () => {
-        if (stopped || !video.current) return;
-        try {
-          const result = await detector.detect(video.current);
-          if (!stopped && result[0]) { lookup(result[0].rawValue); setCamera(false); return; }
-        } catch { /* Wait for a decodable video frame. */ }
-        if (!stopped) timer = setTimeout(() => void tick(), 180);
-      };
-      await tick();
-    };
-    void start().catch(error => { if (!stopped) { setError(error.message); setCamera(false); } });
-    return () => { stopped = true; clearTimeout(timer); stream?.getTracks().forEach(track => track.stop()); };
-  }, [camera, draftDataset, workspace?.dataset?.id]);
+    if (!camera || !video.current) return;
+    setError("");
+    return startGenesisCamera(video.current, code => { cameraLookup.current(code);setCamera(false); }, message => {setError(message);setCamera(false);});
+  }, [camera]);
 
   function lookup(value = barcode) {
     if(value.includes(".")||value.includes(",")){setSelected(null);setError("Decimal points are not allowed in barcodes.");return;}
