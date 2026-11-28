@@ -1,3 +1,7 @@
+import { validateSpecialPrice } from "./sales-special-prices.js";
+import { initializeSalesControls, lockSalesStock, salesAvailable, salesHeldByProduct, prepareHeldCheckout, finishHeldCheckout, assertSalesAmendmentApproval } from "./sales-controls.js";
+import { isManagedSalesAccount, isSalesTeamManager } from "@aapoorti-b2b/domain";
+import { scopeSalesTeamSnapshot } from "@aapoorti-b2b/domain";
 import {reconcileRetailerFinance,settlement} from './retailer-finance.js';
 import { isGenesisOperator, emptyGenesisB2bSnapshot } from "@aapoorti-b2b/domain";
 import { WHATSAPP_COLLECTION_TOLERANCE } from './whatsapp-collection-utils.js';
@@ -98,6 +102,7 @@ async function initializeDatabase() {
   await pool.query(schemaSql);
   await pool.query(salesOrderHistorySql);
   await ensureCompatibilityColumns();
+  await initializeSalesControls(pool);
   await pool.query(`
     DELETE FROM delivery_dockets duplicate
     USING delivery_dockets keeper
@@ -1240,7 +1245,7 @@ function buildMetrics(snapshot: Omit<AppSnapshot, "metrics">): AppSnapshot["metr
     pendingSalesPayments: snapshot.ledgerEntries.filter((item) => item.side === "Sales" && item.pendingAmount > 0).length,
     partialReceipts: snapshot.receiptChecks.filter((item) => item.partialReceipt).length,
     flaggedReceipts: snapshot.receiptChecks.filter((item) => item.flagged).length,
-    availableInventoryUnits: snapshot.inventoryLots.reduce((sum, item) => sum + item.quantityAvailable, 0),
+    availableInventoryUnits: snapshot.stockSummary.reduce((sum, item) => sum + item.availableQuantity, 0),
     openSalesOrders: snapshot.salesOrders.filter((item) => item.status !== "Closed" && item.status !== "Delivered").length,
     liveDeliveryTasks: snapshot.deliveryTasks.filter((item) => item.status !== "Delivered").length
   };
@@ -1494,7 +1499,8 @@ export async function getSnapshot(currentUser?: Pick<AppUser, "role" | "roles"> 
     notes,
     settings
   } = await getCachedSnapshotSections();
-  const stockSummary = buildStockSummary(warehouses, products, inventoryLots);
+  const held=await salesHeldByProduct(pool);
+  const stockSummary = buildStockSummary(warehouses, products, inventoryLots).map(item=>{const reserved=Number(held.find(row=>row.warehouse_id===item.warehouseId&&row.product_sku===item.productSku)?.quantity||0);return {...item,availableQuantity:Math.max(0,item.availableQuantity-reserved),reservedQuantity:item.reservedQuantity+reserved};});
   const defaultRange = defaultSnapshotOrderRange();
   const fromDate = requestedRange?.fromDate || defaultRange.fromDate;
   const toDate = requestedRange?.toDate || defaultRange.toDate;
@@ -1567,8 +1573,8 @@ export async function getSnapshot(currentUser?: Pick<AppUser, "role" | "roles"> 
     snapshotWithoutMetrics = whatsappWarehouseSnapshot(snapshotWithoutMetrics, new Set(origins.rows.map((row) => row.sales_cart_id)));
   }
   return {
-    metrics: buildMetrics(snapshotWithoutMetrics),
-    ...snapshotWithoutMetrics
+    metrics: buildMetrics(scopeSalesTeamSnapshot(snapshotWithoutMetrics,currentUser)),
+    ...scopeSalesTeamSnapshot(snapshotWithoutMetrics,currentUser)
   };
 }
 
@@ -2331,6 +2337,7 @@ async function assertPurchaseCartEditable(orderId: string, currentUser: CurrentU
 
 export async function createSalesOrder(payload: {
   cartId?: string;
+  specialPriceId?:string;
   skipFinancials?: boolean;
   applyDeliveryCharge?: boolean;
   allowProbationarySale?: boolean;
@@ -2360,6 +2367,7 @@ export async function createSalesOrder(payload: {
   advancePayment?: AdvancePaymentPayload;
 }, currentUser: CurrentUser, transactionClient?: PoolClient) {
   await ready;
+  if(isManagedSalesAccount(currentUser)&&!transactionClient)throw Error("Use the reserved sales cart to book this order.");
   const settings = await mapSettings(transactionClient);
   const id = makeId("SO");
   const createdAt = operationalDate(payload.operationDate);
@@ -2375,9 +2383,6 @@ export async function createSalesOrder(payload: {
     if (payload.billingType === "B2B" && !isValidGstin(stringValue(customer.gst_number))) {
       throw new Error("A valid customer GSTIN is required before creating a B2B bill.");
     }
-    const stock = buildStockSummary(await mapWarehouses(client), await mapProducts(client), await mapInventoryLots(client)).find(
-      (item) => item.warehouseId === payload.warehouseId && item.productSku === payload.productSku
-    );
     const deliveryCharge = payload.deliveryMode === "Delivery" && payload.applyDeliveryCharge !== false ? settings.deliveryCharge.amount : 0;
     const amounts = calculateSalesAmounts({
       quantity: payload.quantity,
@@ -2389,12 +2394,14 @@ export async function createSalesOrder(payload: {
       taxMode: payload.taxMode || "Exclusive"
     });
     const { taxableAmount, gstRate, gstAmount, taxMode, cdTodRate, cdAmount, todAmount, totalAmount } = amounts;
-    const availableStock = stock?.availableQuantity ?? 0;
+    await lockSalesStock(client);
+    const availableStock = await salesAvailable(client,payload.warehouseId,payload.productSku);
     const probationaryQuantity = Math.max(0, payload.quantity - availableStock);
     const probationaryNote = probationaryQuantity > 0
       ? `Probationary shortage recorded: sold ${payload.quantity} against available ${availableStock}. Excess ${probationaryQuantity} kept for accounts review.`
       : "";
-    const combinedNote = [payload.note.trim(), probationaryNote].filter(Boolean).join(" | ");
+    const special=await validateSpecialPrice(client,currentUser,payload.specialPriceId,payload.productSku,payload.rate,cdTodRate);
+    const combinedNote = [payload.note.trim(), probationaryNote,special?`SM special price ${special.id}: ${special.title}, rate ${special.rate}`:""].filter(Boolean).join(" | ");
     if (probationaryQuantity > 0 && !payload.allowProbationarySale) {
       throw new Error(`Requested quantity ${payload.quantity} exceeds available stock ${availableStock} for ${payload.productSku} at ${payload.warehouseId}. Confirm probationary sale to continue.`);
     }
@@ -2456,11 +2463,12 @@ export async function createSalesOrder(payload: {
     return;
   }
   await withTransaction(save);
-  return getSnapshot();
+  return getSnapshot(currentUser);
 }
 
 export async function createSalesCart(payload: Omit<Parameters<typeof createSalesOrder>[0], "productSku" | "quantity" | "rate" | "cdTodRate" | "cdAmount" | "todAmount" | "taxableAmount" | "gstRate" | "gstAmount" | "taxMode" | "minimumAllowedRate" | "priceApprovalRequested" | "availableStockAtOrder" | "stockApprovalRequested" | "advancePayment"> & {
-  lines: Array<Pick<Parameters<typeof createSalesOrder>[0], "productSku" | "quantity" | "rate" | "cdTodRate" | "cdAmount" | "todAmount" | "taxableAmount" | "gstRate" | "gstAmount" | "taxMode" | "minimumAllowedRate" | "priceApprovalRequested" | "availableStockAtOrder" | "stockApprovalRequested" | "note">>;
+  reservationId?:string;
+  lines: Array<Pick<Parameters<typeof createSalesOrder>[0], "productSku" | "quantity" | "rate" | "cdTodRate" | "cdAmount" | "todAmount" | "taxableAmount" | "gstRate" | "gstAmount" | "taxMode" | "minimumAllowedRate" | "priceApprovalRequested" | "availableStockAtOrder" | "stockApprovalRequested" | "note" | "specialPriceId">>;
   advancePayment?: AdvancePaymentPayload;
 }, currentUser: CurrentUser) {
   await ready;
@@ -2468,6 +2476,8 @@ export async function createSalesCart(payload: Omit<Parameters<typeof createSale
   const cartId = makeId("SCART");
   const createdAt = operationalDate(payload.operationDate);
   await withTransaction(async (client) => {
+    const approved=await prepareHeldCheckout(client,currentUser,payload.reservationId,payload.lines.map(line=>({warehouseId:payload.warehouseId,productSku:line.productSku,quantity:line.quantity})));
+    if(isManagedSalesAccount(currentUser))payload.allowProbationarySale=approved;
     for (const [index, line] of payload.lines.entries()) {
       await createSalesOrder({
         ...payload,
@@ -2479,10 +2489,11 @@ export async function createSalesCart(payload: Omit<Parameters<typeof createSale
         skipFinancials: true
       }, currentUser, client);
     }
+    await finishHeldCheckout(client,currentUser,payload.reservationId,cartId);
     await insertAdvancePayment("Sales", cartId, payload.advancePayment, currentUser, createdAt, client);
     await recalculateLedger("Sales", cartId, client);
   });
-  return getSnapshot();
+  return getSnapshot(currentUser);
 }
 
 export async function createPurchaseReturn(payload: {
@@ -2785,6 +2796,7 @@ async function reserveInventory(warehouseId: string, productSku: string, quantit
 }
 
 async function consumeInventory(warehouseId: string, productSku: string, quantity: number, client: DbClient) {
+  await lockSalesStock(client);
   if (quantity <= 0) return;
   const lots = await query<Record<string, unknown>>(
     `SELECT * FROM inventory_lots
@@ -4097,11 +4109,13 @@ async function assertSalesOrderEditable(orderId: string, currentUser: CurrentUse
   if (linesResult.rows.length === 0) throw new Error("Sales order not found.");
   const publicOrderId = stringValue(linesResult.rows[0].cart_id) || stringValue(linesResult.rows[0].id);
   const isAdmin = currentUserHasRole(currentUser, "Admin");
+  if(client)await lockSalesStock(client);
+  if(isSalesTeamManager(currentUser)){const team=(await query<{id:string}>("SELECT id FROM users WHERE username=ANY($1)",[["s1","s2","s3","s4","sm"]],client)).rows;if(linesResult.rows.some(row=>!team.some(member=>Number(member.id)===numberValue(row.salesman_id))))throw Error("SM may govern only the managed sales team.");}
   if (!isAdmin) {
     const ownsOrder = linesResult.rows.some((row) => currentUser.id === numberValue(row.salesman_id));
     const warehouseAmendAllowed = warehouseQuantityAmend && currentUserHasRole(currentUser, "Warehouse Manager") && linesResult.rows.every((row) => stringValue(row.status) === "Booked" && (!currentUser.warehouseIds?.length || currentUser.warehouseIds.includes(stringValue(row.warehouse_id))));
     if (warehouseQuantityAmend && !warehouseAmendAllowed) throw new Error("Warehouse quantity amendment is allowed only for unpacked orders in your assigned warehouse.");
-    if (!ownsOrder && !warehouseAmendAllowed) {
+    if (!ownsOrder && !warehouseAmendAllowed && !isSalesTeamManager(currentUser)) {
       throw new Error("Only the salesman or admin can edit this sales order.");
     }
     if (linesResult.rows.some((row) => {
@@ -4137,7 +4151,7 @@ export async function updateSalesOrder(orderId: string, payload: {
   status: SalesOrder["status"];
   containerWeightKg?: number;
   weighingProofName?: string;
-}) {
+}, currentUser?:CurrentUser) {
   await ready;
   const order = await one<Record<string, unknown>>("SELECT * FROM sales_orders WHERE id = $1", [orderId]);
   if (!order) throw new Error("Sales order not found.");
@@ -4157,6 +4171,9 @@ export async function updateSalesOrder(orderId: string, payload: {
     ? ((order.cart_id ? numberValue(order.delivery_charge) : settings.deliveryCharge.amount))
     : 0;
   await withTransaction(async (client) => {
+    await lockSalesStock(client);
+    if(currentUser&&isManagedSalesAccount(currentUser)){const editable=await assertSalesOrderEditable(orderId,currentUser,client);await assertSalesAmendmentApproval(client,currentUser,editable.publicOrderId);}
+    if(currentUser)await client.query("SELECT set_config('app.actor', $1, true)",[currentUser.username]);
     await assertNoPackingHold(client,[orderId]);
     const currentStatus = stringValue(order.status) as SalesOrder["status"];
     const shouldPostOutboundInventory =
@@ -4224,6 +4241,10 @@ export async function updateSalesOrderGroup(orderId: string, payload: {
   const settings = await mapSettings();
 
   await withTransaction(async (client) => {
+    await lockSalesStock(client);
+    const fresh=await assertSalesOrderEditable(orderId,currentUser,client,warehouseQuantityAmend);
+    if(JSON.stringify(fresh.lines)!==JSON.stringify(editable.lines))throw Error("SO changed. Reload before amending.");
+    await assertSalesAmendmentApproval(client,currentUser,editable.publicOrderId);
     if (payload.beforePacking) {
       await assertNoPackingHold(client,[orderId]);
       const current = await query<Record<string, unknown>>("SELECT id, quantity, status FROM sales_orders WHERE cart_id = $1 OR id = $1 FOR UPDATE", [orderId], client);
@@ -4269,9 +4290,9 @@ export async function updateSalesOrderGroup(orderId: string, payload: {
         [warehouseId, productSku],
         client
       );
-      const availableQuantity = Math.max(0, numberValue(available?.qty));
+      const availableQuantity = await salesAvailable(client,warehouseId,productSku);
       if (availableQuantity < additionalQtyRequired) {
-        if (!payload.allowProbationarySale || warehouseQuantityAmend) {
+        if (!payload.allowProbationarySale || warehouseQuantityAmend || (isManagedSalesAccount(currentUser)&&!isSalesTeamManager(currentUser))) {
           throw new Error(`Requested additional quantity ${additionalQtyRequired} exceeds available stock ${availableQuantity} for ${productSku} at ${warehouseId}. Confirm probationary sale to continue.`);
         }
         shortageByKey.set(key, { available: availableQuantity, remaining: additionalQtyRequired - availableQuantity });

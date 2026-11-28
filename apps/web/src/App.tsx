@@ -1,3 +1,11 @@
+import { SalesTeamDashboard } from "./features/sales/SalesTeamDashboard";
+import { StockWorkspace } from "./features/operations/StockWorkspace";
+import { SalesStatusPage } from "./features/sales/SalesStatusPage";
+import { SpecialPricesManager } from "./features/sales/SpecialPricesManager";
+import { FeatureCatalogue } from "./components/FeatureCatalogue";
+import { SalesControlCenter } from "./features/sales/SalesControlCenter";
+import { isManagedSalesAccount,isSalesTeamManager } from "@aapoorti-b2b/domain";
+import { SalesAnalyticsPage } from "./features/sales/SalesAnalyticsPage";
 import { useFeedbackState } from "./app/feedback";
 import { isGenesisOperator } from "@aapoorti-b2b/domain";
 import { GenesisBackup } from "./features/genesis/GenesisBackup";
@@ -352,7 +360,7 @@ function App() {
 
   useEffect(() => {
     const roles = currentUser?.roles?.length ? currentUser.roles : currentUser ? [currentUser.role] : [];
-    if (!sessionToken || !roles.some((role) => role === "Admin" || role === "Sales")) {
+    if (!sessionToken || isManagedSalesAccount(currentUser) || !roles.some((role) => role === "Admin" || role === "Sales")) {
       setWhatsAppPendingOrderCount(0);
       return;
     }
@@ -404,36 +412,10 @@ function App() {
     if (typeof window === "undefined" || typeof document === "undefined") return;
     const lockWhatsAppViewport = isDedicatedWhatsAppUser(currentUser);
     if (activeView !== "Sales" && !lockWhatsAppViewport) return;
-    const viewport = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
-    const previousViewport = viewport?.content || "width=device-width, initial-scale=1.0, viewport-fit=cover";
-    if (viewport) viewport.content = "width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover";
     const viewportClass = lockWhatsAppViewport ? "wa-viewport-locked" : "so-viewport-locked";
     document.documentElement.classList.add(viewportClass);
     document.body.classList.add(viewportClass);
-    let lastTouchEnd = 0;
-    const preventGesture = (event: Event) => event.preventDefault();
-    const preventCtrlZoom = (event: WheelEvent) => {
-      if (event.ctrlKey) event.preventDefault();
-    };
-    const preventDoubleTapZoom = (event: TouchEvent) => {
-      const now = Date.now();
-      if (now - lastTouchEnd <= 300) {
-        event.preventDefault();
-      }
-      lastTouchEnd = now;
-    };
-    document.addEventListener("gesturestart", preventGesture as EventListener, { passive: false });
-    document.addEventListener("gesturechange", preventGesture as EventListener, { passive: false });
-    document.addEventListener("gestureend", preventGesture as EventListener, { passive: false });
-    document.addEventListener("wheel", preventCtrlZoom, { passive: false });
-    document.addEventListener("touchend", preventDoubleTapZoom, { passive: false });
     return () => {
-      document.removeEventListener("gesturestart", preventGesture as EventListener);
-      document.removeEventListener("gesturechange", preventGesture as EventListener);
-      document.removeEventListener("gestureend", preventGesture as EventListener);
-      document.removeEventListener("wheel", preventCtrlZoom);
-      document.removeEventListener("touchend", preventDoubleTapZoom);
-      if (viewport) viewport.content = previousViewport;
       document.documentElement.classList.remove(viewportClass);
       document.body.classList.remove(viewportClass);
     };
@@ -490,6 +472,18 @@ function App() {
   function confirmPurchaseEditorDiscard() {
     if (!purchaseEditorDirty) return true;
     return window.confirm("Are you sure? This will undo all the changes.");
+  }
+
+  async function openManagedSalesEditor(id:string){
+    if(!currentUser||!confirmSalesEditorDiscard())return;
+    if(isManagedSalesAccount(currentUser)&&!isSalesTeamManager(currentUser)){
+      try{const {data}=await api.get("/sales-controls/activity",{headers:{authorization:"Bearer "+sessionToken}});
+      if(!data.requests.some((request:any)=>request.kind==="Amendment"&&request.target===id&&request.status==="Approved")){
+        const reason=window.prompt("SM approval is required. Enter your reason for amending this SO:");
+        if(reason?.trim()){await api.post("/sales-controls/requests",{kind:"Amendment",target:id,payload:{orderId:id},reason},{headers:{authorization:"Bearer "+sessionToken}});setMessage("Amendment request sent to SM. Continue after approval in Sales approvals.");}return;
+      }}catch(error){setError("Unable to verify SM approval. Please try again.");return;}
+    }
+    setSalesEditorDirty(false);setSalesUpdateOrderId(id);setActiveView("Sales");
   }
 
   function confirmSalesEditorDiscard() {
@@ -1502,7 +1496,7 @@ function App() {
             </div> : null}
           </div>
         </div>
-        <label className="bconnect-module-picker"><span>Workspace</span><select aria-label="Switch workspace" value={activeView} onChange={event=>navigateToView(event.target.value as ViewKey)}>{safeVisibleViews.map(view=><option key={view} value={view}>{displayLabel(view,currentUser)}</option>)}</select></label>
+        {activeView!=="Overview"?<button type="button" className="ghost-button" onClick={()=>navigateToView("Overview")}>Home / Features</button>:null}
       </header>
 
       {isOffline ? <div className="offline-pill" role="status">Offline mode</div> : null}
@@ -1530,10 +1524,15 @@ function App() {
           </nav>
         </aside> : null}
         <div className="content-shell">
-          {!isWhatsAppWorkspaceUser && currentRoles.some(role=>["Admin","Sales","Warehouse Manager"].includes(role)) && ["Overview","SalesOrders","Delivery"].includes(activeView) ? <PackingRegister snapshot={snapshot} sessionToken={sessionToken} /> : null}
-          {!isWhatsAppWorkspaceUser && currentRoles.some(role=>["Admin","Sales","Delivery","Out Delivery","Warehouse Manager"].includes(role)) && ["Overview","SalesOrders","Delivery","CurrentDelivery"].includes(activeView) ? <DeliveryExceptionRegister snapshot={snapshot} sessionToken={sessionToken} currentUser={currentUser} onChanged={()=>void refresh()} /> : null}
+          {activeView==="Overview"?<FeatureCatalogue views={safeVisibleViews} user={currentUser} onOpen={navigateToView}/>:null}
+          {isManagedSalesAccount(currentUser)?<SalesControlCenter user={currentUser} token={sessionToken} snapshot={snapshot} onEdit={id=>void openManagedSalesEditor(id)}/>:null}
+          {!isManagedSalesAccount(currentUser) && !isWhatsAppWorkspaceUser && currentRoles.some(role=>["Admin","Sales","Warehouse Manager"].includes(role)) && ["Overview","SalesOrders","Delivery"].includes(activeView) ? <PackingRegister snapshot={snapshot} sessionToken={sessionToken} /> : null}
+          {!isManagedSalesAccount(currentUser) && !isWhatsAppWorkspaceUser && currentRoles.some(role=>["Admin","Sales","Delivery","Out Delivery","Warehouse Manager"].includes(role)) && ["Overview","SalesOrders","Delivery","CurrentDelivery"].includes(activeView) ? <DeliveryExceptionRegister snapshot={snapshot} sessionToken={sessionToken} currentUser={currentUser} onChanged={()=>void refresh()} /> : null}
           {!isWhatsAppWorkspaceUser && currentRoles.includes("Purchaser") && ["Overview", "Purchase", "Purchases"].includes(activeView) ? <ShortageRegister snapshot={snapshot} sessionToken={sessionToken} /> : null}
           <Suspense fallback={<div className="panel"><span className="eyebrow">Loading</span><p>Opening workspace…</p></div>}>
+          {activeView === "SalesPromotions" && isSalesTeamManager(currentUser)?<SpecialPricesManager snapshot={snapshot} token={sessionToken}/>:null}
+          {activeView === "SalesStatus" && isManagedSalesAccount(currentUser)?<SalesStatusPage user={currentUser} token={sessionToken}/>:null}
+          {activeView === "SalesAnalytics" && isManagedSalesAccount(currentUser) ? <SalesAnalyticsPage snapshot={snapshot} user={currentUser} token={sessionToken}/> : null}
           {activeView === "GenesisBackup" && isAdminUser ? <GenesisBackup user={currentUser} token={sessionToken} /> : null}
           {!effectiveSimpleMode && activeView === "Overview" ? <section className={isAccountsUser ? "metric-grid metric-collage-grid metric-collage-grid-accounts" : "metric-grid metric-collage-grid"}>
             {topMetricCards.map((card) => (
@@ -1549,7 +1548,8 @@ function App() {
             ))}
           </section> : null}
 
-          {activeView === "Overview" ? <Overview snapshot={snapshot} currentUser={currentUser} simpleMode={effectiveSimpleMode} onOpen={navigateToView} onOpenQrScanner={() => setScanOverlayOpen(true)} onDownloadSalesDsr={() => downloadHomeDailySalesReportPdf(snapshot, currentUser)} onUploadProof={async (file) => uploadFile("/payments/upload-proof", "proof", file, "Payment proof uploaded.")} onCreatePurchaseAdvance={(body) => post("/payments/purchase-advance", body, "Purchase advance recorded.")} /> : null}
+          {activeView === "Overview" && isManagedSalesAccount(currentUser) ? <SalesTeamDashboard snapshot={snapshot} user={currentUser} onDateRange={range=>void refresh(currentUser,range)}/> : null}
+          {activeView === "Overview" && !isManagedSalesAccount(currentUser) ? <Overview snapshot={snapshot} currentUser={currentUser} simpleMode={effectiveSimpleMode} onOpen={navigateToView} onOpenQrScanner={() => setScanOverlayOpen(true)} onDownloadSalesDsr={() => downloadHomeDailySalesReportPdf(snapshot, currentUser)} onUploadProof={async (file) => uploadFile("/payments/upload-proof", "proof", file, "Payment proof uploaded.")} onCreatePurchaseAdvance={(body) => post("/payments/purchase-advance", body, "Purchase advance recorded.")} /> : null}
           {activeView === "Users" ? <TwoCol left={<Panel title="Create User" eyebrow="Admin"><form className="form-grid" onSubmit={(e) => { e.preventDefault(); void post("/users", { ...userForm, role: userForm.roles[0], roles: userForm.roles }, "User created.", () => setUserForm({ username: "", fullName: "", mobileNumber: "", roles: ["Purchaser"], warehouseIds: [], password: "1234" })); }}><label>Username<input value={userForm.username} onChange={(e) => setUserForm((c) => ({ ...c, username: e.target.value }))} /></label><label>Name<input value={userForm.fullName} onChange={(e) => setUserForm((c) => ({ ...c, fullName: e.target.value }))} /></label><label>Mobile<input value={userForm.mobileNumber} onChange={(e) => setUserForm((c) => ({ ...c, mobileNumber: e.target.value }))} /></label><label>Roles<select multiple value={userForm.roles} onChange={(e) => setUserForm((c) => ({ ...c, roles: Array.from(e.target.selectedOptions).map((option) => option.value as UserRole) }))}>{userRoles.map((role) => <option key={role} value={role}>{role}</option>)}</select></label><label>Warehouses<select multiple value={userForm.warehouseIds} onChange={(e) => setUserForm((c) => ({ ...c, warehouseIds: Array.from(e.target.selectedOptions).map((option) => option.value) }))}>{snapshot.warehouses.map((warehouse) => <option key={warehouse.id} value={warehouse.id}>{warehouse.name}</option>)}</select></label><label>Password<input value={userForm.password} onChange={(e) => setUserForm((c) => ({ ...c, password: e.target.value }))} /></label><button className="primary-button" type="submit">Create user</button></form></Panel>} right={<Panel title="Users" eyebrow="Directory"><DataTable headers={["Username","Name","Roles","Warehouses","Mobile"]} rows={snapshot.users.map((u) => [u.username, u.fullName, (u.roles && u.roles.length > 0 ? u.roles : [u.role]).join(", "), (u.warehouseIds || []).join(", ") || "All", u.mobileNumber])} /></Panel>} /> : null}
           {activeView === "Warehouses" ? <TwoCol left={<Panel title="Create Warehouse" eyebrow="Admin"><form className="form-grid" onSubmit={(e) => { e.preventDefault(); void post("/warehouses", warehouseForm, "Warehouse created.", () => setWarehouseForm({ id: "", name: "", city: "Bhopal", address: "", type: "Warehouse" })); }}><label>Code<input value={warehouseForm.id} onChange={(e) => setWarehouseForm((c) => ({ ...c, id: e.target.value }))} /></label><label>Name<input value={warehouseForm.name} onChange={(e) => setWarehouseForm((c) => ({ ...c, name: e.target.value }))} /></label><label>City<input value={warehouseForm.city} onChange={(e) => setWarehouseForm((c) => ({ ...c, city: e.target.value }))} /></label><label>Type<select value={warehouseForm.type} onChange={(e) => setWarehouseForm((c) => ({ ...c, type: e.target.value as "Warehouse" | "Yard" }))}><option>Warehouse</option><option>Yard</option></select></label><label className="wide-field">Address<input value={warehouseForm.address} onChange={(e) => setWarehouseForm((c) => ({ ...c, address: e.target.value }))} /></label><button className="primary-button" type="submit">Create warehouse</button></form></Panel>} right={<Panel title="Warehouses" eyebrow="Receiving points"><DataTable headers={["Code","Name","City","Type"]} rows={snapshot.warehouses.map((w) => [w.id, w.name, w.city, w.type])} /></Panel>} /> : null}
           {activeView === "Products" ? <ProductAdminView snapshot={snapshot} productForm={productForm} setProductForm={setProductForm} bulkCsv={bulkCsv} setBulkCsv={setBulkCsv} setBulkCsvFile={setBulkCsvFile} onCreate={(body) => post("/products", body, "Product created.")} onUpdate={(sku, body) => patch(`/products/${encodeURIComponent(sku)}`, body, "Product updated.")} onDelete={(sku) => remove(`/products/${encodeURIComponent(sku)}`, "Product deleted.")} onBulkImport={(rows) => post("/products/bulk", { rows }, "CSV products imported.")} onBulkUpload={async () => { if (!bulkCsvFile) { setError("Select a CSV or Excel file first."); return; } const data = await uploadFile("/products/bulk-upload", "csv", bulkCsvFile, "Product file uploaded and imported."); if (data && typeof data === "object" && "products" in data) setSnapshot(data as AppSnapshot); }} /> : null}
@@ -1611,6 +1611,8 @@ function App() {
             onSubmit={(body) => post("/purchase-returns", body, "Purchase return saved.")}
           /> : null}
           {activeView === "Sales" ? (isAdminUser ? <AnalystSalesView snapshot={snapshot} orders={snapshot.salesOrders} onLoadDateRange={(range) => void refresh(currentUser, range)} /> : (salesUpdateOrderId ? <SalesOrderEditor snapshot={snapshot} currentUser={currentUser} initialOrderId={salesUpdateOrderId} onNewOrder={closeSalesEditor} onDirtyChange={setSalesEditorDirty} onUpdateSalesOrder={(id, body) => patch(`/sales-orders/${id}`, body, "Sales order updated.", () => setActiveView("SalesOrders"))} /> : <CatalogOrderView
+            salesControlsToken={isManagedSalesAccount(currentUser)?sessionToken:undefined}
+            salesControlsUserId={currentUser.id}
             snapshot={snapshot}
             mode="sales"
             title="Salesman Order Booking"
@@ -1635,7 +1637,7 @@ function App() {
               setMessage("");
               try {
                 const previousIds = new Set(groupSalesOrders(snapshot.salesOrders).map((group) => group.id));
-                const { data } = await api.post<AppSnapshot>("/sales-orders/cart", { ...salesForm, allowProbationarySale: Boolean(options?.allowProbationarySale), lines: lines.map((line) => ({ productSku: line.productSku, quantity: Number(line.quantity), rate: Number(line.rate), cdTodRate: Number(line.cdTodRate || 0), cdAmount: Number(line.cdAmount || 0), todAmount: Number(line.todAmount || 0), taxableAmount: Number(line.taxableAmount || 0), gstRate: line.gstRate === "NA" ? 0 : Number(line.gstRate || 0), gstAmount: Number(line.gstAmount || 0), taxMode: line.taxMode === "NA" ? "Exclusive" : line.taxMode, minimumAllowedRate: Number(line.minimumAllowedRate || 0), availableStockAtOrder: Number(line.availableStockAtOrder || 0), priceApprovalRequested: Boolean(line.priceApprovalRequested), stockApprovalRequested: Boolean(line.stockApprovalRequested), note: line.note || salesForm.note })), cashTiming: salesForm.paymentMode === "Cash" ? salesForm.cashTiming : undefined, advancePayment, operationDate: operationDate || undefined }, {
+                const { data } = await api.post<AppSnapshot>("/sales-orders/cart", { ...salesForm, reservationId:options?.reservationId, allowProbationarySale: Boolean(options?.allowProbationarySale), lines: lines.map((line) => ({ productSku: line.productSku, quantity: Number(line.quantity), specialPriceId:line.specialPriceId, rate: Number(line.rate), cdTodRate: Number(line.cdTodRate || 0), cdAmount: Number(line.cdAmount || 0), todAmount: Number(line.todAmount || 0), taxableAmount: Number(line.taxableAmount || 0), gstRate: line.gstRate === "NA" ? 0 : Number(line.gstRate || 0), gstAmount: Number(line.gstAmount || 0), taxMode: line.taxMode === "NA" ? "Exclusive" : line.taxMode, minimumAllowedRate: Number(line.minimumAllowedRate || 0), availableStockAtOrder: Number(line.availableStockAtOrder || 0), priceApprovalRequested: Boolean(line.priceApprovalRequested), stockApprovalRequested: Boolean(line.stockApprovalRequested), note: line.note || salesForm.note })), cashTiming: salesForm.paymentMode === "Cash" ? salesForm.cashTiming : undefined, advancePayment, operationDate: operationDate || undefined }, {
                   headers: { authorization: `Bearer ${sessionToken}` }
                 });
                 setSnapshot(data);
@@ -1652,7 +1654,7 @@ function App() {
             }}
             rightPanel={null}
           />)) : null}
-          {activeView === "SalesOrders" ? ((isDataAnalyst || isAccountsUser) ? <AnalystSalesView snapshot={snapshot} orders={salesOrdersView} onLoadDateRange={(range) => void refresh(currentUser, range)} /> : <SalesOrderSummary snapshot={snapshot} currentUser={currentUser} orders={salesOrdersView.filter((order) => isAdminUser || isCollectionAgent || order.salesmanId === currentUser.id || order.salesmanName === currentUser.fullName)} onUpdateSo={(orderId) => { setSalesEditorDirty(false); setSalesUpdateOrderId(orderId); setActiveView("Sales"); }} onCreatePayment={(body) => post("/payments", body, "Collection saved for accounts reconciliation.")} onTagCollectionAgent={(orderId, assignedTo) => post("/notes", { entityType: "Sales Order", entityId: orderId, note: `Collection assignment: ${assignedTo}`, visibility: "Operational" }, "Collection agent tagged.")} onLogCollectionNote={(orderId, note) => post("/notes", { entityType: "Sales Order", entityId: orderId, note, visibility: "Operational" }, "Collection override logged.")} onOpenStatus={(target) => openOrderStatus(target)} onLoadDateRange={(range) => void refresh(currentUser, range)} />) : null}
+          {activeView === "SalesOrders" ? ((isDataAnalyst || isAccountsUser) ? <AnalystSalesView snapshot={snapshot} orders={salesOrdersView} onLoadDateRange={(range) => void refresh(currentUser, range)} /> : <SalesOrderSummary snapshot={snapshot} currentUser={currentUser} orders={salesOrdersView.filter((order) => isAdminUser || isCollectionAgent || isSalesTeamManager(currentUser) || order.salesmanId === currentUser.id || order.salesmanName === currentUser.fullName)} onUpdateSo={(orderId) => {void openManagedSalesEditor(orderId);}} onCreatePayment={(body) => post("/payments", body, "Collection saved for accounts reconciliation.")} onTagCollectionAgent={(orderId, assignedTo) => post("/notes", { entityType: "Sales Order", entityId: orderId, note: `Collection assignment: ${assignedTo}`, visibility: "Operational" }, "Collection agent tagged.")} onLogCollectionNote={(orderId, note) => post("/notes", { entityType: "Sales Order", entityId: orderId, note, visibility: "Operational" }, "Collection override logged.")} onOpenStatus={(target) => openOrderStatus(target)} onLoadDateRange={(range) => void refresh(currentUser, range)} />) : null}
           {activeView === "SalesReturns" ? <ReturnsWorkspace
             side="Sales"
             snapshot={snapshot}
@@ -1728,11 +1730,13 @@ function App() {
               />
             ) : null
           ) : null}
-          {!isWhatsAppWorkspaceUser && currentRoles.some(r=>["Admin","Sales","Accounts","Delivery","Out Delivery","Collection Agent"].includes(r)) && ["Overview","Ledger","CurrentDelivery"].includes(activeView) ? <RetailerFinance sessionToken={sessionToken} roles={currentRoles} admin={currentRoles.includes("Admin")}/>:null}
+          {!isManagedSalesAccount(currentUser) && !isWhatsAppWorkspaceUser && currentRoles.some(r=>["Admin","Sales","Accounts","Delivery","Out Delivery","Collection Agent"].includes(r)) && ["Overview","Ledger","CurrentDelivery"].includes(activeView) ? <RetailerFinance sessionToken={sessionToken} roles={currentRoles} admin={currentRoles.includes("Admin")}/>:null}
           {activeView === "Ledger" ? (isAccountsUser ? <AccountsLedgerWorkspace snapshot={snapshot} /> : <TwoCol left={<Panel title="Ledger" eyebrow="Accounts visibility"><DataTable headers={["ID","Side","Order","Party","Goods","Paid","Pending"]} rows={snapshot.ledgerEntries.map((l) => [l.id, l.side, l.linkedOrderId, l.partyName, l.goodsValue, l.paidAmount, l.pendingAmount])} /></Panel>} right={<Panel title="Order Financial State" eyebrow="Pending vs settled"><DataTable headers={["Purchase/Sales","ID","Status"]} rows={[...groupPurchaseRows(snapshot.purchaseOrders).map((row) => ["Purchase", row[0], row[6]]), ...groupSalesRows(snapshot.salesOrders).map((row) => ["Sales", row[0], row[6]])]} /></Panel>} />) : null}
           {activeView === "Stock" ? (
             isDataAnalyst ? <AnalystInventoryView snapshot={snapshot} /> :
-            isWarehouseOnly || currentRoles.includes("Warehouse Manager") ? (
+            <><StockWorkspace snapshot={snapshot} token={sessionToken} onRefresh={() => refresh()} />
+            {isWarehouseOnly || currentRoles.includes("Warehouse Manager") ? (
+              <details className="stock-more-filters"><summary>Warehouse dispatch controls</summary>
               <WarehouseOperationsViewV2
                 snapshot={snapshot}
                 currentUser={currentUser}
@@ -1747,7 +1751,8 @@ function App() {
                 onCreateConsignment={(body) => post("/delivery-consignments", body, "Consignment created.")}
                 screen="out"
               />
-            ) : <TwoCol left={<Panel title="Closing Stock" eyebrow="Warehouse and admin"><DataTable headers={["Warehouse","SKU","Product","Avail","Reserved","Blocked"]} rows={snapshot.stockSummary.map((s) => [s.warehouseName, s.productSku, s.productName, s.availableQuantity, s.reservedQuantity, s.blockedQuantity])} /></Panel>} right={<Panel title="Inventory Lots" eyebrow="Traceability"><DataTable headers={["Lot","Order","Warehouse","SKU","Avail","Blocked"]} rows={snapshot.inventoryLots.map((i) => [i.lotId, i.sourceOrderId, i.warehouseId, i.productSku, i.quantityAvailable, i.quantityBlocked])} /></Panel>} />
+              </details>
+            ) : null}</>
           ) : null}
           {activeView === "Delivery" || activeView === "CurrentDelivery" || activeView === "NewAssignment" ? (
             isAdminUser ? (

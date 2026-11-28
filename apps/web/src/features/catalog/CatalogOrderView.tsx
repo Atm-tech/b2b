@@ -1,3 +1,6 @@
+import type { SpecialPrice } from "../sales/SpecialPricesManager";
+import { useSalesReservation } from "../sales/useSalesReservation";
+import { api } from "../../app/shared";
 import { notify } from "../../app/feedback";
 import type {
 AppSnapshot,
@@ -35,6 +38,8 @@ writeStoredJson
 } from "../../app/shared";
 
 export type CatalogOrderViewProps = {
+  salesControlsToken?:string;
+  salesControlsUserId?:number;
   snapshot: AppSnapshot;
   mode: "purchase" | "sales";
   title: string;
@@ -52,12 +57,13 @@ export type CatalogOrderViewProps = {
   onCreateParty: (body: Omit<Counterparty, "id" | "createdBy" | "createdAt">) => Promise<Counterparty | null>;
   onUpdateParty?: (party: Counterparty, gstNumber: string) => Promise<Counterparty | null>;
   onUploadProof: (file: File) => Promise<unknown>;
-  onSubmit: (advancePayment: { amount: number; mode: PaymentMode; cashTiming?: string; referenceNumber?: string; voucherNumber?: string; utrNumber?: string; proofName?: string; verificationNote?: string } | undefined, operationDate: string | undefined, lines: CartLine[], options?: { allowProbationarySale?: boolean }) => Promise<boolean | { orderId: string; kind: "purchase" | "sales" } | void> | boolean | { orderId: string; kind: "purchase" | "sales" } | void;
+  onSubmit: (advancePayment: { amount: number; mode: PaymentMode; cashTiming?: string; referenceNumber?: string; voucherNumber?: string; utrNumber?: string; proofName?: string; verificationNote?: string } | undefined, operationDate: string | undefined, lines: CartLine[], options?: { allowProbationarySale?: boolean;reservationId?:string }) => Promise<boolean | { orderId: string; kind: "purchase" | "sales" } | void> | boolean | { orderId: string; kind: "purchase" | "sales" } | void;
   rightPanel: React.ReactNode;
 };
 
 export type CartLine = {
   productSku: string;
+  specialPriceId?:string;
   quantity: string;
   rate: string;
   mrp?: string;
@@ -104,7 +110,7 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
   const [partySuggestionOpen, setPartySuggestionOpen] = useState(false);
   const [searchSheetOpen, setSearchSheetOpen] = useState(false);
   const [catalogSort, setCatalogSort] = useState<"relevance" | "brand" | "price-asc" | "price-desc" | "margin-desc" | "margin-asc">("relevance");
-  const [catalogScope, setCatalogScope] = useState<"all" | "seasonal" | "offers">("all");
+  const [catalogScope, setCatalogScope] = useState<"all" | "seasonal" | "offers" | "special">("all");
   const [brandFilter, setBrandFilter] = useState("");
   const [flowStep, setFlowStep] = useState<"landing" | "existing" | "new" | "catalog">(persisted?.flowStep || (mode === "sales" ? "landing" : "catalog"));
   const [cartOpen, setCartOpen] = useState(Boolean(persisted?.cartOpen));
@@ -112,10 +118,15 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
   const [billTaxOverride, setBillTaxOverride] = useState<{ enabled: boolean; gstRate: GstRateInput; taxMode: TaxModeInput }>(persisted?.billTaxOverride || { enabled: false, gstRate: "0", taxMode: "Exclusive" });
   const [cartErrors, setCartErrors] = useState<Record<string, boolean>>(persisted?.cartErrors || {});
   const [cartLines, setCartLines] = useState<CartLine[]>(persisted?.cartLines || []);
+  const reservation=useSalesReservation(props.salesControlsToken,persistKey||"sales-cart",orderForm.warehouseId||"",cartLines);
+  const [specialPrices,setSpecialPrices]=useState<SpecialPrice[]>([]);
+  useEffect(()=>{if(!props.salesControlsToken)return;let active=true;const load=async()=>{try{const {data}=await api.get<SpecialPrice[]>("/sales-controls/special-prices",{headers:{authorization:"Bearer "+props.salesControlsToken}});if(active)setSpecialPrices(data.filter(offer=>!offer.targetIds.length||offer.targetIds.includes(props.salesControlsUserId||0)));}catch{/* Existing catalogue stays usable; checkout validates any saved promotion. */}};void load();const timer=setInterval(()=>{if(document.visibilityState==='visible')void load();},15000);return()=>{active=false;clearInterval(timer);};},[props.salesControlsToken]);
+  function specialPrice(sku:string){return specialPrices.find(offer=>offer.productSku===sku&&offer.active&&Date.parse(offer.expiresAt)>Date.now());}
   const [catalogVariantSelection, setCatalogVariantSelection] = useState<Record<string, string>>({});
   const [submittingCart, setSubmittingCart] = useState(false);
   const [ratePopup, setRatePopup] = useState<{
     product: AppSnapshot["products"][number];
+    specialPriceId?:string;
     quantity: string;
     rate: string;
     mrp: string;
@@ -151,7 +162,7 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
   const divisions = Array.from(new Set(products.map((item) => productCategoryLabel(item)).filter(Boolean)));
   const brands = Array.from(new Set(products.map((item) => item.brand?.trim()).filter((item): item is string => Boolean(item)))).sort((left, right) => left.localeCompare(right, "en-IN"));
   const normalizedSearch = search.trim().toLowerCase();
-  const showingCategoryLanding = activeDivision === "" && normalizedSearch === "";
+  const showingCategoryLanding = activeDivision === "" && normalizedSearch === "" && catalogScope!=="special";
   useEffect(() => {
     if (!persistKey) return;
     writeStoredJson(persistKey, {
@@ -232,6 +243,7 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
   }
 
   function productSalePrice(product: AppSnapshot["products"][number]) {
+    const special=specialPrice(product.sku);if(special&&!isPurchase)return special.specialRate;
     const latestSale = latestProductSale(product)?.rate;
     return product.offerPrice && product.offerPrice > 0
       ? product.offerPrice
@@ -239,6 +251,7 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
   }
 
   function productCdTodPrice(product: AppSnapshot["products"][number]) {
+    const special=specialPrice(product.sku);if(special&&!isPurchase)return special.specialRate;
     const latestSale = latestProductSale(product);
     return Number(latestSale?.cdTodRate || latestSale?.rate || productSalePrice(product) || 0);
   }
@@ -255,6 +268,7 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
   function matchesCatalogControls(product: AppSnapshot["products"][number]) {
     const matchesBrand = brandFilter === "" || product.brand === brandFilter;
     const matchesScope = catalogScope === "all"
+      || (catalogScope === "special" && Boolean(specialPrice(product.sku)))
       || (catalogScope === "seasonal" && Boolean(product.isSeasonal))
       || (catalogScope === "offers" && Boolean(product.offerLabel || (product.offerPrice && product.offerPrice > 0)));
     return matchesBrand && matchesScope;
@@ -429,16 +443,18 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
         showCartToast("Select customer first");
         return false;
       }
+      const special=!isPurchase?specialPrice(product.sku):undefined;
       const lastRate = getLastPurchaseRate(product);
       const saleRate = productSalePrice(product);
       const cdTodRate = productCdTodPrice(product);
       const existingLine = cartLines.find((line) => line.productSku === product.sku);
       setRatePopup({
         product,
+        specialPriceId:special?.id||existingLine?.specialPriceId,
         quantity: existingLine?.quantity || "1",
-        rate: existingLine?.rate || String(isPurchase ? (lastRate || getSuggestedRate(product) || 0) : saleRate),
+        rate: special?String(special.specialRate):existingLine?.rate || String(isPurchase ? (lastRate || getSuggestedRate(product) || 0) : saleRate),
         mrp: existingLine?.mrp || String(product.mrp || ""),
-        cdTodRate: existingLine?.cdTodRate || String(cdTodRate || saleRate),
+        cdTodRate: special?String(special.specialRate):existingLine?.cdTodRate || String(cdTodRate || saleRate),
         lastRate,
         gstRate: existingLine?.gstRate === "NA" ? "0" : (existingLine?.gstRate || (billTaxOverride.enabled ? billTaxOverride.gstRate : String(product.defaultGstRate === "NA" ? 0 : product.defaultGstRate || 0) as GstRateInput)),
         taxMode: existingLine?.taxMode === "NA" ? "Exclusive" : (existingLine?.taxMode || (billTaxOverride.enabled ? billTaxOverride.taxMode : (product.defaultTaxMode === "NA" ? "Exclusive" : product.defaultTaxMode || "Exclusive"))),
@@ -582,9 +598,11 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
     }
   }
 
-  function confirmProductRate(options?: { openCart?: boolean }) {
+  async function confirmProductRate(options?: { openCart?: boolean }) {
+    if(reservation.busy)return;
     if (!ratePopup) return;
     const popup = ratePopup;
+    if(popup.specialPriceId&&!specialPrices.some(offer=>offer.id===popup.specialPriceId&&offer.active&&Date.parse(offer.expiresAt)>Date.now())){notify("This special price expired or was stopped. Refresh and choose the product again.","error");return;}
     const openCartAfterSave = options?.openCart ?? true;
     const nextRate = Number(popup.rate || 0);
     const nextQuantity = Number(popup.quantity || 0);
@@ -625,7 +643,7 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
         showCartToast("Rate is higher than last purchase rate. Tap your add action again to confirm.");
         return;
       }
-    } else if (popup.lastRate > 0 && nextRate < popup.lastRate && !popup.confirmHighRate) {
+    } else if (!popup.specialPriceId && popup.lastRate > 0 && nextRate < popup.lastRate && !popup.confirmHighRate) {
       setRatePopup((current) => current ? { ...current, confirmHighRate: true } : current);
       showCartToast("Rate is below last purchase price. Tap your add action again to confirm.");
       return;
@@ -638,6 +656,7 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
     const subsidyBreakdown = isPurchase ? { cdAmount: "0.00", todAmount: "0.00" } : calculateCdTodBreakdown(popup.quantity, popup.rate, popup.cdTodRate);
     const cartLine: CartLine = {
       productSku: popup.product.sku,
+      specialPriceId:popup.specialPriceId,
       quantity: quantityText,
       rate: String(nextRate),
       mrp: isPurchase ? popup.mrp : String(popup.product.mrp || ""),
@@ -649,7 +668,7 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
       gstRate: popup.gstRate,
       gstAmount: lineTotals.gstAmount,
       taxMode: popup.taxMode,
-      priceApprovalRequested: !isPurchase && popup.lastRate > 0 && nextRate < popup.lastRate,
+      priceApprovalRequested: !popup.specialPriceId && !isPurchase && popup.lastRate > 0 && nextRate < popup.lastRate,
       minimumAllowedRate: String(popup.lastRate || 0),
       stockApprovalRequested: false,
       availableStockAtOrder: "0",
@@ -659,6 +678,10 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
       const availableStockAtOrder = getLineAvailableStock(popup.product.sku, resolvedWarehouseId);
       cartLine.availableStockAtOrder = String(availableStockAtOrder);
       cartLine.stockApprovalRequested = nextQuantity > availableStockAtOrder;
+    }
+    if(props.salesControlsToken){
+      const nextLines=[...cartLines.filter(line=>line.productSku!==cartLine.productSku),cartLine];
+      try{await reservation.reserve(nextLines,resolvedWarehouseId);}catch(error){notify(error instanceof Error?error.message:"Stock unavailable","error");return;}
     }
     setCartLines((lines) => {
       const exists = lines.some((line) => line.productSku === cartLine.productSku);
@@ -687,6 +710,16 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
     }
     setRatePopup(null);
     setCartOpen(openCartAfterSave);
+  }
+
+  async function askSmStock(watch=false){
+    if(!ratePopup||!props.salesControlsToken)return;
+    const wh=orderForm.warehouseId||preferredWarehouseId(ratePopup.product.allowedWarehouseIds);
+    const line={warehouseId:wh,productSku:ratePopup.product.sku,quantity:Number(ratePopup.quantity)};
+    try{
+      if(watch){await api.post("/sales-controls/watch",line,{headers:{authorization:"Bearer "+props.salesControlsToken}});notify("Book mode enabled. You will be notified when this quantity becomes available.","success");}
+      else{const reason=window.prompt("Reason for SM stock approval:");if(!reason?.trim())return;const payload=[...cartLines.filter(item=>item.productSku!==line.productSku).map(item=>({warehouseId:wh,productSku:item.productSku,quantity:Number(item.quantity)})),line];await api.post("/sales-controls/requests",{kind:"Stock",target:reservation.id,payload,reason},{headers:{authorization:"Bearer "+props.salesControlsToken}});notify("Stock approval sent to SM. After approval, add the item again.","success");}
+    }catch(error:any){notify(error.response?.data?.message||"Unable to send request.","error");}
   }
 
   function getSuggestedRate(product: AppSnapshot["products"][number]) {
@@ -766,7 +799,8 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
     setSubmittingCart(false);
   }
 
-  function clearCartDraft() {
+  async function clearCartDraft() {
+    if(props.salesControlsToken){try{await reservation.release();}catch{notify("Unable to release cart. Please try again.","error");return;}}
     resetCurrentOrder();
     showCartToast("Cart cleared");
   }
@@ -933,14 +967,17 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
   }
 
   function getAvailableStock(sku: string) {
+    if(props.salesControlsToken&&reservation.availability.length)return reservation.availability.filter(item=>item.productSku===sku).reduce((n,item)=>n+item.available,0);
     return stockSummary.filter((item) => item.productSku === sku).reduce((sum, item) => sum + item.availableQuantity, 0);
   }
 
   function getWarehouseStock(sku: string, warehouseId: string) {
+    if(props.salesControlsToken&&reservation.availability.length)return reservation.availability.find(item=>item.productSku===sku&&item.warehouseId===warehouseId)?.available||0;
     return stockSummary.find((item) => item.productSku === sku && item.warehouseId === warehouseId)?.availableQuantity ?? 0;
   }
 
   function getLineAvailableStock(sku: string, warehouseId: string) {
+    if(props.salesControlsToken&&reservation.availability.length)return reservation.availability.filter(item=>item.productSku===sku&&(!warehouseId||item.warehouseId===warehouseId)).reduce((n,item)=>n+item.availableForCart,0);
     return warehouseId ? getWarehouseStock(sku, warehouseId) : getAvailableStock(sku);
   }
 
@@ -1087,6 +1124,7 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
 
   const mainPanel = (
         <Panel title={title} eyebrow={eyebrow}>
+          {props.salesControlsToken ? <p className={reservation.error?"message error":"message"} role="status">{reservation.error||reservation.status||"Stock will be reserved when you add products to your cart."}</p> : null}
           <div className={`${cartLines.length > 0 ? "catalog-shell checkout-visible" : "catalog-shell"} enterprise-catalog ${isPurchase ? "purchase-catalog" : "sales-catalog"}`}>
             {flowStep !== "catalog" ? <div ref={flowCardRef} className="flow-card">
               {flowStep === "landing" ? <>
@@ -1300,6 +1338,7 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
               </div>
             </div>, document.body) : null}
 
+            {props.salesControlsToken?<div className="sales-person-filter" role="group" aria-label="Sales price categories"><button type="button" className={catalogScope!=="special"?"primary-button":"ghost-button"} onClick={()=>setCatalogScope("all")}>All products</button><button type="button" className={catalogScope==="special"?"primary-button":"ghost-button"} onClick={()=>{setCatalogScope("special");setActiveDivision("");setActiveDepartment("");setActiveSection("");setSearch("");}}>Special Prices ({specialPrices.filter(offer=>offer.active&&Date.parse(offer.expiresAt)>Date.now()).length})</button></div>:null}
             {showingCategoryLanding ? <div className="category-section">
               <div className="category-section-head">
                 <div>
@@ -1378,7 +1417,7 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
                     <div className="product-card-top">
                       <span className="eyebrow">{product.division || "General"}</span>
                       <strong>{catalogCardTitle(item, product)}</strong>
-                      {product.isSeasonal || product.offerLabel || product.offerPrice ? <span className="product-promo-badge">{product.offerLabel || (product.isSeasonal ? "Seasonal" : "Offer")}</span> : null}
+                      {specialPrice(product.sku)||product.isSeasonal||product.offerLabel||product.offerPrice?<span className="product-promo-badge">{specialPrice(product.sku)?.title||product.offerLabel||(product.isSeasonal?"Seasonal":"Offer")}</span>:null}
                     </div>
                     <div className="product-meta compact">
                       <span>{metaLabel}</span>
@@ -1435,6 +1474,8 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
             </button> : null}
             {ratePopup && typeof document !== "undefined" ? createPortal(<div className="cart-overlay rate-popup-overlay" onClick={() => setRatePopup(null)}>
               <div ref={ratePopupSheetRef} className="cart-sheet rate-popup-sheet" onClick={(e) => e.stopPropagation()}>
+                {ratePopup.specialPriceId?<p className="message success">SM Special Price - {specialPrices.find(offer=>offer.id===ratePopup.specialPriceId)?.title}. Fixed unit rate; no extra CD/TOD discount.</p>:null}
+                {props.salesControlsToken?<div className="payment-card-actions"><button type="button" className="ghost-button" disabled={reservation.busy} onClick={()=>void askSmStock()}>Ask SM for stock approval</button><button type="button" className="ghost-button" onClick={()=>void askSmStock(true)}>Book mode - notify when available</button>{reservation.error?<p className="message error" role="alert">{reservation.error}</p>:null}</div>:null}
                 {(() => {
                   const taxPreview = calculateLineTotals(ratePopup.quantity, ratePopup.rate, ratePopup.gstRate, ratePopup.taxMode);
                   const subsidyPreview = isPurchase ? { cdAmount: "0.00", todAmount: "0.00" } : calculateCdTodBreakdown(ratePopup.quantity, ratePopup.rate, ratePopup.cdTodRate);
@@ -1469,7 +1510,7 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
                   </label>
                   <label data-error-key="rate" className={Number(ratePopup.rate || 0) <= 0 ? "field-error" : ""}>
                     Enter Rate
-                    <input type="number" step="any" value={ratePopup.rate} onChange={(e) => setRatePopup((current) => current ? { ...current, rate: e.target.value, confirmHighRate: false } : current)} />
+                    <input type="number" step="any" value={ratePopup.rate} readOnly={Boolean(ratePopup.specialPriceId)} onChange={(e) => setRatePopup((current) => current ? { ...current, rate: e.target.value, confirmHighRate: false } : current)} />
                   </label>
                   {isPurchase ? <label data-error-key="mrp" className={Number(ratePopup.mrp || 0) <= 0 || Number(ratePopup.mrp || 0) < Number(ratePopup.rate || 0) ? "field-error" : ""}>
                     Product MRP
@@ -1477,7 +1518,7 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
                   </label> : null}
                   {!isPurchase ? <label data-error-key="cdTodRate" className={Number(ratePopup.cdTodRate || 0) <= 0 || Number(ratePopup.cdTodRate || 0) > Number(ratePopup.rate || 0) ? "field-error" : ""}>
                     CD/TOD Rate
-                    <input type="number" step="any" min="0.01" value={ratePopup.cdTodRate} onChange={(e) => setRatePopup((current) => current ? { ...current, cdTodRate: e.target.value } : current)} />
+                    <input type="number" step="any" min="0.01" value={ratePopup.cdTodRate} readOnly={Boolean(ratePopup.specialPriceId)} onChange={(e) => setRatePopup((current) => current ? { ...current, cdTodRate: e.target.value } : current)} />
                   </label> : null}
                 </div>
                 <div className="cart-edit-grid">
@@ -1850,14 +1891,15 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
                       const probationaryLines = !isPurchase ? cartLines
                         .map((line) => ({ line, probationaryQuantity: getProbationaryQuantity(line) }))
                         .filter((item) => item.probationaryQuantity > 0) : [];
-                      const allowProbationarySale = probationaryLines.length > 0
+                      const allowProbationarySale = !props.salesControlsToken && probationaryLines.length > 0
                         ? window.confirm(`Probationary warning:\n${probationaryLines.map((item) => `${item.line.productSku}: sold ${Number(item.line.quantity || 0)}, available ${getLineAvailableStock(item.line.productSku, orderForm.warehouseId || "")}, probationary ${item.probationaryQuantity}`).join("\n")}\n\nContinue and record the extra quantity in probationary sales for accounts review?`)
                         : false;
-                      if (probationaryLines.length > 0 && !allowProbationarySale) {
+                      if (!props.salesControlsToken && probationaryLines.length > 0 && !allowProbationarySale) {
                         setSubmittingCart(false);
                         return;
                       }
-                      const success = await onSubmit(buildAdvancePaymentPayload(), checkoutDate || undefined, cartLines, { allowProbationarySale });
+                      if(props.salesControlsToken){try{await reservation.reserve(cartLines);}catch(error){notify(error instanceof Error?error.message:"Reserve stock first","error");setSubmittingCart(false);return;}}
+                      const success = await onSubmit(buildAdvancePaymentPayload(), checkoutDate || undefined, cartLines, { allowProbationarySale,reservationId:props.salesControlsToken?reservation.id:undefined });
                       if (success === false) {
                         setSubmittingCart(false);
                         return;
@@ -1865,6 +1907,7 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
                       if (success && typeof success === "object" && "orderId" in success) {
                         setCompletedOrder({ orderId: success.orderId, kind: success.kind });
                       }
+                      if(props.salesControlsToken)reservation.reset();
                       resetCurrentOrder();
                     }}
                   >

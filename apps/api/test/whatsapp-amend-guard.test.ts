@@ -1,3 +1,4 @@
+import { isSalesTeamManager } from "@aapoorti-b2b/domain";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -13,6 +14,8 @@ test("warehouse can amend another salesperson's unpacked order only within wareh
   const deps = {
     query: async (sql: string) => ({ rows: sql.includes('FROM sales_orders') ? [{id:'SO-1',cart_id:'CART-1',salesman_id:99,warehouse_id:'WH-1',status:'Booked'}] : [] }),
     stringValue: String, numberValue: Number,
+    isSalesTeamManager,
+    lockSalesStock:async()=>{},
     currentUserHasRole: (user:any,role:string) => user.roles.includes(role)
   };
   const access = new Function(...Object.keys(deps), `${accessCode};return assertSalesOrderEditable;`)(...Object.values(deps));
@@ -28,6 +31,8 @@ test("transaction rejects packed, stale and missing orders before changing quant
     let mutations = 0;
     const deps = {
       ready: Promise.resolve(),
+      lockSalesStock:async()=>{},
+      assertSalesAmendmentApproval:async()=>{},
       assertSalesOrderEditable: async () => ({ lines: [{ id: "SO-1", quantity: 10 }] }),
       stringValue: String, numberValue: Number, mapSettings: async () => ({}),
       withTransaction: async (fn: any) => fn({}),

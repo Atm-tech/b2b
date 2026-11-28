@@ -1,3 +1,4 @@
+import { createSalesControlsRouter, salesTeamResponseBoundary } from "./sales-controls-routes.js";
 import { bootstrapGenesisSnapshot } from "./genesis-bootstrap.js";
 import {createRetailerFinanceService} from './retailer-finance.js';
 import { createGenesisRouter, genesisBoundary } from "./genesis-routes.js";
@@ -341,6 +342,8 @@ app.get("/goods-warrants/logo", (_req, res) => {
 
 // Restricted operators cannot reach existing B2B reads or mutations, even by URL.
 app.use(genesisBoundary(getUserBySessionToken));
+app.use(salesTeamResponseBoundary(getUserBySessionToken,executeDatabaseTransaction));
+app.use("/sales-controls",createSalesControlsRouter({getUser:getUserBySessionToken,transaction:executeDatabaseTransaction}));
 app.use("/genesis-backup", createGenesisRouter({ getUserByToken: getUserBySessionToken, query: executeDatabaseQuery }));
 app.use("/guides", createGuideRouter({ isAdmin: isWhatsAppAdminUser, query: executeDatabaseQuery, getUserByToken: getUserBySessionToken }));
 
@@ -693,6 +696,7 @@ app.post("/sales-orders/cart", async (req, res) => wrap(res, async () => {
   const currentUser = await requireRole(req, ["Sales"]);
   const lines = parseCartLines(req.body?.lines).map((line) => ({
     productSku: requiredString(line?.productSku, "Product"),
+    specialPriceId:optionalString(line?.specialPriceId),
     quantity: requiredNumber(line?.quantity, "Quantity"),
     rate: requiredNumber(line?.rate, "Rate"),
     cdTodRate: optionalNumber(line?.cdTodRate),
@@ -709,6 +713,7 @@ app.post("/sales-orders/cart", async (req, res) => wrap(res, async () => {
     note: optionalString(line?.note) || ""
   }));
   return createSalesCart({
+    reservationId: optionalString(req.body?.reservationId),
     allowProbationarySale: Boolean(req.body?.allowProbationarySale),
     shopId: requiredString(req.body?.shopId, "Shop"),
     billingType: (optionalString(req.body?.billingType) || "").toUpperCase() === "B2B" ? "B2B" : "B2C",
@@ -784,7 +789,7 @@ app.patch("/sales-orders/:id", async (req, res) => wrap(res, async () => {
     status,
     containerWeightKg: optionalNumber(req.body?.containerWeightKg),
     weighingProofName: optionalString(req.body?.weighingProofName)
-  });
+  }, currentUser);
   await notifyWhatsAppOrderLifecycle(req.params.id, status).catch(() => undefined);
   return updated;
 }));

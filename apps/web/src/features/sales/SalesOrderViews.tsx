@@ -1,3 +1,4 @@
+import { isSalesTeamManager } from "@aapoorti-b2b/domain";
 import type {
 AppSnapshot,
 AppUser,
@@ -433,7 +434,7 @@ export function SalesOrderEditor({ snapshot, currentUser, initialOrderId, onNewO
 }) {
   const editableGroups = groupSalesOrders(snapshot.salesOrders.filter((order) =>
     isOpenSalesOrder(order) && (
-      userRoleList(currentUser).includes("Admin")
+      (userRoleList(currentUser).includes("Admin")||isSalesTeamManager(currentUser))
       || order.salesmanId === currentUser.id
       || order.salesmanName === currentUser.fullName
     )

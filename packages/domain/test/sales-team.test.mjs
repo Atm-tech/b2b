@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {emptyGenesisB2bSnapshot,scopeSalesTeamSnapshot,isSalesTeamManager,isManagedSalesAccount} from '../dist/index.js';
+test('salespeople are scoped by account ID and SM sees only the managed team',()=>{
+ const base=emptyGenesisB2bSnapshot();base.users=[{id:1,username:'s1',role:'Sales'},{id:2,username:'s2',role:'Sales'},{id:3,username:'sm',role:'Sales'},{id:4,username:'legacy',role:'Sales'},{id:5,username:'s',role:'Sales'}];
+ base.salesOrders=base.users.map(u=>({id:'SO'+u.id,cartId:'C'+u.id,salesmanId:u.id,salesmanName:'Same name',shopId:'SHOP'}));base.payments=base.salesOrders.map(o=>({side:'Sales',linkedOrderId:o.cartId}));base.purchaseOrders=[{id:'PO1'}];
+ const own=scopeSalesTeamSnapshot(base,base.users[0]);assert.deepEqual(own.salesOrders.map(o=>o.id),['SO1']);assert.equal(own.payments.length,1);assert.equal(own.purchaseOrders.length,0);
+ const team=scopeSalesTeamSnapshot(base,base.users[2]);assert.deepEqual(team.salesOrders.map(o=>o.id),['SO1','SO2','SO3','SO5']);assert.ok(isSalesTeamManager({...base.users[2],username:'SM'}));
+ assert.equal(isManagedSalesAccount(base.users[4]),false);
+ assert.equal(scopeSalesTeamSnapshot(base,base.users[4]),base);
+ assert.equal(scopeSalesTeamSnapshot(base,{id:99,username:'admin',role:'Admin'}),base);
+});

@@ -626,3 +626,5 @@ export type AuthResponse = {
 export * from "./guides.js";
 
 export * from "./genesis.js";
+
+export * from "./sales-team.js";

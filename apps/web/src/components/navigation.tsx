@@ -16,6 +16,8 @@ type SidebarView =
 export function SidebarVectorIcon({ view }: { view: SidebarView }) {
   const common = { fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
   switch (view) {
+    case "SalesAnalytics":
+      return <span className="sidebar-vector-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path {...common} d="M4 4v16h17M8 15v-4M13 15V7M18 15V4" /></svg></span>;
     case "Overview":
       return <span className="sidebar-vector-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path {...common} d="M3 11.5 12 4l9 7.5" /><path {...common} d="M5.5 10.5V20h13V10.5" /></svg></span>;
     case "Parties":

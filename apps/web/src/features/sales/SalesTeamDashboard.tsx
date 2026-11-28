@@ -1,0 +1,35 @@
+import { SalesAnalyticsCharts } from "./SalesAnalyticsCharts";
+import { useState } from "react";
+import { isSalesTeamManager, type AppSnapshot, type AppUser } from "@aapoorti-b2b/domain";
+import { DataTable, MetricCard, Panel } from "../../components/ui";
+import { formatMoney } from "../../app/shared";
+
+export function SalesTeamDashboard({ snapshot, user, onDateRange }: { snapshot:AppSnapshot;user:AppUser;onDateRange:(range:{fromDate:string;toDate:string})=>void }) {
+  const manager=isSalesTeamManager(user);
+  const [person,setPerson]=useState("");
+  const [from,setFrom]=useState(""),[to,setTo]=useState("");
+  const orders=snapshot.salesOrders.filter(order=>!person||String(order.salesmanId)===person);
+  const active=orders.filter(order=>order.status!=="Cancelled");
+  const count=(lines:typeof orders)=>new Set(lines.map(order=>order.cartId||order.id)).size;
+  const open=active.filter(order=>order.status!=="Closed"&&order.status!=="Delivered");
+  const team=snapshot.users.filter(member=>member.role==="Sales"||member.roles?.includes("Sales"));
+  return <Panel title={manager?"SM - Sales team overview":"My sales performance"} eyebrow={manager?"Sales manager - team monitoring":`${user.username} - personal stats`}>
+    <p>Statistics for the loaded order period. Cancelled orders are excluded from booked quantity and value.</p>
+    {manager?<div className="sales-person-filter" role="group" aria-label="Filter salesperson"><button type="button" className={!person?"primary-button":"ghost-button"} aria-pressed={!person} onClick={()=>setPerson("")}>All salespeople</button>{team.map(member=><button type="button" key={member.id} className={person===String(member.id)?"primary-button":"ghost-button"} aria-pressed={person===String(member.id)} onClick={()=>setPerson(String(member.id))}>{member.fullName} ({member.username})</button>)}</div>:null}
+    <div className="form-grid">
+
+      <label>From<input type="date" value={from} onChange={event=>setFrom(event.target.value)}/></label>
+      <label>To<input type="date" value={to} min={from||undefined} onChange={event=>setTo(event.target.value)}/></label>
+      <button type="button" className="primary-button" disabled={!from||!to||from>to} onClick={()=>onDateRange({fromDate:from,toDate:to})}>Load date range</button>
+    </div>
+    <div className="sales-performance-metrics">
+      <MetricCard label="Orders" value={String(count(active))}/>
+      <MetricCard label="Booked quantity" value={String(active.reduce((sum,order)=>sum+order.quantity,0))}/>
+      <MetricCard label="Booked value" value={formatMoney(active.reduce((sum,order)=>sum+order.totalAmount,0))}/>
+      <MetricCard label="Open orders" value={String(count(open))} tone="pending"/>
+    </div>
+    {manager?<SalesAnalyticsCharts orders={orders} team={team.filter(member=>!person||String(member.id)===person)} onPerson={setPerson}/>:null}
+    {manager?<DataTable headers={["Salesperson","Login","Orders","Quantity","Booked value","Open orders"]} rows={team.filter(member=>!person||String(member.id)===person).map(member=>{const mine=active.filter(order=>order.salesmanId===member.id);return [member.fullName,member.username,count(mine),mine.reduce((sum,order)=>sum+order.quantity,0),formatMoney(mine.reduce((sum,order)=>sum+order.totalAmount,0)),count(mine.filter(order=>order.status!=="Closed"&&order.status!=="Delivered"))];})}/>:null}
+    <DataTable headers={["Order","Salesperson","Customer","Product","Quantity","Value","Status"]} rows={orders.map(order=>[order.cartId||order.id,order.salesmanName,order.shopName,order.productSku,order.quantity,formatMoney(order.totalAmount),order.status])}/>
+  </Panel>;
+}

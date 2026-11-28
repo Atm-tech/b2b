@@ -1,3 +1,4 @@
+import { isManagedSalesAccount, isSalesTeamManager } from "@aapoorti-b2b/domain";
 import { installApiFeedback, notify, useFeedbackState } from "./feedback";
 import type {
 AppSnapshot,
@@ -71,6 +72,9 @@ export function writeStoredJson(key: string, value: unknown) {
 }
 
 export type ViewKey =
+  | "SalesStatus"
+  | "SalesPromotions"
+  | "SalesAnalytics"
   | "GenesisBackup"
   | "Overview"
   | "Users"
@@ -129,6 +133,9 @@ export const simpleRoleViews: Record<UserRole, ViewKey[]> = {
 };
 
 export const labels: Record<ViewKey, string> = {
+  SalesAnalytics:"Analytics",
+  SalesStatus:"Pending & Status",
+  SalesPromotions:"Special Prices",
   GenesisBackup: "Genesis Backup",
   Overview: "Home",
   Users: "Users",
@@ -291,6 +298,7 @@ export function displayLabel(view: ViewKey, user?: AppUser | null) {
 }
 
 export function getVisibleViews(user: AppUser) {
+  if(isManagedSalesAccount(user))return ["Overview","SalesAnalytics","SalesStatus",...(isSalesTeamManager(user)?["SalesPromotions" as ViewKey]:[]),"Parties","Sales","SalesOrders","SalesReturns","Stock","Notes"] as ViewKey[];
   const roles = user.roles && user.roles.length > 0 ? user.roles : [user.role];
   return Array.from(new Set([...roles.flatMap((role) => roleViews[role] || []), ...(roles.includes("Admin") ? ["GenesisBackup" as ViewKey] : [])]));
 }
@@ -309,6 +317,7 @@ export function preferredSimpleMode(user: AppUser) {
 }
 
 export function getVisibleViewsForMode(user: AppUser, simpleMode: boolean) {
+  if(isManagedSalesAccount(user))return getVisibleViews(user);
   const roles = user.roles && user.roles.length > 0 ? user.roles : [user.role];
   const source = simpleMode || shouldForceSimpleMode(user) ? simpleRoleViews : roleViews;
   return Array.from(new Set([...roles.flatMap((role) => source[role] || []), ...(roles.includes("Admin") ? ["GenesisBackup" as ViewKey] : [])]));
@@ -3403,7 +3412,7 @@ export function salesOrderEditState(snapshot: AppSnapshot, orderId: string, curr
   if (lines.length === 0) return { editable: false, reason: "Sales order not found." };
   const isAdmin = userRoleList(currentUser).includes("Admin");
   const ownsOrder = lines.some((line) => line.salesmanId === currentUser.id || line.salesmanName === currentUser.fullName);
-  if (!isAdmin && !ownsOrder) return { editable: false, reason: "Only the salesman or admin can edit this sales order." };
+  if (!isAdmin && !ownsOrder && !isSalesTeamManager(currentUser)) return { editable: false, reason: "Only the salesman, SM or admin can edit this sales order." };
   if (!isAdmin && lines.some((line) => line.status === "Delivered" || line.status === "Closed")) {
     return { editable: false, reason: "Sales order is closed. Only admin can edit it now." };
   }

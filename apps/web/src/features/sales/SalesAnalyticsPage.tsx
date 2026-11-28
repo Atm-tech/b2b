@@ -1,0 +1,31 @@
+import { useEffect,useState } from "react";
+import { isSalesTeamManager,type AppSnapshot,type AppUser } from "@aapoorti-b2b/domain";
+import { api,formatMoney,indiaDateKey } from "../../app/shared";
+import { Panel,DataTable } from "../../components/ui";
+import { SalesAnalyticsCharts,type SalesChartOrder } from "./SalesAnalyticsCharts";
+type Result={people:Pick<AppUser,"id"|"username"|"fullName">[];current:SalesChartOrder[];previous:SalesChartOrder[];ranges:{currentStart:string;currentEnd:string;previousStart:string;previousEnd:string;live:boolean}};
+const totals=(rows:SalesChartOrder[])=>{const active=rows.filter(row=>row.status!=="Cancelled");return {value:active.reduce((n,row)=>n+row.totalAmount,0),quantity:active.reduce((n,row)=>n+row.quantity,0),orders:new Set(active.map(row=>row.cartId||row.id)).size};};
+const change=(now:number,before:number)=>before===0?(now===0?'0%':'New — no previous sales'):`${now>=before?'+':''}${((now-before)/before*100).toFixed(1)}%`;
+const at=(date:string)=>new Date(date).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
+export function SalesAnalyticsPage({snapshot,user,token}:{snapshot:AppSnapshot;user:AppUser;token:string}){
+ const [mode,setMode]=useState('day'),[date,setDate]=useState(indiaDateKey()),[person,setPerson]=useState(''),[refresh,setRefresh]=useState(0);
+ const [result,setResult]=useState<Result|null>(null),[error,setError]=useState(''),[loading,setLoading]=useState(true);
+ const manager=isSalesTeamManager(user),team=result?.people||snapshot.users.filter(member=>member.role==='Sales'||member.roles?.includes('Sales'));
+ useEffect(()=>{let active=true;setLoading(true);setError('');setResult(null);void api.get<Result>('/sales-controls/analytics',{params:{mode,date,person:person||undefined},headers:{authorization:'Bearer '+token}}).then(({data})=>{if(active)setResult(data);}).catch(error=>{if(active)setError(error.response?.data?.message||'Unable to load analytics.');}).finally(()=>{if(active)setLoading(false);});return()=>{active=false;};},[mode,date,person,refresh,token]);
+ const current=totals(result?.current||[]),previous=totals(result?.previous||[]);
+ const selectedTeam=team.filter(member=>!person||String(member.id)===person);
+ const periods=[{id:'day',label:'Day to day'},{id:'week',label:'Week on week'},{id:'month',label:'Month on month (MoM)'}];
+ return <Panel title={manager?'SM — Sales analytics':'My sales analytics'} eyebrow="Performance comparisons · IST">
+  <div className="sales-person-filter" role="tablist" aria-label="Comparison period">{periods.map(period=><button key={period.id} type="button" role="tab" aria-selected={mode===period.id} aria-controls="sales-comparison-panel" className={mode===period.id?'primary-button':'ghost-button'} onClick={()=>setMode(period.id)}>{period.label}</button>)}</div>
+  <div className="form-grid"><label>Reference date<input type="date" value={date} max={indiaDateKey()} onChange={event=>{if(event.target.value)setDate(event.target.value);}}/></label><button type="button" className="ghost-button" disabled={loading} onClick={()=>setRefresh(n=>n+1)}>Refresh analytics</button></div>
+  {manager?<div className="sales-person-filter" role="group" aria-label="Filter salesperson"><button className={!person?'primary-button':'ghost-button'} type="button" aria-pressed={!person} onClick={()=>setPerson('')}>All salespeople</button>{team.map(member=><button type="button" key={member.id} className={person===String(member.id)?'primary-button':'ghost-button'} aria-pressed={person===String(member.id)} onClick={()=>setPerson(String(member.id))}>{member.fullName} ({member.username})</button>)}</div>:null}
+  <section id="sales-comparison-panel" role="tabpanel" aria-label={periods.find(period=>period.id===mode)?.label} aria-busy={loading}>
+  {loading?<p role="status">Loading both comparison periods...</p>:error?<p className="message error" role="alert">{error}</p>:result?<>
+   <div className="sales-comparison-periods"><div><strong>Current {mode==='day'?'day':mode==='week'?'week to date':'month to date'}</strong><span>{at(result.ranges.currentStart)} — {at(result.ranges.currentEnd)}</span></div><div><strong>Previous comparable period</strong><span>{at(result.ranges.previousStart)} — {at(result.ranges.previousEnd)}</span></div></div>
+   <p className="genesis-hint">{result.ranges.live?'Live comparison uses the same elapsed portion of the previous period.':'Historical comparison through the selected day.'} Weeks start Monday. Month comparisons stop at the end of a shorter previous month. Cancelled sales are excluded. Multi-product SOs count once.</p>
+   <div className="sales-comparison-grid">{([{key:'value',label:'Sales value'},{key:'quantity',label:'Quantity'},{key:'orders',label:'Orders'}] as const).map(metric=>{const now=current[metric.key],before=previous[metric.key],max=Math.max(1,now,before);const fmt=(n:number)=>metric.key==='value'?formatMoney(n):n.toLocaleString('en-IN');return <figure className="sales-chart sales-comparison-card" key={metric.key}><figcaption><strong>{metric.label}</strong><span>{change(now,before)}</span></figcaption><strong className="sales-comparison-value">{fmt(now)}</strong><p>Previous: {fmt(before)} · Difference: {now>=before?'+':''}{fmt(now-before)}</p><div className="sales-comparison-bars" role="img" aria-label={`${metric.label}: current ${fmt(now)}, previous ${fmt(before)}`}><div><span>Current</span><i><b style={{width:`${now/max*100}%`}}/></i></div><div><span>Previous</span><i><b className="previous" style={{width:`${before/max*100}%`}}/></i></div></div></figure>;})}</div>
+   <SalesAnalyticsCharts orders={result.current} team={selectedTeam} onPerson={setPerson}/>
+   {manager?<DataTable headers={['Salesperson','Current sales','Previous sales','Change','Current orders','Previous orders']} rows={selectedTeam.map(member=>{const now=totals(result.current.filter(row=>row.salesmanId===member.id)),before=totals(result.previous.filter(row=>row.salesmanId===member.id));return [member.fullName+' ('+member.username+')',formatMoney(now.value),formatMoney(before.value),change(now.value,before.value),now.orders,before.orders];})}/>:null}
+  </>:null}</section>
+ </Panel>;
+}
