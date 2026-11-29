@@ -1,3 +1,4 @@
+import {smApprovalNotifications} from './sm-approvals.js';
 import {strictStockMode} from "./stock-policy.js";
 import { listSpecialPrices,publishSpecialPrice,stopSpecialPrice } from "./sales-special-prices.js";
 import express from "express";
@@ -33,6 +34,7 @@ export function createSalesControlsRouter(deps:Dependencies){
  const router=express.Router();router.use(async(req,res,next)=>{try{const u=await deps.getUser(req.headers.authorization?.replace(/^Bearer /,'')||'');if(!u||!isManagedSalesAccount(u)){res.status(403).json({message:'Use a B2B salesperson or SM login.'});return;}res.locals.user=u;res.setHeader('Cache-Control','no-store');next();}catch{res.status(503).json({message:'Unable to verify sales login.'});}});
  const run=(fn:(c:C,u:AppUser,req:express.Request)=>Promise<unknown>):express.RequestHandler=>async(req,res)=>{try{res.json(await deps.transaction(c=>fn(c,res.locals.user,req)));}catch(error){res.status(409).json({message:error instanceof Error?error.message:'Sales action failed.'});}};
  router.get('/policy',run(async()=>({strictStock:strictStockMode()})));
+ router.get('/approval-notifications',(req,res,next)=>{if(!isSalesTeamManager(res.locals.user)){res.status(403).json({message:'Only SM can view the approval inbox.'});return;}next();},run((c,_u,req)=>smApprovalNotifications(c,req.query.page?Number(req.query.page):1)));
  router.get('/status',run((c,u,req)=>salesStatusReport(c,u,req.query.person?Number(req.query.person):undefined,{page:req.query.page?Number(req.query.page):1,filter:String(req.query.filter||'pending'),search:String(req.query.search||'')})));
  router.get('/analytics',run(async(c,u,req)=>{
   const ranges=salesComparisonRanges(String(req.query.mode||'day'),String(req.query.date||new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'})));
@@ -65,9 +67,9 @@ export function createSalesControlsRouter(deps:Dependencies){
  router.post('/requests',run((c,u,req)=>createSalesRequest(c,u,req.body.kind,String(req.body.target||''),req.body.payload,String(req.body.reason||''))));
  router.post('/requests/:id/decision',run((c,u,req)=>decideSalesRequest(c,u,String(req.params.id),req.body.decision,String(req.body.note||''))));
  router.post('/watch',run(async(c,u,req)=>{const {warehouseId,productSku,quantity}=req.body;if(typeof warehouseId!=='string'||typeof productSku!=='string'||!Number.isFinite(quantity)||quantity<=0)throw Error('Choose a product, warehouse and positive quantity.');await c.query('INSERT INTO sales_stock_watches(id,owner_id,warehouse_id,product_sku,quantity) VALUES($1,$2,$3,$4,$5) ON CONFLICT(owner_id,warehouse_id,product_sku) DO UPDATE SET quantity=$5,notified=FALSE',[randomUUID(),u.id,warehouseId,productSku,quantity]);return {ok:true};}));
- router.get('/activity',run(async(c,u)=>{
+ router.get('/activity',run(async(c,u,req)=>{
   const manager=isSalesTeamManager(u);
-  const requests=(await c.query("SELECT r.*,u.username AS requester FROM sales_control_requests r JOIN users u ON u.id=r.owner_id WHERE ($1 OR r.owner_id=$2) ORDER BY r.created_at DESC LIMIT 100",[manager,u.id])).rows;
+  const requests=(await c.query("SELECT r.*,u.username AS requester FROM sales_control_requests r JOIN users u ON u.id=r.owner_id WHERE ($1 OR r.owner_id=$2) AND ($3::text IS NULL OR r.id::text=$3) ORDER BY r.created_at DESC LIMIT 100",[manager,u.id,req.query.requestId?String(req.query.requestId):null])).rows;
   const watches=(await c.query('SELECT * FROM sales_stock_watches WHERE owner_id=$1',[u.id])).rows;
   const availability=[];for(const watch of watches){const available=await salesAvailable(c,watch.warehouse_id,watch.product_sku);if(available>=Number(watch.quantity)){await c.query('UPDATE sales_stock_watches SET notified=TRUE WHERE id=$1',[watch.id]);availability.push({...watch,available});}}
   const holds=(await c.query("SELECT id,owner_id,lines,expires_at,state,order_id FROM sales_cart_holds WHERE ($1 OR owner_id=$2) AND (state='Draft' AND expires_at>NOW() AND jsonb_array_length(lines)>0) ORDER BY updated_at DESC",[manager,u.id])).rows;
