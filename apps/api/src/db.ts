@@ -553,13 +553,16 @@ async function ensureCompatibilityColumns() {
 }
 
 async function withTransaction<T>(run: (client: PoolClient) => Promise<T>) {
+  return runCacheTrackedTransaction(rawTransaction,run,invalidateSnapshotCacheForSql);
+}
+
+async function rawTransaction<T>(run: (client: PoolClient) => Promise<T>) {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
     await assertWorkflowContext(client);
     const result = await run(client);
     await client.query("COMMIT");
-    Object.keys(snapshotSectionLoaders).forEach((section) => dirtySnapshotSections.add(section as keyof typeof snapshotSectionLoaders));
     return result;
   } catch (error) {
     await client.query("ROLLBACK");
@@ -571,7 +574,7 @@ async function withTransaction<T>(run: (client: PoolClient) => Promise<T>) {
 
 async function query<T extends QueryResultRow>(text: string, params: unknown[] = [], client?: DbClient) {
   const result = !client&&workflowContext() ? await withTransaction(c=>c.query<T>(text,params)) : await (client || pool).query<T>(text, params);
-  invalidateSnapshotCacheForSql(text);
+  if(!client) invalidateSnapshotCacheForSql(text);
   return result;
 }
 
@@ -582,7 +585,7 @@ export async function executeDatabaseQuery<T extends QueryResultRow>(text: strin
 
 export async function executeDatabaseTransaction<T>(run: (client: DbClient) => Promise<T>) {
   await ready;
-  return runCacheTrackedTransaction(withTransaction,run,invalidateSnapshotCacheForSql);
+  return withTransaction(run);
 }
 
 /** Consistent reporting snapshot; never invalidate operational caches or allow writes. */

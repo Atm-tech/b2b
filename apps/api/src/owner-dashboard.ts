@@ -32,23 +32,39 @@ export async function ownerReport(db:Db,input:{tab?:string;from?:string;to?:stri
   SELECT side,reference,party_id,owner_id,MIN(created_at) AS created_at,ARRAY_AGG(id) AS ids,ARRAY_AGG(DISTINCT status) AS statuses,
    SUM(quantity) AS quantity,SUM(received) AS received,SUM(goods_value) AS goods_value,SUM(bill) AS bill,BOOL_OR(goods_pending) AS goods_pending
   FROM lines WHERE status<>'Cancelled' GROUP BY side,reference,party_id,owner_id
+ ), order_links AS (
+  SELECT DISTINCT side,reference,UNNEST(ARRAY_APPEND(ids,reference)) AS id FROM grouped
+ ), ledger_totals AS (
+  SELECT side,linked_order_id,SUM(pending_amount) AS pending FROM ledger_entries GROUP BY side,linked_order_id
+ ), line_ledger AS (
+  SELECT k.side,k.reference,SUM(l.pending) AS pending FROM order_links k
+  JOIN ledger_totals l ON l.side=k.side AND l.linked_order_id=k.id
+  WHERE k.id<>k.reference GROUP BY k.side,k.reference
+ ), paid AS (
+  SELECT k.side,k.reference,
+   SUM(p.amount) FILTER(WHERE p.verification_status IN ('Verified','Resolved')) AS verified,
+   SUM(p.amount) FILTER(WHERE p.verification_status IN ('Submitted','Verified','Resolved')) AS accepted,
+   COUNT(*) FILTER(WHERE p.verification_status NOT IN ('Verified','Resolved','Rejected')) AS unverified,
+   MIN(p.created_at) FILTER(WHERE p.verification_status NOT IN ('Verified','Resolved','Rejected')) AS oldest_unverified
+  FROM order_links k JOIN payments p ON p.side=k.side AND p.linked_order_id=k.id GROUP BY k.side,k.reference
+ ), task_refs AS (
+  SELECT id,side,assigned_to,status,created_at,linked_order_id AS reference FROM delivery_tasks
+  UNION
+  SELECT id,side,assigned_to,status,created_at,JSONB_ARRAY_ELEMENTS_TEXT(CASE WHEN JSONB_TYPEOF(linked_order_ids_json)='array' THEN linked_order_ids_json ELSE '[]'::jsonb END) FROM delivery_tasks
+ ), latest_tasks AS (
+  SELECT DISTINCT ON(k.side,k.reference) k.side,k.reference,t.assigned_to,t.status
+  FROM order_links k JOIN task_refs t ON t.side=k.side AND t.reference=k.id
+  ORDER BY k.side,k.reference,t.created_at DESC,t.id DESC
  ) SELECT g.*,u.username,u.full_name,c.name AS party,
-  COALESCE(ledger.pending,GREATEST(0,g.bill-COALESCE(paid.accepted,0))) AS ledger_pending,
+  COALESCE(canonical.pending,line_ledger.pending,GREATEST(0,g.bill-COALESCE(paid.accepted,0))) AS ledger_pending,
   COALESCE(paid.verified,0) AS verified,COALESCE(paid.unverified,0) AS unverified,paid.oldest_unverified,
   assigned.collector_username,task.assigned_to,task.status AS task_status
  FROM grouped g LEFT JOIN users u ON u.id=g.owner_id LEFT JOIN counterparties c ON c.id=g.party_id
- LEFT JOIN LATERAL(SELECT SUM(l.pending_amount) AS pending FROM ledger_entries l WHERE l.side=g.side AND
-  CASE WHEN EXISTS(SELECT 1 FROM ledger_entries canonical WHERE canonical.side=g.side AND canonical.linked_order_id=g.reference)
-   THEN l.linked_order_id=g.reference ELSE l.linked_order_id=ANY(g.ids) END) ledger ON TRUE
- LEFT JOIN LATERAL(SELECT SUM(p.amount) FILTER(WHERE p.verification_status IN ('Verified','Resolved')) AS verified,
-  SUM(p.amount) FILTER(WHERE p.verification_status IN ('Submitted','Verified','Resolved')) AS accepted,
-  COUNT(*) FILTER(WHERE p.verification_status NOT IN ('Verified','Resolved','Rejected')) AS unverified,
-  MIN(p.created_at) FILTER(WHERE p.verification_status NOT IN ('Verified','Resolved','Rejected')) AS oldest_unverified
-  FROM payments p WHERE p.side=g.side AND (p.linked_order_id=g.reference OR p.linked_order_id=ANY(g.ids))) paid ON TRUE
+ LEFT JOIN ledger_totals canonical ON canonical.side=g.side AND canonical.linked_order_id=g.reference
+ LEFT JOIN line_ledger ON line_ledger.side=g.side AND line_ledger.reference=g.reference
+ LEFT JOIN paid ON paid.side=g.side AND paid.reference=g.reference
  LEFT JOIN sales_collection_assignments assigned ON g.side='Sales' AND assigned.order_id=g.reference
- LEFT JOIN LATERAL(SELECT t.assigned_to,t.status FROM delivery_tasks t WHERE t.side=g.side AND
-  (t.linked_order_id=g.reference OR t.linked_order_id=ANY(g.ids) OR t.linked_order_ids_json ? g.reference)
-  ORDER BY t.created_at DESC,t.id DESC LIMIT 1) task ON TRUE
+ LEFT JOIN latest_tasks task ON task.side=g.side AND task.reference=g.reference
  ORDER BY g.created_at,g.reference`)).rows;
  const selected=facts.filter(f=>new Date(f.created_at).getTime()>=start&&new Date(f.created_at).getTime()<end);
  const purchases=selected.filter(f=>f.side==='Purchase'),sales=selected.filter(f=>f.side==='Sales');

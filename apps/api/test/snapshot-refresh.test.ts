@@ -36,3 +36,13 @@ test('refresh errors reach waiting readers and allow a later retry',async()=>{
  await assert.rejects(Promise.all([waitForSnapshotRefresh(state),waitForSnapshotRefresh(state)]),/read failed/);
  await waitForSnapshotRefresh(state);assert.equal(attempts,2);
 });
+
+test('continuous background writes cannot starve a snapshot reader',async()=>{
+ let dirty=true,current:Promise<void>|null=null,starts=0;
+ const state={dirty:()=>dirty,current:()=>current,start:()=>{
+  starts++;dirty=false;
+  current=Promise.resolve().then(()=>{dirty=true;}).finally(()=>current=null);
+  return current;
+ }};
+ await waitForSnapshotRefresh(state);assert.equal(starts,2);assert.equal(dirty,true);
+});

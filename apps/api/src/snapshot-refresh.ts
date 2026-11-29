@@ -3,7 +3,9 @@
 export async function waitForSnapshotRefresh(
   state:{dirty:()=>boolean;current:()=>Promise<void>|null;start:()=>Promise<void>}
 ){
-  while(state.current()||state.dirty()){
+  // A completed refresh is safe to serve. Allow one catch-up pass for writes
+  // during loading, but never starve readers when writes continue indefinitely.
+  for(let pass=0;pass<2&&(state.current()||state.dirty());pass++){
     await (state.current()||state.start());
   }
 }
