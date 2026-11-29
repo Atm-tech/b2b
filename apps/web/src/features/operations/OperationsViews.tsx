@@ -1097,6 +1097,7 @@ export function WarehouseOperationsViewV2({
         </div>
         <span className={`status-pill ${statusPillClass(group.lines.some((line) => line.status === "Out for Delivery") ? salesStatusLabel("Out for Delivery") : salesStatusLabel(first.status))}`}>{group.lines.some((line) => line.status === "Out for Delivery") ? salesStatusLabel("Out for Delivery") : salesStatusLabel(first.status)}</span>
       </button>
+      {mode==='check-out'&&!isSelfCollection&&canManageDeliveryTagging&&openDockets.some(docket=>group.lines.some(line=>line.id===docket.salesOrderId))?<div className="payment-card-actions top-gap"><span className="small-label">Next: create DCO and assign delivery.</span><button type="button" className="primary-button" onClick={async()=>{await selectOutboundDockets(openDockets.filter(docket=>group.lines.some(line=>line.id===docket.salesOrderId)));setOutboundStep('bundle');}}>Create DCO</button></div>:null}
       {expanded ? <div className="form-grid top-gap"><div className="wide-field"><CopyOrderReference value={group.id}/></div>
         <article className="list-card warehouse-summary-card wide-field">
           <strong>SO Dispatch Sheet</strong>
@@ -1593,7 +1594,7 @@ export function WarehouseOperationsViewV2({
           </div>
           <div className="payment-card-actions top-gap">
             {canManageWarehouseChecks ? <button className="ghost-button" type="button" onClick={() => setOutboundStep("self")}>Go to self collection</button> : null}
-            {canManageDeliveryTagging ? <button className="ghost-button" type="button" onClick={() => setOutboundStep("bundle")}>Go to bundle</button> : null}
+            {canManageDeliveryTagging ? <button className="ghost-button" type="button" onClick={() => setOutboundStep("bundle")}>Create DCO</button> : null}
             <button className="ghost-button" type="button" onClick={() => setOutboundStep("completed")}>View completed</button>
           </div>
         </Panel> : outboundStep === "self" ? <Panel title="Self Collection Handovers" eyebrow="Customer pickup from godown">
@@ -1602,7 +1603,7 @@ export function WarehouseOperationsViewV2({
           </div>
           <div className="payment-card-actions top-gap">
             {canManageWarehouseChecks ? <button className="ghost-button" type="button" onClick={() => setOutboundStep("check")}>Back to check</button> : null}
-            {canManageDeliveryTagging ? <button className="ghost-button" type="button" onClick={() => setOutboundStep("bundle")}>Go to bundle</button> : null}
+            {canManageDeliveryTagging ? <button className="ghost-button" type="button" onClick={() => setOutboundStep("bundle")}>Create DCO</button> : null}
             <button className="ghost-button" type="button" onClick={() => setOutboundStep("completed")}>View completed</button>
           </div>
         </Panel> : outboundStep === "tag" ? <>
@@ -1705,7 +1706,7 @@ export function WarehouseOperationsViewV2({
             </form>
           </Panel>
           <div className="payment-card-actions">
-            <button className="ghost-button" type="button" onClick={() => setOutboundStep("bundle")}>Go to bundle</button>
+            <button className="ghost-button" type="button" onClick={() => setOutboundStep("bundle")}>Create DCO</button>
             <button className="ghost-button" type="button" onClick={() => setOutboundStep("planned")}>Go to planned</button>
             <button className="ghost-button" type="button" onClick={() => setOutboundStep("completed")}>View completed</button>
           </div>
