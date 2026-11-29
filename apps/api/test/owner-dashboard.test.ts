@@ -5,7 +5,7 @@ import pg from 'pg';
 import {readFileSync} from 'node:fs';
 import {randomUUID} from 'node:crypto';
 import {ownerWorkingMinutes} from '@aapoorti-b2b/domain';
-import {ownerBoundary,createOwnerRouter,ownerReport} from '../src/owner-dashboard.js';
+import {ownerBoundary,createOwnerRouter,ownerReport,ownerCompletion} from '../src/owner-dashboard.js';
 import {initializeUat} from '../src/uat.js';
 import {initializeCollectionOperations} from '../src/collection-operations.js';
 import {initializeReturnTransfers} from '../src/sales-return-transfers.js';
@@ -47,4 +47,17 @@ test('owner totals group SO lines, exclude UAT/cancelled rows, retain canonical 
   const team=await ownerReport(db,{tab:'team',role:'Accounts'},now);assert.equal((team.items[0] as any).completed,2);assert.equal((team.items[0] as any).value,210);assert.ok(!JSON.stringify(home).includes('1234'));assert.ok(!JSON.stringify(home).includes('password'));
   await assert.rejects(()=>ownerReport(db,{from:'2026-02-30'},now),/valid dates/);await assert.rejects(()=>ownerReport(db,{page:0},now),/valid page/);
  }finally{await db.query('ROLLBACK');await db.end();}
+});
+
+test('completion uses the same order cohort and verified payments, with empty stages shown as N/A',()=>{
+ const now=Date.parse('2026-11-29T13:30:00Z');
+ const rows=ownerCompletion([
+  {side:'Sales',created_at:'2026-11-27T05:30:00Z',goods_pending:false,bill:100,verified:100},
+  {side:'Sales',created_at:'2026-11-27T05:30:00Z',goods_pending:true,bill:100,verified:0,ledger_pending:0},
+  {side:'Sales',created_at:'2026-11-29T12:30:00Z',goods_pending:true,bill:100,verified:20}
+ ],now);
+ assert.deepEqual(rows[0],{stage:'Sales fulfilment',total:3,completed:1,pending:2,overdue:1,percent:33.33});
+ assert.equal(rows[1].percent,null);assert.equal(rows[1].total,0);
+ assert.equal(rows[2].completed,1);assert.equal(rows[2].overdue,1);
+ assert.equal(rows[3].percent,null);
 });

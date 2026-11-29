@@ -1,5 +1,5 @@
 import express from 'express';
-import {isOwnerAccount,ownerWorkingMinutes,type AppUser,type OwnerDelay,type OwnerOrder,type OwnerPerformance,type OwnerReport,type OwnerTab} from '@aapoorti-b2b/domain';
+import {isOwnerAccount,ownerWorkingMinutes,type AppUser,type OwnerDelay,type OwnerOrder,type OwnerPerformance,type OwnerReport,type OwnerTab,type OwnerCompletion} from '@aapoorti-b2b/domain';
 import type {PoolClient} from 'pg';
 type Db=Pick<PoolClient,'query'>;
 type Deps={getUser:(token:string)=>Promise<AppUser|null>;read:<T>(run:(db:Db)=>Promise<T>)=>Promise<T>};
@@ -14,6 +14,16 @@ const dateKey=(time:number)=>new Date(time+330*60000).toISOString().slice(0,10);
 function day(value:string){if(!/^\d{4}-\d{2}-\d{2}$/.test(value))throw Error('Choose valid dates.');const t=Date.parse(value+'T00:00:00+05:30');if(!Number.isFinite(t)||dateKey(t)!==value)throw Error('Choose valid dates.');return t;}
 const round=(n:number)=>Math.round(n*100)/100;
 const sum=(rows:any[],key:string)=>round(rows.reduce((s,r)=>s+Number(r[key]||0),0));
+export function ownerCompletion(facts:any[],now:number):OwnerCompletion[]{
+ const stages=[{stage:'Sales fulfilment',side:'Sales',payment:false},{stage:'Purchase receipt',side:'Purchase',payment:false},{stage:'Customer payment',side:'Sales',payment:true},{stage:'Supplier payment',side:'Purchase',payment:true}];
+ return stages.map(({stage,side,payment})=>{
+  const rows=facts.filter(f=>f.side===side);
+  const done=(f:any)=>payment?Number(f.verified)+.005>=Number(f.bill):!f.goods_pending;
+  const completed=rows.filter(done).length,pending=rows.length-completed;
+  const overdue=rows.filter(f=>!done(f)&&(ownerWorkingMinutes(new Date(f.created_at).toISOString(),now)||0)>480).length;
+  return {stage,total:rows.length,completed,pending,overdue,percent:rows.length?round(completed/rows.length*100):null};
+ });
+}
 export async function ownerReport(db:Db,input:{tab?:string;from?:string;to?:string;page?:number;search?:string;role?:string;pending?:string},now=Date.now()):Promise<OwnerReport>{
  const tab=(input.tab||'home') as OwnerTab;if(!['home','purchase','sales','delays','team'].includes(tab))throw Error('Choose an owner dashboard tab.');
  const today=dateKey(now),from=input.from||today.slice(0,8)+'01',to=input.to||today;
@@ -108,7 +118,7 @@ export async function ownerReport(db:Db,input:{tab?:string;from?:string;to?:stri
  const orders=(rows:any[]):OwnerOrder[]=>rows.map(f=>({side:f.side,reference:f.reference,party:f.party||f.party_id,owner:f.username||'Not recorded',createdAt:new Date(f.created_at).toISOString(),quantity:Number(f.quantity),received:Number(f.received),goodsValue:Number(f.goods_value),bill:Number(f.bill),verified:Number(f.verified),pending:Math.max(0,Number(f.ledger_pending)),status:f.statuses.join(' / ')}));
  let items:(OwnerOrder|OwnerDelay|OwnerPerformance)[]=tab==='purchase'?orders(purchases):tab==='sales'?orders(sales):tab==='delays'?delays.filter(d=>(input.pending==='all'||d.minutes>480)&&(!input.role||d.role===input.role)):tab==='team'?team.filter(t=>!input.role||t.role===input.role):[];
  items=items.filter(matches);const total=items.length,page=Math.min(requested,Math.max(1,Math.ceil(total/10)));
- return {asOf:new Date(now).toISOString(),from,to,tab,summary:{purchases:purchases.length,purchaseValue:sum(purchases,'goods_value'),sales:sales.length,salesValue:sum(sales,'bill'),verifiedCollections:sum(filteredPayments.filter(p=>p.side==='Sales'&&['Verified','Resolved'].includes(p.verification_status)),'amount'),verifiedSupplierPayments:sum(filteredPayments.filter(p=>p.side==='Purchase'&&['Verified','Resolved'].includes(p.verification_status)),'amount'),unverifiedReceipts:facts.reduce((s,f)=>s+Number(f.unverified),0),pendingCollection:sum(facts.filter(f=>f.side==='Sales').map(f=>({pending:Math.max(0,Number(f.ledger_pending))})),'pending'),pendingSupplier:sum(facts.filter(f=>f.side==='Purchase').map(f=>({pending:Math.max(0,Number(f.ledger_pending))})),'pending'),pendingDeliveries:facts.filter(f=>f.side==='Sales'&&f.goods_pending).length,pendingReceipts:facts.filter(f=>f.side==='Purchase'&&f.goods_pending).length,delayedCases:delays.filter(d=>d.minutes>480).length},items:items.slice((page-1)*10,page*10),total,page,pageSize:10,roleTotals};
+ return {asOf:new Date(now).toISOString(),from,to,tab,completion:ownerCompletion(selected,now),summary:{purchases:purchases.length,purchaseValue:sum(purchases,'goods_value'),sales:sales.length,salesValue:sum(sales,'bill'),verifiedCollections:sum(filteredPayments.filter(p=>p.side==='Sales'&&['Verified','Resolved'].includes(p.verification_status)),'amount'),verifiedSupplierPayments:sum(filteredPayments.filter(p=>p.side==='Purchase'&&['Verified','Resolved'].includes(p.verification_status)),'amount'),unverifiedReceipts:facts.reduce((s,f)=>s+Number(f.unverified),0),pendingCollection:sum(facts.filter(f=>f.side==='Sales').map(f=>({pending:Math.max(0,Number(f.ledger_pending))})),'pending'),pendingSupplier:sum(facts.filter(f=>f.side==='Purchase').map(f=>({pending:Math.max(0,Number(f.ledger_pending))})),'pending'),pendingDeliveries:facts.filter(f=>f.side==='Sales'&&f.goods_pending).length,pendingReceipts:facts.filter(f=>f.side==='Purchase'&&f.goods_pending).length,delayedCases:delays.filter(d=>d.minutes>480).length},items:items.slice((page-1)*10,page*10),total,page,pageSize:10,roleTotals};
 }
 export function createOwnerRouter(deps:Deps){const router=express.Router();router.get('/dashboard',async(req,res)=>{try{
  const user=await deps.getUser(req.headers.authorization?.replace(/^Bearer /,'')||'');if(!user){res.status(401).json({message:'Sign in to view the owner dashboard.'});return;}if(!isOwnerAccount(user)){res.status(403).json({message:'Owner login required.'});return;}
