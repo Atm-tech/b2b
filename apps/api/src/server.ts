@@ -265,6 +265,7 @@ app.use((_req, res, next) => {
 app.use(ownerBoundary(getUserBySessionToken));
 app.use("/royal-rangers", royalRangersRouter);
 app.use(cors({
+  maxAge:600,
   exposedHeaders:["X-Request-Id","X-Error-Id"],
   origin: (origin: string | undefined, callback: (error: Error | null, allow?: boolean) => void) => {
     if (!origin || allowedOrigins.includes("*") || ["capacitor://localhost","https://localhost"].includes(origin) || allowedOrigins.includes(origin) || isLocalDevelopmentOrigin(origin)) {
