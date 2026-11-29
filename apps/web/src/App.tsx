@@ -1,3 +1,4 @@
+import {SMApprovalNotifications,type SMApproval} from './features/sales/SMApprovalNotifications';
 import {OwnerDashboard} from "./features/owner/OwnerDashboard";
 import {isOwnerAccount,emptyGenesisB2bSnapshot} from "@aapoorti-b2b/domain";
 import {UatTester,UatGuideBanner} from "./features/admin/UatTester";
@@ -188,6 +189,8 @@ function App() {
   const [currentUser, setCurrentUser] = useState<AppUser | null>(null);
   const [sessionToken, setSessionToken] = useState("");
   const [snapshot, setSnapshot] = useState<AppSnapshot | null>(null);
+  const [smApprovalFocus,setSMApprovalFocus]=useState<SMApproval|null>(null);
+  useEffect(()=>setSMApprovalFocus(null),[currentUser?.id]);
   const [activeView, setActiveView] = useState<ViewKey>("Overview");
   const workflowLink=new URLSearchParams(window.location.search),workflowKind=workflowLink.get('workflowKind')||'',workflowId=workflowLink.get('workflowId')||'';
   useEffect(()=>{if(!currentUser||!workflowKind||!workflowId)return;const roles=currentUser.roles||[currentUser.role];let view:ViewKey=workflowKind==='warehouse-po'?'Receipts':workflowKind.startsWith('warehouse-')?'WarehouseDispatch':workflowKind==='collection-so'||workflowKind==='collection-visit'?'Payments':workflowKind==='return-so'?'SalesReturns':workflowKind==='delivery-exception'&&roles.includes('Warehouse Manager')?'ReturnReceiving':workflowKind==='delivery-exception'&&isSalesTeamManager(currentUser)?'SalesReturns':'CurrentDelivery';if(getVisibleViewsForMode(currentUser,true).includes(view))setActiveView(view);},[currentUser?.id,workflowKind,workflowId]);
@@ -512,6 +515,7 @@ function App() {
   }
 
   function navigateToView(nextView: ViewKey) {
+    setSMApprovalFocus(null);
     if (activeView === "Purchase" && purchaseUpdateOrderId && nextView !== "Purchase") {
       if (!confirmPurchaseEditorDiscard()) return false;
       closePurchaseEditor();
@@ -1509,6 +1513,7 @@ function App() {
           <img src={appLogo} alt="Aapoorti" className="topbar-logo-image" />
         </div>
         <div className="hero-side hero-top-actions">
+          {isSalesTeamManager(currentUser)?<SMApprovalNotifications token={sessionToken} userId={currentUser.id} onAlert={text=>void showSystemNotification('SM approval requested',text,'sm-approvals')} onOpen={item=>{navigateToView(item.type==='Collection visit'?'Payments':item.type==='Sales return'||item.type==='Delivery exception'?'SalesReturns':'SalesStatus');setSMApprovalFocus(item);}}/>:null}
           {activeView!=="Overview"?<button type="button" className="ghost-button topbar-home" onClick={()=>navigateToView("Overview")}>Home</button>:null}
           {!effectiveSimpleMode && !isWhatsAppWorkspaceUser ? <details className="compact-module-menu" onKeyDown={event=>{if(event.key==="Escape"){event.currentTarget.removeAttribute("open"); event.currentTarget.querySelector("summary")?.focus();}}} onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget as Node|null)) event.currentTarget.removeAttribute("open");}}><summary>Modules</summary><nav aria-label="Modules">{safeVisibleViews.filter(view=>view!=="VoiceTrainer").map(view=><button key={view} type="button" aria-current={view===activeView?"page":undefined} onClick={event=>{navigateToView(view); event.currentTarget.closest("details")?.removeAttribute("open");}}>{displayLabel(view,currentUser)}</button>)}</nav></details>:null}
           {(installPrompt || (iosBrowser && !isInstalled)) ? <button className="install-app-button" type="button" onClick={() => void installApp()}>Install App</button> : null}
@@ -1565,19 +1570,19 @@ function App() {
             ))}
           </nav>
         </aside> : null}
-        <div className="content-shell">
+        <div className="content-shell">{isSalesTeamManager(currentUser)&&smApprovalFocus?<div className="payment-card-actions"><span>{smApprovalFocus.type} ? {smApprovalFocus.reference}</span><button className="ghost-button" onClick={()=>setSMApprovalFocus(null)}>Show all requests</button></div>:null}
           {activeView!=="UatTester"&&!isWhatsAppWorkspaceUser&&!isGenesisOperator(currentUser)?<UatGuideBanner token={sessionToken} user={currentUser} onOpen={()=>navigateToView("UatTester")}/>:null}
           {activeView==="UatTester"?<UatTester token={sessionToken} user={currentUser} onOpen={navigateToView}/>:null}
           {workflowKind&&workflowId?<WorkflowItem kind={workflowKind} id={workflowId}><p>Opened from WhatsApp. Continue this SO / DCO / case in the matching queue below.</p></WorkflowItem>:null}
           {(currentRoles.some(role=>role==="Sales"||role==="Warehouse Manager")||isFieldReturnUser(currentUser))?<ReturnTransferNotifications key={sessionToken} token={sessionToken}/>:null}
           {activeView==="Overview" && !isOperationsHomeUser?<FeatureCatalogue views={safeVisibleViews} user={currentUser} onOpen={navigateToView}/>:null}
-          {isManagedSalesAccount(currentUser) && ["SalesStatus","SalesOrders"].includes(activeView)?<SalesControlCenter user={currentUser} token={sessionToken} snapshot={snapshot} onEdit={id=>void openManagedSalesEditor(id)}/>:null}
+          {isManagedSalesAccount(currentUser) && ["SalesStatus","SalesOrders"].includes(activeView)?<SalesControlCenter focusId={smApprovalFocus&&['Amendment','Stock'].includes(smApprovalFocus.type)?smApprovalFocus.id:undefined} user={currentUser} token={sessionToken} snapshot={snapshot} onEdit={id=>void openManagedSalesEditor(id)}/>:null}
           {!isManagedSalesAccount(currentUser) && !isWhatsAppWorkspaceUser && currentRoles.some(role=>["Admin","Sales","Warehouse Manager"].includes(role)) && !isOperationsHomeUser && ["SalesOrders"].includes(activeView) ? <details className="operations-other-tools"><summary>Packing approvals</summary><PackingRegister snapshot={snapshot} sessionToken={sessionToken} /></details> : null}
-          {(!isManagedSalesAccount(currentUser)||isSalesTeamManager(currentUser)) && !isWhatsAppWorkspaceUser && currentRoles.some(role=>["Admin","Sales","Delivery","Out Delivery","Warehouse Manager"].includes(role)) && (isOperationsHomeUser?["Delivery","CurrentDelivery"]:["SalesReturns","Delivery","CurrentDelivery"]).includes(activeView) ? <details className="operations-other-tools"><summary>Delivery exceptions / approvals</summary><DeliveryExceptionRegister snapshot={snapshot} sessionToken={sessionToken} currentUser={currentUser} onChanged={()=>void refresh()} /></details> : null}
+          {(!isManagedSalesAccount(currentUser)||isSalesTeamManager(currentUser)) && !isWhatsAppWorkspaceUser && currentRoles.some(role=>["Admin","Sales","Delivery","Out Delivery","Warehouse Manager"].includes(role)) && (isOperationsHomeUser?["Delivery","CurrentDelivery"]:["SalesReturns","Delivery","CurrentDelivery"]).includes(activeView) ? <details className="operations-other-tools" open={smApprovalFocus?.type==='Delivery exception'?true:undefined}><summary>Delivery exceptions / approvals</summary><DeliveryExceptionRegister focusId={smApprovalFocus?.type==='Delivery exception'?smApprovalFocus.id:undefined} snapshot={snapshot} sessionToken={sessionToken} currentUser={currentUser} onChanged={()=>void refresh()} /></details> : null}
           {!isWhatsAppWorkspaceUser && currentRoles.includes("Purchaser") && ["Purchases"].includes(activeView) ? <details className="operations-other-tools"><summary>Purchase shortages</summary><ShortageRegister snapshot={snapshot} sessionToken={sessionToken} /></details> : null}
           <Suspense fallback={<div className="panel"><span className="eyebrow">Loading</span><p>Opening workspace…</p></div>}>
-          {currentRoles.includes("Warehouse Manager")&&activeView==="ReturnReceiving"?<details className="operations-other-tools"><summary>Undelivered route returns</summary><DeliveryExceptionRegister snapshot={snapshot} sessionToken={sessionToken} currentUser={currentUser} onChanged={()=>void refresh()}/></details>:null}
-          {((isSalesTeamManager(currentUser)&&activeView==="SalesReturns")||(currentRoles.includes("Warehouse Manager")&&activeView==="ReturnReceiving"))?<ReturnTransfersBoard user={currentUser} token={sessionToken} onStockChanged={()=>void refresh()}/>:null}
+          {currentRoles.includes("Warehouse Manager")&&activeView==="ReturnReceiving"?<details className="operations-other-tools"><summary>Undelivered route returns</summary><DeliveryExceptionRegister focusId={smApprovalFocus?.type==='Delivery exception'?smApprovalFocus.id:undefined} snapshot={snapshot} sessionToken={sessionToken} currentUser={currentUser} onChanged={()=>void refresh()}/></details>:null}
+          {((isSalesTeamManager(currentUser)&&activeView==="SalesReturns")||(currentRoles.includes("Warehouse Manager")&&activeView==="ReturnReceiving"))?<ReturnTransfersBoard focusId={smApprovalFocus?.type==='Sales return'?smApprovalFocus.id:undefined} user={currentUser} token={sessionToken} onStockChanged={()=>void refresh()}/>:null}
           {activeView==="Overview"&&isOperationsHomeUser?<><OperationsHome snapshot={snapshot} user={currentUser} token={sessionToken} onOpen={navigateToView}/></>:null}
           {activeView === "ErrorLog" && (isAdminUser||isSalesTeamManager(currentUser))?<ErrorLogBook token={sessionToken}/>:null}
           {activeView === 'WorkflowTracker' && isAdminUser?<WorkflowTracker token={sessionToken}/>:null}
@@ -1722,7 +1727,7 @@ function App() {
             : <WhatsAppComingSoon />) : null}
           {activeView === "Marketing" ? <WhatsAppRetailerHub snapshot={snapshot} currentUser={currentUser} sessionToken={sessionToken} onMessage={setMessage} onError={setError} onSnapshot={setSnapshot} workspace="marketing" /> : null}
           {activeView === "Payments" ? (
-            isOperationsHomeUser&&isFieldReturnUser(currentUser)?<CollectionDesk token={sessionToken} user={currentUser} onReturn={()=>setActiveView("SalesReturns")} collectionContent={<RetailerFinance sessionToken={sessionToken} roles={currentRoles} admin={false} collectionOnly onUploadProof={file=>uploadFile("/payments/upload-proof","proof",file,"Payment proof uploaded.")}/>}/>:isSalesTeamManager(currentUser)?<CollectionDesk token={sessionToken} user={currentUser} onReturn={()=>setActiveView("SalesReturns")} collectionTitle="Collections / refunds" collectionContent={<RetailerFinance sessionToken={sessionToken} roles={currentRoles}/>}/>:isAdminUser ? (
+            isOperationsHomeUser&&isFieldReturnUser(currentUser)?<CollectionDesk token={sessionToken} user={currentUser} onReturn={()=>setActiveView("SalesReturns")} collectionContent={<RetailerFinance sessionToken={sessionToken} roles={currentRoles} admin={false} collectionOnly onUploadProof={file=>uploadFile("/payments/upload-proof","proof",file,"Payment proof uploaded.")}/>}/>:isSalesTeamManager(currentUser)?<CollectionDesk focusId={smApprovalFocus?.type==='Collection visit'?smApprovalFocus.id:undefined} token={sessionToken} user={currentUser} onReturn={()=>setActiveView("SalesReturns")} collectionTitle="Collections / refunds" collectionContent={<RetailerFinance sessionToken={sessionToken} roles={currentRoles}/>}/>:isAdminUser ? (
               <Panel title="Payment Details" eyebrow="Admin view"><DataTable headers={["Payment","Side","Order","Mode","Reference","Status"]} rows={snapshot.payments.map((p) => [p.id, p.side, p.linkedOrderId, p.mode, p.referenceNumber || "-", p.verificationStatus])} /></Panel>
             ) : isPurchaserOnly ? (
               <PurchaserPaymentsView

@@ -73,7 +73,7 @@ function ExceptionCard({item,busy,act,upload,sessionToken}:{item:Case;busy:boole
   <details><summary>Report history</summary><ul>{item.events.map(e=><li key={e.id}>{e.action} · {e.actor} · {formatDateTimeIst(e.created_at)} — {e.note}</li>)}</ul></details>
  </article>;
 }
-export function DeliveryExceptionRegister({snapshot,sessionToken,currentUser,onChanged}:{snapshot:AppSnapshot;sessionToken:string;currentUser:AppUser;onChanged?:()=>void}){
+export function DeliveryExceptionRegister({snapshot,sessionToken,currentUser,onChanged,focusId}:{focusId?:string;snapshot:AppSnapshot;sessionToken:string;currentUser:AppUser;onChanged?:()=>void}){
  const [items,setItems]=useState<Case[]>([]);const [error,setError]=useFeedbackState("error");const [busy,setBusy]=useState(false);const [loading,setLoading]=useState(true);const [selected,setSelected]=useState('');const [search,setSearch]=useState('');const seq=useRef(0);const busyRef=useRef(false);
  const surface=useRef<HTMLDivElement|null>(null),fetching=useRef(false),lastRead=useRef(0),fetchController=useRef<AbortController|null>(null);
  const errorText=(e:unknown)=>axios.isAxiosError(e)?String(e.response?.data?.message||e.message):e instanceof Error?e.message:'Unable to update report.';
@@ -94,6 +94,6 @@ export function DeliveryExceptionRegister({snapshot,sessionToken,currentUser,onC
   {canReport?<div className="form-grid"><label className="wide-field">Assigned delivery stop<select value={selected} onChange={e=>setSelected(e.target.value)}><option value="">Select retailer / order</option>{stops.map(s=><option key={s.key} value={s.key}>{s.label}</option>)}</select></label><button className="ghost-button" disabled={busy||!selected} onClick={()=>start('Shop closed')}>Shop closed</button><button className="ghost-button" disabled={busy||!selected} onClick={()=>start('Returned')}>Returned — select products</button></div>:null}
   <div className="form-grid"><label className="wide-field">Find a report<input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Retailer, order or status"/></label></div>
   {!loading&&!items.length&&!error?<p>No delivery exceptions.</p>:null}
-  <div className="stacked-sections">{items.filter(r=>`${r.retailer_name} ${r.order_id} ${r.status}`.toLowerCase().includes(search.toLowerCase())).map(item=><WorkflowItem key={item.id} kind="delivery-exception" id={item.id} label={item.retailer_name}><ExceptionCard key={`${item.id}:${item.revision}`} item={item} busy={busy} act={act} upload={upload} sessionToken={sessionToken}/></WorkflowItem>)}</div>
+  <div className="stacked-sections">{items.filter(r=>!focusId||r.id===focusId).filter(r=>`${r.retailer_name} ${r.order_id} ${r.status}`.toLowerCase().includes(search.toLowerCase())).map(item=><WorkflowItem key={item.id} kind="delivery-exception" id={item.id} label={item.retailer_name}><ExceptionCard key={`${item.id}:${item.revision}`} item={item} busy={busy} act={act} upload={upload} sessionToken={sessionToken}/></WorkflowItem>)}</div>
  </Panel></div>;
 }
