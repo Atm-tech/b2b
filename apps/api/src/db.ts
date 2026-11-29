@@ -1,3 +1,4 @@
+import {waitForSnapshotRefresh} from "./snapshot-refresh.js";
 import {isOwnerAccount} from "@aapoorti-b2b/domain";
 import {initializeUatReset} from "./uat-reset.js";
 import {runCacheTrackedTransaction} from "./transaction-cache.js";
@@ -1490,14 +1491,16 @@ async function refreshDirtySnapshotSections() {
 }
 
 async function getCachedSnapshotSections() {
-  while (dirtySnapshotSections.size > 0) {
-    if (!snapshotRefresh) {
+  await waitForSnapshotRefresh({
+    dirty:()=>dirtySnapshotSections.size>0,
+    current:()=>snapshotRefresh,
+    start:()=>{
       snapshotRefresh = refreshDirtySnapshotSections().finally(() => {
         snapshotRefresh = null;
       });
+      return snapshotRefresh;
     }
-    await snapshotRefresh;
-  }
+  });
   return snapshotSectionCache as SnapshotSections;
 }
 
