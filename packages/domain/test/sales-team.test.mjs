@@ -10,3 +10,12 @@ test('salespeople are scoped by account ID and SM sees only the managed team',()
  assert.equal(scopeSalesTeamSnapshot(base,base.users[4]),base);
  assert.equal(scopeSalesTeamSnapshot(base,{id:99,username:'admin',role:'Admin'}),base);
 });
+
+test('managed sales snapshots omit the unused historical Accounts shortage ledger',()=>{
+ const base=emptyGenesisB2bSnapshot();
+ base.users=[{id:1,username:'s1',role:'Sales'},{id:2,username:'sm',role:'Sales'}];
+ base.probationarySales=[{id:'historic-shortage',salesmanId:1}];
+ assert.deepEqual(scopeSalesTeamSnapshot(base,base.users[0]).probationarySales,[]);
+ assert.deepEqual(scopeSalesTeamSnapshot(base,base.users[1]).probationarySales,[]);
+ assert.equal(scopeSalesTeamSnapshot(base,{id:3,username:'admin',role:'Admin'}).probationarySales.length,1);
+});

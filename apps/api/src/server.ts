@@ -11,7 +11,7 @@ import { bootstrapGenesisSnapshot } from "./genesis-bootstrap.js";
 import {createRetailerFinanceService} from './retailer-finance.js';
 import { createGenesisRouter, genesisBoundary } from "./genesis-routes.js";
 import {createOpenCaseService} from './whatsapp-open-cases.js';
-import {executeDatabaseTransaction,executeDatabaseReadTransaction} from './db.js';
+import {databaseReadiness,executeDatabaseTransaction,executeDatabaseReadTransaction} from './db.js';
 import { isWhatsAppWarehouseUser } from "./warehouse-order-visibility.js";
 import {royalRangersRouter} from './royal-rangers-routes.js';
 import cors from "cors";
@@ -335,8 +335,10 @@ app.get("/", (_req, res) => {
 });
 
 app.get("/health", (_req, res) => {
-  res.json({
-    ok: true,
+  const state=databaseReadiness();
+  res.status(state==='ready'?200:503).json({
+    ok: state==='ready',
+    database: state,
     service: "api",
     environment: process.env.NODE_ENV || "development",
     timestamp: new Date().toISOString(),

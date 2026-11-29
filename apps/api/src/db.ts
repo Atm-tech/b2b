@@ -107,7 +107,9 @@ const pool = new Pool({
   idleTimeoutMillis: Number(process.env.PG_IDLE_TIMEOUT_MS || 30_000)
 });
 
-const ready = initializeDatabase();
+let databaseState:'starting'|'ready'|'failed'='starting';
+export const databaseReadiness=()=>databaseState;
+const ready = initializeDatabase().then(()=>{databaseState='ready';},error=>{databaseState='failed';throw error;});
 
 async function initializeDatabase() {
   await pool.query(schemaSql);
@@ -259,8 +261,12 @@ async function syncWhatsAppCatalogMinimums() {
   // dedicated WhatsApp test products must survive startup/deploy reconciliation.
   await pool.query("UPDATE products SET whatsapp_catalog_enabled = FALSE WHERE sku NOT LIKE 'WA-TEST-%'");
   const updated = await pool.query<{ sku: string }>(
-    `WITH source AS (
-       SELECT article_name, minimum_quantity, sale_price, mrp, product_sku
+    `WITH product_keys AS MATERIALIZED (
+       SELECT sku,REGEXP_REPLACE(UPPER(sku), '[^A-Z0-9]+', '', 'g') AS sku_key,
+         REGEXP_REPLACE(UPPER(COALESCE(NULLIF(article_name,''),name)), '[^A-Z0-9]+', '', 'g') AS name_key FROM products
+     ), source AS MATERIALIZED (
+       SELECT article_name, minimum_quantity, sale_price, mrp, product_sku,
+         REGEXP_REPLACE(UPPER(article_name), '[^A-Z0-9]+', '', 'g') AS article_key
        FROM UNNEST($1::text[], $2::double precision[], $3::double precision[], $4::double precision[], $5::text[]) AS source_values(article_name, minimum_quantity, sale_price, mrp, product_sku)
      )
      UPDATE products product
@@ -268,13 +274,10 @@ async function syncWhatsAppCatalogMinimums() {
          rsp = source.sale_price,
          mrp = source.mrp,
          whatsapp_catalog_enabled = TRUE
-     FROM source
-     WHERE (source.product_sku <> '' AND product.sku = source.product_sku)
-        OR product.sku = source.article_name
-        OR REGEXP_REPLACE(UPPER(product.sku), '[^A-Z0-9]+', '', 'g')
-         = REGEXP_REPLACE(UPPER(source.article_name), '[^A-Z0-9]+', '', 'g')
-        OR REGEXP_REPLACE(UPPER(COALESCE(NULLIF(product.article_name, ''), product.name)), '[^A-Z0-9]+', '', 'g')
-         = REGEXP_REPLACE(UPPER(source.article_name), '[^A-Z0-9]+', '', 'g')
+     FROM source,product_keys keys
+     WHERE product.sku=keys.sku AND (
+          (source.product_sku <> '' AND keys.sku = source.product_sku)
+          OR keys.sku_key=source.article_key OR keys.name_key=source.article_key)
      RETURNING product.sku`,
       [names, quantities, salePrices, mrps, aliases]
   );
@@ -284,17 +287,20 @@ async function syncWhatsAppCatalogMinimums() {
   // Match the box workbook independently: changed pack sizes must not inherit
   // another article's box count just because they occupy the same workbook row.
   await pool.query(
-    `WITH source AS (
-       SELECT * FROM UNNEST($1::text[], $2::integer[], $3::text[])
+    `WITH product_keys AS MATERIALIZED (
+       SELECT sku,REGEXP_REPLACE(UPPER(sku), '[^A-Z0-9]+', '', 'g') AS sku_key,
+         REGEXP_REPLACE(UPPER(COALESCE(NULLIF(article_name,''),name)), '[^A-Z0-9]+', '', 'g') AS name_key FROM products
+     ), source AS MATERIALIZED (
+       SELECT *,REGEXP_REPLACE(UPPER(article_name), '[^A-Z0-9]+', '', 'g') AS article_key
+       FROM UNNEST($1::text[], $2::integer[], $3::text[])
          AS source_values(article_name, pieces_per_box, product_sku)
      )
      UPDATE products product SET pieces_per_box = source.pieces_per_box
-     FROM source
-     WHERE (source.product_sku <> '' AND product.sku = source.product_sku)
-        OR REGEXP_REPLACE(UPPER(product.sku), '[^A-Z0-9]+', '', 'g')
-         = REGEXP_REPLACE(UPPER(source.article_name), '[^A-Z0-9]+', '', 'g')
-        OR REGEXP_REPLACE(UPPER(COALESCE(NULLIF(product.article_name, ''), product.name)), '[^A-Z0-9]+', '', 'g')
-         = REGEXP_REPLACE(UPPER(source.article_name), '[^A-Z0-9]+', '', 'g')`,
+     FROM source,product_keys keys
+     WHERE product.sku=keys.sku AND (
+          (source.product_sku <> '' AND keys.sku = source.product_sku)
+          OR keys.sku_key=source.article_key OR keys.name_key=source.article_key)
+       AND product.pieces_per_box IS DISTINCT FROM source.pieces_per_box`,
     [whatsappCatalogBoxPacks.map(item => item.articleName),
      whatsappCatalogBoxPacks.map(item => item.piecesPerBox),
      whatsappCatalogBoxPacks.map(item => whatsappCatalogProductAliases[item.articleName] || "")]
@@ -1618,9 +1624,8 @@ export async function getSnapshot(currentUser?: Pick<AppUser, "role" | "roles"> 
     const origins = await query<{ sales_cart_id: string }>("SELECT DISTINCT sales_cart_id FROM whatsapp_order_drafts WHERE sales_cart_id IS NOT NULL");
     snapshotWithoutMetrics = whatsappWarehouseSnapshot(snapshotWithoutMetrics, new Set(origins.rows.map((row) => row.sales_cart_id)),new Set(users.filter(user=>["s1","s2","s3","s4","sm"].includes(user.username)).map(user=>user.id)));
   }
-  return {
-    ...scopeUatSnapshot({...scopeSalesTeamSnapshot(snapshotWithoutMetrics,currentUser),metrics:buildMetrics(scopeSalesTeamSnapshot(snapshotWithoutMetrics,currentUser))},currentUser,await uatResources(pool))
-  };
+  const scoped=scopeSalesTeamSnapshot(snapshotWithoutMetrics,currentUser);
+  return scopeUatSnapshot({...scoped,metrics:buildMetrics(scoped)},currentUser,await uatResources(pool));
 }
 
 function warrantDateToken(value = now()) {

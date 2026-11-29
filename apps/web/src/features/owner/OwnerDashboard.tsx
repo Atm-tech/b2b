@@ -10,7 +10,7 @@ export function OwnerDashboard({token,user,onLogout}:{token:string;user:AppUser;
  const [range,setRange]=useState({from:today.slice(0,8)+'01',to:today}),[from,setFrom]=useState(range.from),[to,setTo]=useState(range.to);
  const [report,setReport]=useState<OwnerReport|null>(null),[page,setPage]=useState(1),[role,setRole]=useState(''),[pending,setPending]=useState('late'),[query,setQuery]=useState(''),[search,setSearch]=useState('');
  const [refresh,setRefresh]=useState(0),[loading,setLoading]=useState(true),[error,setError]=useFeedbackState('error',{highlight:false});
- useEffect(()=>{const timer=window.setTimeout(()=>{setSearch(query.trim());setPage(1);},300);return()=>clearTimeout(timer);},[query]);
+ useEffect(()=>{if(query.trim()===search)return;const timer=window.setTimeout(()=>{setSearch(query.trim());setPage(1);},300);return()=>clearTimeout(timer);},[query,search]);
  useEffect(()=>{let active=true;const controller=new AbortController();setLoading(true);setError('');void api.get<OwnerReport>('/owner/dashboard',{headers:{authorization:'Bearer '+token},params:{...range,tab,page,role,pending,search},signal:controller.signal}).then(({data})=>{if(active)setReport(data);}).catch(e=>{if(active&&!controller.signal.aborted)setError(e.response?.data?.message||'Unable to load business overview.');}).finally(()=>{if(active)setLoading(false);});return()=>{active=false;controller.abort();};},[token,range,tab,page,role,pending,search,refresh]);
  useEffect(()=>{const timer=window.setInterval(()=>{if(document.visibilityState==='visible'&&navigator.onLine!==false&&!loading)setRefresh(n=>n+1);},60000);return()=>clearInterval(timer);},[loading]);
  function open(value:OwnerTab){setTab(value);setPage(1);setRole('');setQuery('');setSearch('');setReport(null);}

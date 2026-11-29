@@ -20,7 +20,10 @@ export function scopeSalesTeamSnapshot<T extends Omit<AppSnapshot, "metrics">>(s
     purchaseOrders: [], purchaseReturns: [], receiptChecks: [], goodsWarrants: [],
     salesOrders: orders,
     salesReturns: snapshot.salesReturns.filter(item => Boolean(item.linkedOrderId && links.has(item.linkedOrderId))),
-    probationarySales: snapshot.probationarySales.filter(item => ids.has(item.salesmanId)),
+    // This historical ledger is rendered only by Accounts, not the managed
+    // sales workspace. Keep it in Accounts/Admin reports instead of sending
+    // years of unused shortage rows on every salesperson refresh.
+    probationarySales: [],
     payments: snapshot.payments.filter(item => item.side === "Sales" && links.has(item.linkedOrderId)),
     ledgerEntries: snapshot.ledgerEntries.filter(item => item.side === "Sales" && links.has(item.linkedOrderId)),
     deliveryTasks: [], deliveryDockets: [], deliveryConsignments: [],

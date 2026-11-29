@@ -12,7 +12,7 @@ export function SalesStatusPage({user,token}:{user:AppUser;token:string}){
  const [page,setPage]=useState(1),[search,setSearch]=useState(''),[searchInput,setSearchInput]=useState('');
  const [people,setPeople]=useState<Member[]>([]);
  const manager=isSalesTeamManager(user);const [report,setReport]=useState<Report|null>(null),[person,setPerson]=useState(''),[filter,setFilter]=useState('pending'),[refresh,setRefresh]=useState(0),[loading,setLoading]=useState(true),[error,setError]=useFeedbackState("error",{highlight:false});
- useEffect(()=>{const timer=window.setTimeout(()=>{setSearch(searchInput.trim());setPage(1);},300);return()=>window.clearTimeout(timer);},[searchInput]);
+ useEffect(()=>{if(searchInput.trim()===search)return;const timer=window.setTimeout(()=>{setSearch(searchInput.trim());setPage(1);},300);return()=>window.clearTimeout(timer);},[searchInput,search]);
  useEffect(()=>{let active=true;const controller=new AbortController();setLoading(true);setError('');void api.get<Report>('/sales-controls/status',{params:{person:person||undefined,page,filter,search},headers:{authorization:'Bearer '+token},signal:controller.signal}).then(({data})=>{if(active){setReport(data);if(!person)setPeople(data.summary);}}).catch(error=>{if(active&&!controller.signal.aborted)setError(error.response?.data?.message||'Unable to load sales status.');}).finally(()=>{if(active)setLoading(false);});return()=>{active=false;controller.abort();};},[token,person,page,filter,search,refresh]);
  useEffect(()=>{const timer=setInterval(()=>{if(document.visibilityState==='visible'&&navigator.onLine!==false&&!loading)setRefresh(n=>n+1);},60000);return()=>clearInterval(timer);},[loading]);
  const now=usePendingClock();
