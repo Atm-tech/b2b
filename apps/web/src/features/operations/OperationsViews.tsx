@@ -1,3 +1,4 @@
+import {ReadyDocketPicker} from './ReadyDocketPicker';
 import {CopyOrderReference} from "../../components/CopyOrderReference";
 import {PendingAge,usePendingClock} from "../../components/PendingAge";
 import {deliveryOrderDates,deliveryPendingSince,oldestFirst,pendingAge} from "../../utils/pendingAge";
@@ -246,7 +247,7 @@ export function WarehouseOperationsView({
           {snapshot.deliveryConsignments.length === 0 ? <div className="empty-card">No consignments yet.</div> : snapshot.deliveryConsignments.map((item) => (
             <article className="list-card payment-update-card" key={item.id}>
               <div className="payment-update-head">
-                <div><strong>{item.id}</strong><p>{item.docketIds.join(", ")}</p></div>
+                <div><strong>{item.id}</strong><p>{Array.from(new Set(snapshot.deliveryDockets.filter(docket=>item.docketIds.includes(docket.id)).map(docket=>{const order=snapshot.salesOrders.find(order=>order.id===docket.salesOrderId);return order?.cartId||order?.id||docket.salesOrderId;}))).join(', ')}</p></div>
                 <span className="status-pill status-pending">{deliveryConsignmentStatusLabel(item.status)}</span>
               </div>
               <div className="payment-meta-grid">
@@ -1277,11 +1278,8 @@ export function WarehouseOperationsViewV2({
                 </button>;
               })}
             </div> : null}
-            <label className="wide-field top-gap">Dockets from {warehouse.name}
-              <select multiple value={consignmentDraft.docketIds.filter((id) => dockets.some((docket) => docket.id === id))} disabled={submittingConsignment} onChange={(event) => selectOutboundDockets(Array.from(event.target.selectedOptions).map((option) => dockets.find((docket) => docket.id === option.value)).filter((docket): docket is DeliveryDocket => Boolean(docket)))}>
-                {dockets.map((docket) => <option key={docket.id} value={docket.id}>{`${docket.id} - ${docket.shopName} - ${docket.weightKg.toFixed(2)} kg`}</option>)}
-              </select>
-            </label>
+            <ReadyDocketPicker dockets={dockets} orders={snapshot.salesOrders} selectedIds={consignmentDraft.docketIds} disabled={submittingConsignment} onChange={ids=>void selectOutboundDockets(dockets.filter(docket=>ids.includes(docket.id)))}/>
+
           </article>;
         })}
       </div>
@@ -1305,8 +1303,8 @@ export function WarehouseOperationsViewV2({
           <button className="primary-button" type="submit" disabled={submittingConsignment || hasMixedWarehouses || selectedDockets.length === 0}>{submittingConsignment ? "Creating DCO..." : "Create DCO"}</button>
         </div>
       </form>
-      <div className="stack-list payment-update-list top-gap">{bundleReadyConsignments.length === 0 ? <div className="empty-card">No bundled consignments yet.</div> : bundleReadyConsignments.map((item) => <article className="list-card payment-update-card" key={item.id}><div className="payment-update-head"><div><strong>{item.id}</strong><p>{item.docketIds.join(", ")}</p></div><span className="status-pill status-pending">{deliveryConsignmentStatusLabel(item.status)}</span></div><div className="payment-meta-grid"><div><span className="small-label">Weight</span><strong>{item.totalWeightKg.toFixed(2)} kg</strong></div><div><span className="small-label">Dockets</span><strong>{item.docketIds.length}</strong></div><div><span className="small-label">Warehouse</span><strong>{warehouseById.get(item.warehouseId)?.name || item.warehouseId}</strong></div></div></article>)}</div>
-      <div className="payment-card-actions top-gap">{canManageWarehouseChecks ? <button className="ghost-button" type="button" onClick={() => setOutboundStep("check")}>Back to check</button> : null}<button className="ghost-button" type="button" onClick={() => setOutboundStep("tag")}>Go to tag</button></div>
+      <div className="stack-list payment-update-list top-gap">{bundleReadyConsignments.length === 0 ? <div className="empty-card">No bundled consignments yet.</div> : bundleReadyConsignments.map((item) => <article className="list-card payment-update-card" key={item.id}><div className="payment-update-head"><div><strong>{item.id}</strong><p>{Array.from(new Set(snapshot.deliveryDockets.filter(docket=>item.docketIds.includes(docket.id)).map(docket=>{const order=snapshot.salesOrders.find(order=>order.id===docket.salesOrderId);return order?.cartId||order?.id||docket.salesOrderId;}))).join(', ')}</p></div><span className="status-pill status-pending">{deliveryConsignmentStatusLabel(item.status)}</span></div><div className="payment-meta-grid"><div><span className="small-label">Weight</span><strong>{item.totalWeightKg.toFixed(2)} kg</strong></div><div><span className="small-label">Dockets</span><strong>{item.docketIds.length}</strong></div><div><span className="small-label">Warehouse</span><strong>{warehouseById.get(item.warehouseId)?.name || item.warehouseId}</strong></div></div></article>)}</div>
+      <div className="payment-card-actions top-gap">{canManageWarehouseChecks ? <button className="ghost-button" type="button" onClick={() => setOutboundStep("check")}>Back to check</button> : null}<button className="ghost-button" type="button" onClick={() => setOutboundStep("planned")}>View created DCOs / handover</button><button className="ghost-button" type="button" onClick={() => setOutboundStep("tag")}>Go to tag</button></div>
     </Panel>;
   }
 
