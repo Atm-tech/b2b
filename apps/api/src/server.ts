@@ -1,3 +1,4 @@
+import {ownerBoundary,createOwnerRouter} from "./owner-dashboard.js";
 import {createUatRouter,uatBoundary} from "./uat-routes.js";
 import {createWorkflowChannelRouter,workflowMutationBoundary} from "./workflow-channel-routes.js";
 import {assignCollection,collectionDesk,reportCollectionVisit,decideCollectionVisit} from "./collection-operations.js";
@@ -261,6 +262,7 @@ app.use((_req, res, next) => {
   }
   next();
 });
+app.use(ownerBoundary(getUserBySessionToken));
 app.use("/royal-rangers", royalRangersRouter);
 app.use(cors({
   exposedHeaders:["X-Request-Id","X-Error-Id"],
@@ -352,6 +354,7 @@ app.get("/goods-warrants/logo", (_req, res) => {
 });
 
 // Restricted operators cannot reach existing B2B reads or mutations, even by URL.
+app.use("/owner",createOwnerRouter({getUser:getUserBySessionToken,read:executeDatabaseReadTransaction}));
 app.use("/system-error-log",createSystemErrorLogRouter({getUser:getUserBySessionToken,transaction:executeDatabaseTransaction}));
 app.use('/admin/workflow-tracker',createWorkflowTrackerRouter({getUser:getUserBySessionToken,transaction:executeDatabaseReadTransaction}));
 app.use("/uat",createUatRouter({getUser:getUserBySessionToken,transaction:executeDatabaseTransaction}));

@@ -112,6 +112,7 @@ export type ViewKey =
   | "Notes";
 
 export const roleViews: Record<UserRole, ViewKey[]> = {
+  Owner: ["Overview"],
   "Genesis Operator": ["GenesisBackup"],
   Admin: ["Overview", "WorkflowTracker", "UatTester", "ErrorLog", "Users", "Warehouses", "Products", "Parties", "Purchase", "Sales", "WhatsApp", "Marketing", "Payments", "Receipts", "Ledger", "Stock", "Delivery", "VoiceTrainer", "Settings", "Notes"],
   "Warehouse Manager": ["Overview", "Receipts", "WarehouseDispatch", "Stock", "ReturnReceiving", "Ledger", "Notes"],
@@ -127,6 +128,7 @@ export const roleViews: Record<UserRole, ViewKey[]> = {
 };
 
 export const simpleRoleViews: Record<UserRole, ViewKey[]> = {
+  Owner: ["Overview"],
   "Genesis Operator": ["GenesisBackup"],
   Admin: ["Overview", "WorkflowTracker", "UatTester", "ErrorLog", "Users", "Warehouses", "Products", "Purchase", "Sales", "WhatsApp", "Marketing", "Payments", "Receipts", "Ledger", "Stock", "Delivery", "VoiceTrainer", "Settings", "Notes"],
   "Warehouse Manager": ["Overview", "Receipts", "WarehouseDispatch", "Stock", "ReturnReceiving"],

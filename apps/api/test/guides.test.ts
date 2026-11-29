@@ -7,9 +7,9 @@ import { trainingGuides } from "../src/guide-content.js";
 
 test("every registered role has complete narrated training and a valid activity", () => {
   assert.deepEqual(new Set(trainingGuides.map(g => g.slug)), new Set(guideModules.map(g => g.slug)));
-  // Genesis-only logins are intentionally outside the B2B operational training modules.
+  // Dedicated read-only Owner and Genesis logins have no B2B operational training access.
   for (const role of userRoles) {
-    if (role === "Genesis Operator") assert.deepEqual(allowedGuideSlugs([role]), []);
+    if (role === "Genesis Operator" || role === "Owner") assert.deepEqual(allowedGuideSlugs([role]), []);
     else assert.ok(allowedGuideSlugs([role]).length, role);
   }
   for (const guide of trainingGuides) for (const step of guide.steps) {

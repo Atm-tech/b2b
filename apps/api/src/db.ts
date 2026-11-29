@@ -1,3 +1,4 @@
+import {isOwnerAccount} from "@aapoorti-b2b/domain";
 import {initializeUatReset} from "./uat-reset.js";
 import {runCacheTrackedTransaction} from "./transaction-cache.js";
 import {initializeUat,assertUatOrder,scopeUatSnapshot,uatResources} from "./uat.js";
@@ -664,6 +665,7 @@ async function seedDatabase() {
     );
   }
   const seededUsers = [
+    { username: "master", fullName: "MASTER", role: "Owner" as UserRole, password: "1234" },
     { username: "admin", fullName: "Administrator", role: "Admin" as UserRole, password: "1234" },
     { username: "dm", fullName: "Delivery Manager", role: "Delivery Manager" as UserRole, password: "dm" },
     { username: "da", fullName: "Data Analyst", role: "Data Analyst" as UserRole, password: "da" },
@@ -1513,7 +1515,7 @@ function defaultSnapshotOrderRange(): Required<SnapshotOrderRange> {
 }
 
 export async function getSnapshot(currentUser?: Pick<AppUser, "role" | "roles"> & Partial<AppUser>, requestedRange?: SnapshotOrderRange): Promise<AppSnapshot> {
-  if (isGenesisOperator(currentUser)) return emptyGenesisB2bSnapshot();
+  if (isGenesisOperator(currentUser)||isOwnerAccount(currentUser)) return emptyGenesisB2bSnapshot();
   await ready;
   await reconcileDeliveryCashCollectionsWhenDue();
   const {

@@ -1,5 +1,5 @@
 export * from "./staff-design.js";
-export const userRoles = ["Admin", "Warehouse Manager", "Delivery Manager", "Purchaser", "Accounts", "Sales", "Collection Agent", "Data Analyst", "In Delivery", "Out Delivery", "Delivery", "Genesis Operator"] as const;
+export const userRoles = ["Owner", "Admin", "Warehouse Manager", "Delivery Manager", "Purchaser", "Accounts", "Sales", "Collection Agent", "Data Analyst", "In Delivery", "Out Delivery", "Delivery", "Genesis Operator"] as const;
 export type UserRole = (typeof userRoles)[number];
 
 export type AppUser = {
@@ -636,3 +636,5 @@ export * from "./error-audit.js";
 export * from "./operations-access.js";
 export type {WorkflowStopState,WorkflowStop,WorkflowTrack,WorkflowSearchResult} from './workflow-tracker.js';
 export * from "./uat.js";
+
+export * from "./owner.js";

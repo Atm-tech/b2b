@@ -1,3 +1,5 @@
+import {OwnerDashboard} from "./features/owner/OwnerDashboard";
+import {isOwnerAccount,emptyGenesisB2bSnapshot} from "@aapoorti-b2b/domain";
 import {UatTester,UatGuideBanner} from "./features/admin/UatTester";
 import {isNativeApp} from "./app/nativeRuntime";
 import {clearWorkflowSelections} from "./app/workflowChannel";
@@ -595,6 +597,7 @@ function App() {
   async function refresh(user = currentUser, orderRange?: { fromDate: string; toDate: string }, background=false) {
     const token = window.localStorage.getItem(TOKEN_KEY) || sessionToken;
     if (!user || !token) return;
+    if(isOwnerAccount(user)){setSnapshot(emptyGenesisB2bSnapshot());return;}
     if(background&&(snapshotLoading.current||snapshotFetch.current||Date.now()<snapshotRetryAfter.current))return;
     snapshotFetch.current?.abort();const controller=new AbortController();snapshotFetch.current=controller;
     if (orderRange) snapshotOrderRange.current = orderRange;
@@ -622,7 +625,7 @@ function App() {
   }
 
   useEffect(() => {
-    if (!currentUser || !sessionToken || ["SalesStatus","SalesAnalytics","UatTester"].includes(activeView)) return;
+    if (!currentUser || !sessionToken || isOwnerAccount(currentUser) || ["SalesStatus","SalesAnalytics","UatTester"].includes(activeView)) return;
     const delay=["CurrentDelivery","WarehouseDispatch","Receipts","ReturnReceiving"].includes(activeView)?30000:60000;
     const timer = window.setInterval(() => {
       if (document.visibilityState === "visible"&&navigator.onLine!==false) void refresh(currentUser,undefined,true);
@@ -922,6 +925,8 @@ function App() {
       </main>
     );
   }
+
+  if(isOwnerAccount(currentUser))return <OwnerDashboard token={sessionToken} user={currentUser} onLogout={()=>void doLogout()}/>;
 
   if (isGenesisOperator(currentUser)) {
     return <main className="genesis-operator-shell"><GenesisBackup user={currentUser} token={sessionToken} onLogout={() => void doLogout()} /></main>;
