@@ -1,3 +1,4 @@
+import {useFeedbackState} from "../../app/feedback";
 import { useEffect, useRef, useState } from "react";
 import type { GenesisDco } from "@aapoorti-b2b/domain";
 import { api,downloadBlobFile,formatMoney } from "../../app/shared";
@@ -6,7 +7,7 @@ import { genesisDcoPdf } from "./genesisPdf";
 export function GenesisExportDialog({dcos,token,onClose,label="Selected DCOs",justSaved=false}:{dcos:GenesisDco[];token:string;onClose:()=>void;label?:string;justSaved?:boolean}){
   const dialog=useRef<HTMLDialogElement>(null);
   const [profile,setProfile]=useState("ginesys"),[format,setFormat]=useState("xlsx"),[split,setSplit]=useState(false),[headers,setHeaders]=useState(false);
-  const [busy,setBusy]=useState(false),[error,setError]=useState("");
+  const [busy,setBusy]=useState(false),[error,setError]=useFeedbackState("error");
   useEffect(()=>{const element=dialog.current;element?.showModal();return()=>{element?.close();};},[]);
   async function download(){
     if(busy)return;setBusy(true);setError("");

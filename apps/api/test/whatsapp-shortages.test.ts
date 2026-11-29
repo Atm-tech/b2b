@@ -1,3 +1,4 @@
+import {initializeSalesControls} from "../src/sales-controls.js";
 import { createPackingService } from "../src/whatsapp-packing.js";
 import { assertNoPackingHold } from "../src/packing-guards.js";
 import { createConfirmationService } from "../src/whatsapp-confirmations.js";
@@ -79,7 +80,9 @@ test("confirmation reminders ignore cancelled or superseded confirmations and ov
 test("shortage lifecycle against isolated local PostgreSQL",{skip:process.env.SHORTAGE_TEST_LOCAL!=="1"},async t=>{
   const env=dotenv.parse(fs.readFileSync(path.join(root,".env")));
   // Intentionally ignore DATABASE_URL: this test must never connect to production.
-  const config={host:"127.0.0.1",port:5432,user:env.POSTGRES_USER||"aapoorti_app",password:env.POSTGRES_PASSWORD||"aapoorti123",database:env.POSTGRES_DB||"aapoorti_b2b",connectionTimeoutMillis:4000};
+  const testUrl=process.env.OPERATIONS_TEST_DATABASE_URL;
+  if(testUrl)assert.ok(["localhost","127.0.0.1"].includes(new URL(testUrl).hostname),"Local test database only");
+  const config=testUrl?{connectionString:testUrl,connectionTimeoutMillis:4000}:{host:"127.0.0.1",port:5432,user:env.POSTGRES_USER||"aapoorti_app",password:env.POSTGRES_PASSWORD||"aapoorti123",database:env.POSTGRES_DB||"aapoorti_b2b",connectionTimeoutMillis:4000};
   const setup=new pg.Client(config);await setup.connect();
   const schema=`shortage_test_${Date.now()}`;
   assert.match(schema,/^shortage_test_\d+$/);
@@ -94,6 +97,7 @@ test("shortage lifecycle against isolated local PostgreSQL",{skip:process.env.SH
   const approve={decision:"Approve" as const,supplierId:"SUP",expectedAt:new Date(Date.now()+86400000).toISOString(),note:"Approved",lines:[{productSku:"SOAP",rate:20,gstRate:18}]};
   try{
     await pool.query(fs.readFileSync(path.join(root,"postgres/init/001-schema.sql"),"utf8"));
+    await initializeSalesControls(pool);
     await pool.query(`INSERT INTO users(id,username,full_name,role,password) VALUES(1,'sales','Sales','Sales','unused'),(2,'purchase','Purchaser','Purchaser','unused');
       INSERT INTO counterparties(id,type,name,created_by) VALUES('SHOP','Shop','Test retailer','test'),('SUP','Supplier','Test supplier','test');
       INSERT INTO products(sku,name,category,unit,default_weight_kg,tolerance_kg,tolerance_percent,allowed_warehouse_ids_json,slabs_json,created_by) VALUES('SOAP','Test Soap','Test','Piece',0.1,0.01,10,'["C21"]','[]','test');

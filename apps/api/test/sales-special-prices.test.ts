@@ -1,3 +1,4 @@
+import {randomUUID} from 'node:crypto';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Pool } from 'pg';
@@ -8,7 +9,7 @@ test('isolated special prices: SM publication, targeting, expiry, stop and exact
  const p=new Pool({connectionString:url,ssl:false});const c=await p.connect();
  const person=(id:number,username:string)=>({id,username,role:'Sales' as const,roles:['Sales' as const]});const sm=person(5,'sm'),s1=person(1,'s1'),s2=person(2,'s2');
  const offer={productSku:'QA',title:'Weekend special',specialRate:8.25,targetIds:[1],expiresAt:new Date(Date.now()+3600000).toISOString()};
- try{await c.query('CREATE TABLE IF NOT EXISTS users(id BIGINT,username TEXT,active BOOLEAN);CREATE TABLE IF NOT EXISTS products(sku TEXT,name TEXT);CREATE TABLE IF NOT EXISTS sales_control_events(id UUID,actor_id BIGINT,actor_username TEXT,action TEXT,target TEXT,payload JSONB)');await initializeSpecialPrices(c);await c.query('BEGIN');await c.query('TRUNCATE users,products,sales_special_prices,sales_control_events');await c.query("INSERT INTO users VALUES(1,'s1',TRUE),(2,'s2',TRUE),(5,'sm',TRUE);INSERT INTO products VALUES('QA','Test product')");
+ try{await c.query('BEGIN');const schema='qa_'+randomUUID().replaceAll('-','');await c.query(`CREATE SCHEMA ${schema}`);await c.query(`SET LOCAL search_path TO ${schema}`);await c.query('CREATE TABLE IF NOT EXISTS users(id BIGINT,username TEXT,active BOOLEAN);CREATE TABLE IF NOT EXISTS products(sku TEXT,name TEXT);CREATE TABLE IF NOT EXISTS sales_control_events(id UUID,actor_id BIGINT,actor_username TEXT,action TEXT,target TEXT,payload JSONB)');await initializeSpecialPrices(c);await c.query('TRUNCATE users,products,sales_special_prices,sales_control_events');await c.query("INSERT INTO users VALUES(1,'s1',TRUE),(2,'s2',TRUE),(5,'sm',TRUE);INSERT INTO products VALUES('QA','Test product')");
   await assert.rejects(()=>publishSpecialPrice(c,s1,offer),/Only SM/);
   await assert.rejects(()=>publishSpecialPrice(c,sm,{...offer,targetIds:[99]}),/active managed/);
   await assert.rejects(()=>publishSpecialPrice(c,sm,{...offer,specialRate:8.255}),/two decimals/);

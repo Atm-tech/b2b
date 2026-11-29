@@ -1,3 +1,4 @@
+import {guardWhatsAppWorkflow,bindWorkflowMessage} from "./workflow-whatsapp.js";
 import {createRetailerFinanceService} from './retailer-finance.js';
 import {createWhatsAppOutbox} from './whatsapp-outbox.js';
 import {createOrderClosureService} from './whatsapp-order-closure.js';
@@ -212,7 +213,7 @@ export const whatsappOutbox=createWhatsAppOutbox({query:executeDatabaseQuery,tra
 });
 export const orderClosureService=createOrderClosureService({query:executeDatabaseQuery,transaction:executeDatabaseTransaction});
 async function sendGraphMessage(phoneValue:string,message:JsonObject,relatedEntityType?:string,relatedEntityId?:string){
-  return whatsappOutbox.send(normalizeWhatsAppPhone(phoneValue),prepareWhatsAppListMessage(message),relatedEntityType,relatedEntityId);
+  return whatsappOutbox.send(normalizeWhatsAppPhone(phoneValue),prepareWhatsAppListMessage(await bindWorkflowMessage({query:executeDatabaseQuery},normalizeWhatsAppPhone(phoneValue),message)),relatedEntityType,relatedEntityId);
 }
 
 async function sendText(phone: string, body: string, relatedEntityType?: string, relatedEntityId?: string) {
@@ -1809,7 +1810,15 @@ async function sendStaffHelp(phone: string, user: StaffUser) {
   await sendText(phone, lines.join("\n"), "StaffCommandHelp");
 }
 
+async function resetStaffWorkflow(phone:string,userId:number){
+ for(const map of [staffProofs,deliveryProofPending,cashCollectionPending,paymentProofPending,packingPhotoPending,packingWeightResults,packingPhotoProofs,packingManualWeightPending,packingChangePending,dcoBuildSessions,dcoHandoverSelections,receiptSessions,collectionConfirmations])map.delete(phone);
+ await executeDatabaseQuery('DELETE FROM workflow_whatsapp_sessions WHERE phone=$1',[phone]);
+ await executeDatabaseQuery("DELETE FROM settings WHERE key=$1 OR (key LIKE 'dco-checkbox-%' AND value_json->>'userId'=$2)",['delivery-exception-input:'+userId,String(userId)]);
+}
 async function handleStaffWhatsAppMessage(message: JsonObject, from: string, user: StaffUser): Promise<boolean> {
+ return guardWhatsAppWorkflow(message,from,user,{query:executeDatabaseQuery,transaction:executeDatabaseTransaction,send:sendButtons,reset:resetStaffWorkflow},m=>handleStaffWhatsAppRoutine(m,from,user));
+}
+async function handleStaffWhatsAppRoutine(message: JsonObject, from: string, user: StaffUser): Promise<boolean> {
   if(await handleDeliveryExceptionMessage(message,from,user))return true;
   const incomingCommand = text((message.text as JsonObject | undefined)?.body).toUpperCase();
   const incomingInteractive = message.interactive as JsonObject | undefined;
@@ -4903,7 +4912,7 @@ export async function processDeliveryExceptions(){
     const n=(await executeDatabaseQuery<any>(`UPDATE delivery_exception_notifications SET status='Sending',attempts=attempts+1,available_at=NOW()+INTERVAL '5 minutes' WHERE id=(SELECT id FROM delivery_exception_notifications WHERE status IN ('Pending','Sending') AND available_at<=NOW() ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING *`)).rows[0];if(!n)break;
     try{const row=(await executeDatabaseQuery<any>(`SELECT e.*,c.name AS retailer_name,COALESCE((SELECT SUM(amount) FROM payments WHERE side='Sales' AND linked_order_id=e.order_id AND verification_status IN ('Submitted','Verified','Resolved')),0) AS paid_amount FROM delivery_exceptions e JOIN counterparties c ON c.id=e.shop_id WHERE e.id=$1`,[n.case_id])).rows[0];if(!row||row.revision!==n.revision){await executeDatabaseQuery("UPDATE delivery_exception_notifications SET status='Superseded' WHERE id=$1",[n.id]);continue;}
       const due=Math.max(0,Number(row.adjusted_total||0)-Number(row.paid_amount||0));
-      const recipients=(await executeDatabaseQuery<any>("SELECT id,username,mobile_number FROM users WHERE active=TRUE AND (id=$1 OR username=$2 OR role='Admin' OR roles_json ? 'Admin' OR lower(username)=ANY($3::text[]) OR id=$4 OR ($5 AND (role='Warehouse Manager' OR roles_json ? 'Warehouse Manager') AND (warehouse_ids_json='[]'::jsonb OR warehouse_ids_json ? $6)))",[row.salesman_id,row.agent_username,[...whatsappAdminUsernames()],row.warehouse_received_by,!!row.handover_at&&String(row.original_json[0]?.note).startsWith('WhatsApp confirmed order WAD-'),row.warehouse_id])).rows;const failures=[];
+      const recipients=(await executeDatabaseQuery<any>("SELECT id,username,mobile_number FROM users WHERE active=TRUE AND (id=$1 OR username=$2 OR (lower(username)='sm' AND (role='Sales' OR roles_json ? 'Sales')) OR role='Admin' OR roles_json ? 'Admin' OR lower(username)=ANY($3::text[]) OR id=$4 OR ($5 AND (role='Warehouse Manager' OR roles_json ? 'Warehouse Manager') AND (warehouse_ids_json='[]'::jsonb OR warehouse_ids_json ? $6)))",[row.salesman_id,row.agent_username,[...whatsappAdminUsernames()],row.warehouse_received_by,!!row.handover_at&&String(row.original_json[0]?.note).startsWith('WhatsApp confirmed order WAD-'),row.warehouse_id])).rows;const failures=[];
       for(const u of recipients){const ref=`${n.id}:${u.id}`;try{if((await executeDatabaseQuery("SELECT 1 FROM whatsapp_messages WHERE related_entity_type='DeliveryExceptionAlert' AND related_entity_id=$1 AND (status<>'Failed' OR EXISTS(SELECT 1 FROM whatsapp_outbox o WHERE o.id=whatsapp_messages.id))",[ref])).rowCount)continue;if(!u.mobile_number)throw Error(`Staff member ${u.id} has no WhatsApp number.`);await sendButtons(u.mobile_number,compact(`Delivery exception: ${row.report_json.kind}\nRetailer: ${row.retailer_name}\nStatus: ${row.status}\n${row.bill_adjusted_at?`Revised bill: Rs.${Number(row.adjusted_total).toFixed(2)}\nAlready paid: Rs.${Number(row.paid_amount).toFixed(2)}\nCollect now: Rs.${due.toFixed(2)}\n`:''}Goods custody: ${row.warehouse_received_at?"Warehouse received":row.agent_username}\n${row.report_json.reason}\n${row.decision_note||'Seller decision required after submission.'}\nOpen the report to review products, quantities and next action.`,1024),[...(row.bill_adjusted_at&&due>0&&u.username===row.agent_username?[{id:`wa-ex:collect:${row.id}`,title:'Collect payment'}]:[]),{id:`wa-ex:view:${row.id}`,title:'Open report'}],'DeliveryExceptionAlert',ref);}catch(error){failures.push(error instanceof Error?error.message:'Notification failed');}}
       if(!recipients.length||failures.length)throw Error(failures.join(' ')||'No staff recipients.');await executeDatabaseQuery("UPDATE delivery_exception_notifications SET status='Sent',last_error='' WHERE id=$1",[n.id]);
     }catch(error){await executeDatabaseQuery("UPDATE delivery_exception_notifications SET status=$2,last_error=$3,available_at=NOW()+INTERVAL '5 minutes' WHERE id=$1",[n.id,n.attempts>=5?'Failed':'Pending',error instanceof Error?error.message:'Notification failed']);}

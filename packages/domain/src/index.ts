@@ -1,3 +1,4 @@
+export * from "./staff-design.js";
 export const userRoles = ["Admin", "Warehouse Manager", "Delivery Manager", "Purchaser", "Accounts", "Sales", "Collection Agent", "Data Analyst", "In Delivery", "Out Delivery", "Delivery", "Genesis Operator"] as const;
 export type UserRole = (typeof userRoles)[number];
 
@@ -403,6 +404,7 @@ export type ReceiptCheck = {
 };
 
 export type ReturnReason =
+  | "Expired"
   | "Rate Difference"
   | "Damage"
   | "Quality Issue"
@@ -486,6 +488,7 @@ export type InventoryLot = {
   quantityReserved: number;
   quantityBlocked: number;
   status: "Available" | "Reserved" | "Blocked";
+  returnCondition?: "Normal" | "Expired" | "Damage";
   createdAt: string;
 };
 
@@ -624,7 +627,12 @@ export type AuthResponse = {
 };
 
 export * from "./guides.js";
-
 export * from "./genesis.js";
 
 export * from "./sales-team.js";
+
+export * from "./error-audit.js";
+
+export * from "./operations-access.js";
+export type {WorkflowStopState,WorkflowStop,WorkflowTrack,WorkflowSearchResult} from './workflow-tracker.js';
+export * from "./uat.js";

@@ -1,0 +1,13 @@
+# Error log book
+
+Admin sees the system log. SM sees records belonging to the managed sales accounts (s, s1-s4, sm). Salespeople and warehouse operators can report errors but cannot read the log book. The API derives the actor from the session; a browser cannot assign an event to another user or label itself as the API/server.
+
+The log captures frontend validation/toast errors, unexpected browser errors and unhandled rejections; failed HTTP responses, including authentication and permission failures; server console errors and uncaught-exception monitoring. Each event has a UUID, source, category, server-verified actor when available, time, screen, normalized route and HTTP status. API error IDs appear in response headers and toasts. An API error already captured by the server is not re-sent as another frontend event. Retrying a report with the same UUID cannot duplicate it.
+
+Do not add request bodies, cookies, authorization headers or raw URL queries to these records. Message redaction removes recognized passwords, tokens, connection strings, email addresses, long personal identifiers, PAN/GSTIN and key patterns. Frontend reports are sanitized before entering the local queue and sanitized again on the API. Actor names and usernames are intentionally retained for auditing.
+
+Browser reporting uses an isolated transport to avoid recursive error toasts. Up to 200 sanitized events can wait locally while offline and are retried every 15 seconds or when connectivity returns. Queued account-specific events are not sent under a different login. Ingestion is batch-limited and rate-limited. API audit failures do not change the business response: a bounded server queue retries, with sanitized deferred/fatal records written to the existing server log as a fallback. Process monitoring does not suppress normal Node fatal-error behavior. These queues have finite capacity; storage failure or a process ending while offline can limit capture.
+
+The viewer has search, source, IST date and Open/Reviewed filters, server-side pages of 10 and CSV export of the current page. CSV formula prefixes are escaped. Marking a record reviewed records the reviewer and note and appends a separate review event. There is no delete endpoint or UI, and reviewing does not remove or replace the original error.
+
+Verification uses isolated local PostgreSQL schemas/transactions and browser-like tests for sanitization, idempotent retries, authoritative actor attribution, SM scope, review history, date boundaries, offline recovery and one audit ID per API failure. A local smoke check verifies the running API and one explicitly labeled diagnostic report without changing orders or stock.

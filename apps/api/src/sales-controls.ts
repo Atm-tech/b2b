@@ -1,3 +1,4 @@
+import {strictStockMode,assertStockPolicy} from "./stock-policy.js";
 import { initializeSpecialPrices } from "./sales-special-prices.js";
 import { createHash, randomUUID } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
@@ -39,7 +40,7 @@ export async function saveCartHold(c:Client,u:Actor,input:{id:string;version?:nu
  for(const line of lines){
   const product=(await c.query('SELECT allowed_warehouse_ids_json FROM products WHERE sku=$1',[line.productSku])).rows[0];
   if(!product||!Array.isArray(product.allowed_warehouse_ids_json)||!product.allowed_warehouse_ids_json.includes(line.warehouseId))throw Error('Select a valid product and one of its allowed warehouses.');
-  const available=await salesAvailable(c,line.warehouseId,line.productSku,input.id);if(line.quantity>available){const approved=(await c.query("SELECT id FROM sales_control_requests WHERE owner_id=$1 AND kind='Stock' AND target=$2 AND signature=$3 AND status='Approved'",[u.id,input.id,signature(lines)])).rows[0];if(!approved)throw Error(`${line.productSku}: requested ${line.quantity}, available ${available}. Ask SM for stock approval or watch availability.`);}}
+  const available=await salesAvailable(c,line.warehouseId,line.productSku,input.id);assertStockPolicy(line.quantity,available);if(line.quantity>available){const approved=(await c.query("SELECT id FROM sales_control_requests WHERE owner_id=$1 AND kind='Stock' AND target=$2 AND signature=$3 AND status='Approved'",[u.id,input.id,signature(lines)])).rows[0];if(!approved)throw Error(`${line.productSku}: requested ${line.quantity}, available ${available}. Ask SM for stock approval or watch availability.`);}}
  const row=(await c.query(`INSERT INTO sales_cart_holds(id,owner_id,lines) VALUES($1,$2,$3) ON CONFLICT(id) DO UPDATE SET lines=$3,version=sales_cart_holds.version+1,expires_at=NOW()+INTERVAL '30 minutes',updated_at=NOW() RETURNING *`,[input.id,u.id,JSON.stringify(lines)])).rows[0];await event(c,u,'Cart reserved',input.id,{lines,version:row.version});return row;
 }
 export async function releaseCartHold(c:Client,u:Actor,id:string){await lockSalesStock(c);const row=(await c.query("UPDATE sales_cart_holds SET state='Released',updated_at=NOW() WHERE id=$1 AND owner_id=$2 AND state='Draft' RETURNING lines",[id,u.id])).rows[0];if(row)await event(c,u,'Cart released',id,{lines:row.lines});return {ok:true};}
@@ -48,6 +49,7 @@ export async function prepareHeldCheckout(c:Client,u:Actor,id:string|undefined,l
  await lockSalesStock(c);const row=id?(await c.query('SELECT * FROM sales_cart_holds WHERE id=$1 FOR UPDATE',[id])).rows[0]:null;
  if(!row||Number(row.owner_id)!==u.id||row.state!=='Draft'||new Date(row.expires_at).getTime()<=Date.now())throw Error('Your cart reservation expired. Reserve the products again before booking.');
  if(signature(validateReservationLines(row.lines))!==signature(validateReservationLines(lines)))throw Error('Cart quantities do not match the reserved stock. Update the reservation first.');
+ if(strictStockMode()){for(const line of lines)assertStockPolicy(line.quantity,await salesAvailable(c,line.warehouseId,line.productSku,id));await c.query("UPDATE sales_cart_holds SET state='Converting',updated_at=NOW() WHERE id=$1",[id]);return false;}
  const approval=(await c.query("UPDATE sales_control_requests SET status='Used' WHERE id=(SELECT id FROM sales_control_requests WHERE owner_id=$1 AND kind='Stock' AND target=$2 AND signature=$3 AND status='Approved' ORDER BY decided_at DESC LIMIT 1) RETURNING id",[u.id,id,signature(validateReservationLines(lines))])).rows[0];
  await c.query("UPDATE sales_cart_holds SET state='Converting',updated_at=NOW() WHERE id=$1",[id]);return Boolean(approval);
 }
@@ -58,11 +60,13 @@ export async function assertSalesAmendmentApproval(c:Client,u:Actor,order:string
  if(!approval)throw Error('SM approval is required before amending this sales order. Request approval from Sales controls.');await event(c,u,'Amendment approval used',order,{requestId:approval.id});
 }
 export async function createSalesRequest(c:Client,u:Actor,kind:string,target:string,payload:unknown,reason:string){
+ if(kind==='Stock'&&strictStockMode())throw Error('Strict stock mode is active. Add received stock or watch availability; shortage approval is disabled.');
  if(!['Stock','Amendment'].includes(kind)||!target||!reason.trim())throw Error('Choose a request and enter a reason.');
  let details:unknown=payload;if(kind==='Stock'){details=validateReservationLines(payload);if(!(details as unknown[]).length)throw Error('Select the requested product and quantity.');}else{const orders=(await c.query('SELECT salesman_id FROM sales_orders WHERE id=$1 OR cart_id=$1',[target])).rows;if(!orders.length||orders.some(row=>Number(row.salesman_id)!==u.id))throw Error('Request an amendment only for your own order.');details={orderId:target};}
  const row=(await c.query('INSERT INTO sales_control_requests(id,owner_id,kind,target,payload,signature,reason) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *',[randomUUID(),u.id,kind,target,JSON.stringify(details),signature(details),reason.trim()])).rows[0];await event(c,u,'Approval requested',row.id,{kind,target,payload:details,reason});return row;
 }
 export async function decideSalesRequest(c:Client,u:Actor,id:string,decision:string,note:string){
- if(!isSalesTeamManager(u))throw Error('Only SM can decide this request.');if(!['Approved','Rejected'].includes(decision))throw Error('Choose Approve or Reject.');
+ if(!isSalesTeamManager(u))throw Error('Only SM can decide this request.');
+ if(decision==='Approved'&&strictStockMode()&&(await c.query('SELECT kind FROM sales_control_requests WHERE id=$1',[id])).rows[0]?.kind==='Stock')throw Error('Strict stock mode: stock-shortage approvals are disabled.');if(!['Approved','Rejected'].includes(decision))throw Error('Choose Approve or Reject.');
  const row=(await c.query("UPDATE sales_control_requests SET status=$2,decided_by=$3,decision_note=$4,decided_at=NOW() WHERE id=$1 AND status='Pending' RETURNING *",[id,decision,u.id,note])).rows[0];if(!row)throw Error('This request was already decided.');await event(c,u,'Approval '+decision,id,{owner:row.owner_id,note});return row;
 }

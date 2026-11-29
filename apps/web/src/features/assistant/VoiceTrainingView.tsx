@@ -1,3 +1,4 @@
+import {PaginatedList} from "../../components/PaginatedList";
 import axios from "axios";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
@@ -333,13 +334,13 @@ export function VoiceTrainingView({ sessionToken, onMessage, onError }: {
         <input className="voice-training-search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search command, action, or guide" />
         {loading ? <p className="muted">Loading training examples…</p> : null}
         {!loading && filteredExamples.length === 0 ? <div className="voice-training-empty"><strong>No training examples yet</strong><span>Record the first command using the form.</span></div> : null}
-        <div className="voice-training-list">{filteredExamples.map((example) => <article className={example.active ? "voice-training-item" : "voice-training-item is-paused"} key={example.id}>
+        <div className="voice-training-list">{<PaginatedList items={filteredExamples} getKey={item=>String(item.id)} searchable={false} renderItem={(example) => <article className={example.active ? "voice-training-item" : "voice-training-item is-paused"} key={example.id}>
           <div className="voice-training-item-head"><div><div className="voice-training-badges"><span className="voice-training-module">{example.trainingModule}</span><span className="voice-training-action">{example.actionType}</span></div><h3>{example.title}</h3></div><label className="voice-training-toggle"><input type="checkbox" checked={example.active} onChange={(event) => void updateExample(example, { active: event.target.checked })} /><span>{example.active ? "Active" : "Paused"}</span></label></div>
           <div className="voice-training-command"><span>Command</span><strong>“{example.commandText}”</strong></div>
           {example.recognizedText && example.recognizedText !== example.commandText ? <p><span>Heard:</span> {example.recognizedText}</p> : null}
           <p className="voice-training-guide"><span>Guide:</span> {example.actionGuide}</p>
           <footer><small>{example.language === "english" ? "English" : "Hindi / Hinglish"} · by {example.createdBy} · {new Date(example.createdAt).toLocaleDateString("en-IN")}</small><div>{example.audioFileName ? <button className="ghost-button" type="button" onClick={() => void playExample(example)}>▶ Play</button> : null}<button className="ghost-button danger-text" type="button" onClick={() => void deleteExample(example)}>Delete</button></div></footer>
-        </article>)}</div>
+        </article>}/>}</div>
       </section>
     </div>
   </section>;

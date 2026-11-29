@@ -1,3 +1,12 @@
+import {initializeUatReset} from "./uat-reset.js";
+import {runCacheTrackedTransaction} from "./transaction-cache.js";
+import {initializeUat,assertUatOrder,scopeUatSnapshot,uatResources} from "./uat.js";
+import {strictStockMode,assertStockPolicy} from "./stock-policy.js";
+import {initializeWorkflowChannels,assertWorkflowContext,workflowContext} from "./workflow-channel.js";
+import {initializeCollectionOperations,assignCollection,assertCollectionActor} from "./collection-operations.js";
+import {initializeSystemErrorLog} from "./system-error-log.js";
+import { initializeReturnTransfers } from "./sales-return-transfers.js";
+import { validateLinkedSalesReturn } from "./sales-return-validation.js";
 import { validateSpecialPrice } from "./sales-special-prices.js";
 import { initializeSalesControls, lockSalesStock, salesAvailable, salesHeldByProduct, prepareHeldCheckout, finishHeldCheckout, assertSalesAmendmentApproval } from "./sales-controls.js";
 import { isManagedSalesAccount, isSalesTeamManager } from "@aapoorti-b2b/domain";
@@ -103,6 +112,22 @@ async function initializeDatabase() {
   await pool.query(salesOrderHistorySql);
   await ensureCompatibilityColumns();
   await initializeSalesControls(pool);
+  await initializeReturnTransfers(pool);
+  await initializeCollectionOperations(pool);
+  await initializeWorkflowChannels(pool);
+  await initializeUat(pool);
+  await initializeUatReset(pool);
+  await pool.query(`INSERT INTO sales_collection_assignments(order_id,collector_username,assigned_by)
+    SELECT f.order_id,u.username,f.owner_id FROM retailer_collection_followups f JOIN users u ON lower(u.username)=lower(f.collector_username) WHERE u.active AND (u.role IN ('Collection Agent','Delivery','Out Delivery') OR u.roles_json ?| ARRAY['Collection Agent','Delivery','Out Delivery'])
+    ON CONFLICT DO NOTHING`);
+  await pool.query(`WITH latest AS (
+    SELECT DISTINCT ON(COALESCE(s.cart_id,s.id)) COALESCE(s.cart_id,s.id) AS order_id,s.salesman_id,trim(substring(n.note from length('Collection assignment:')+1)) AS collector
+    FROM note_records n JOIN sales_orders s ON s.id=n.entity_id OR s.cart_id=n.entity_id
+    WHERE n.entity_type='Sales Order' AND n.note LIKE 'Collection assignment:%' ORDER BY COALESCE(s.cart_id,s.id),n.created_at DESC,n.id DESC
+  ) INSERT INTO sales_collection_assignments(order_id,collector_username,assigned_by)
+    SELECT l.order_id,u.username,l.salesman_id FROM latest l JOIN users u ON lower(u.username)=lower(l.collector) OR (lower(u.full_name)=lower(l.collector) AND NOT EXISTS(SELECT 1 FROM users other WHERE other.active AND other.id<>u.id AND lower(other.full_name)=lower(l.collector)))
+    WHERE u.active AND (u.role IN ('Collection Agent','Delivery','Out Delivery') OR u.roles_json ?| ARRAY['Collection Agent','Delivery','Out Delivery']) ON CONFLICT DO NOTHING`);
+  await initializeSystemErrorLog(pool);
   await pool.query(`
     DELETE FROM delivery_dockets duplicate
     USING delivery_dockets keeper
@@ -529,6 +554,7 @@ async function withTransaction<T>(run: (client: PoolClient) => Promise<T>) {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
+    await assertWorkflowContext(client);
     const result = await run(client);
     await client.query("COMMIT");
     Object.keys(snapshotSectionLoaders).forEach((section) => dirtySnapshotSections.add(section as keyof typeof snapshotSectionLoaders));
@@ -542,7 +568,7 @@ async function withTransaction<T>(run: (client: PoolClient) => Promise<T>) {
 }
 
 async function query<T extends QueryResultRow>(text: string, params: unknown[] = [], client?: DbClient) {
-  const result = await (client || pool).query<T>(text, params);
+  const result = !client&&workflowContext() ? await withTransaction(c=>c.query<T>(text,params)) : await (client || pool).query<T>(text, params);
   invalidateSnapshotCacheForSql(text);
   return result;
 }
@@ -554,11 +580,22 @@ export async function executeDatabaseQuery<T extends QueryResultRow>(text: strin
 
 export async function executeDatabaseTransaction<T>(run: (client: DbClient) => Promise<T>) {
   await ready;
-  const result = await withTransaction(run);
-  for (const table of ["products", "purchase_orders", "sales_orders", "ledger_entries", "inventory_lots", "delivery_dockets", "delivery_tasks", "payments", "sales_returns"]) {
-    invalidateSnapshotCacheForSql(`UPDATE ${table} SET`);
-  }
-  return result;
+  return runCacheTrackedTransaction(withTransaction,run,invalidateSnapshotCacheForSql);
+}
+
+/** Consistent reporting snapshot; never invalidate operational caches or allow writes. */
+export async function executeDatabaseReadTransaction<T>(run: (client: DbClient) => Promise<T>) {
+  await ready;
+  const client=await pool.connect();
+  try {
+    await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+    const result=await run(client);
+    await client.query('COMMIT');
+    return result;
+  } catch(error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally { client.release(); }
 }
 
 async function one<T extends QueryResultRow>(text: string, params: unknown[] = [], client?: DbClient) {
@@ -998,6 +1035,7 @@ async function mapInventoryLots(client?: DbClient): Promise<InventoryLot[]> {
     quantityReserved: numberValue(row.quantity_reserved),
     quantityBlocked: numberValue(row.quantity_blocked),
     status: stringValue(row.status) as InventoryLot["status"],
+    returnCondition: row.return_condition ? stringValue(row.return_condition) as InventoryLot["returnCondition"] : undefined,
     createdAt: isoValue(row.created_at)
   }));
 }
@@ -1570,11 +1608,10 @@ export async function getSnapshot(currentUser?: Pick<AppUser, "role" | "roles"> 
   }
   if (isWhatsAppWarehouseUser(currentUser)) {
     const origins = await query<{ sales_cart_id: string }>("SELECT DISTINCT sales_cart_id FROM whatsapp_order_drafts WHERE sales_cart_id IS NOT NULL");
-    snapshotWithoutMetrics = whatsappWarehouseSnapshot(snapshotWithoutMetrics, new Set(origins.rows.map((row) => row.sales_cart_id)));
+    snapshotWithoutMetrics = whatsappWarehouseSnapshot(snapshotWithoutMetrics, new Set(origins.rows.map((row) => row.sales_cart_id)),new Set(users.filter(user=>["s1","s2","s3","s4","sm"].includes(user.username)).map(user=>user.id)));
   }
   return {
-    metrics: buildMetrics(scopeSalesTeamSnapshot(snapshotWithoutMetrics,currentUser)),
-    ...scopeSalesTeamSnapshot(snapshotWithoutMetrics,currentUser)
+    ...scopeUatSnapshot({...scopeSalesTeamSnapshot(snapshotWithoutMetrics,currentUser),metrics:buildMetrics(scopeSalesTeamSnapshot(snapshotWithoutMetrics,currentUser))},currentUser,await uatResources(pool))
   };
 }
 
@@ -2202,6 +2239,7 @@ export async function createPurchaseOrder(payload: {
   advancePayment?: AdvancePaymentPayload;
 }, currentUser: CurrentUser) {
   await ready;
+  await assertUatOrder(pool,currentUser,"Purchase",payload.productSku,payload.supplierId,payload.warehouseId);
   const product = await one<Record<string, unknown>>("SELECT * FROM products WHERE sku = $1", [payload.productSku]);
   if (!product) throw new Error("Product not found.");
   const amounts = calculateTaxAmounts(
@@ -2373,6 +2411,7 @@ export async function createSalesOrder(payload: {
   const createdAt = operationalDate(payload.operationDate);
 
   const save = async (client: PoolClient) => {
+    await assertUatOrder(client,currentUser,"Sales",payload.productSku,payload.shopId,payload.warehouseId);
     await client.query("SELECT set_config('app.actor', $1, true)", [currentUser.username]);
     if (payload.location) {
       await updateCounterpartyLocation(payload.shopId, payload.location, client);
@@ -2396,6 +2435,7 @@ export async function createSalesOrder(payload: {
     const { taxableAmount, gstRate, gstAmount, taxMode, cdTodRate, cdAmount, todAmount, totalAmount } = amounts;
     await lockSalesStock(client);
     const availableStock = await salesAvailable(client,payload.warehouseId,payload.productSku);
+    assertStockPolicy(payload.quantity,availableStock);
     const probationaryQuantity = Math.max(0, payload.quantity - availableStock);
     const probationaryNote = probationaryQuantity > 0
       ? `Probationary shortage recorded: sold ${payload.quantity} against available ${availableStock}. Excess ${probationaryQuantity} kept for accounts review.`
@@ -2468,6 +2508,7 @@ export async function createSalesOrder(payload: {
 
 export async function createSalesCart(payload: Omit<Parameters<typeof createSalesOrder>[0], "productSku" | "quantity" | "rate" | "cdTodRate" | "cdAmount" | "todAmount" | "taxableAmount" | "gstRate" | "gstAmount" | "taxMode" | "minimumAllowedRate" | "priceApprovalRequested" | "availableStockAtOrder" | "stockApprovalRequested" | "advancePayment"> & {
   reservationId?:string;
+  collectorUsername?:string;
   lines: Array<Pick<Parameters<typeof createSalesOrder>[0], "productSku" | "quantity" | "rate" | "cdTodRate" | "cdAmount" | "todAmount" | "taxableAmount" | "gstRate" | "gstAmount" | "taxMode" | "minimumAllowedRate" | "priceApprovalRequested" | "availableStockAtOrder" | "stockApprovalRequested" | "note" | "specialPriceId">>;
   advancePayment?: AdvancePaymentPayload;
 }, currentUser: CurrentUser) {
@@ -2489,6 +2530,7 @@ export async function createSalesCart(payload: Omit<Parameters<typeof createSale
         skipFinancials: true
       }, currentUser, client);
     }
+    if(payload.collectorUsername)await assignCollection(client,currentUser,cartId,payload.collectorUsername);
     await finishHeldCheckout(client,currentUser,payload.reservationId,cartId);
     await insertAdvancePayment("Sales", cartId, payload.advancePayment, currentUser, createdAt, client);
     await recalculateLedger("Sales", cartId, client);
@@ -2595,9 +2637,12 @@ export async function createSalesReturn(payload: {
   }>;
 }, currentUser: CurrentUser) {
   await ready;
+  if(isManagedSalesAccount(currentUser))throw Error("Use Return to warehouse. SM approval and warehouse receipt are required before stock is added.");
   if (payload.lines.length === 0) throw new Error("Select at least one product for sales return.");
   const returnGroupId = makeId("SRTN");
   await withTransaction(async (client) => {
+    await lockSalesStock(client);
+    await validateLinkedSalesReturn(client,payload,currentUser);
     const returnOrderIds=[...new Set([payload.linkedOrderId,...(await query("SELECT COALESCE(cart_id,id) AS id FROM sales_orders WHERE id=ANY($1::text[])",[payload.lines.map(l=>l.linkedOrderLineId||'')],client)).rows.map(r=>stringValue(r.id))].filter(Boolean))];
     await query("SELECT id FROM delivery_tasks WHERE side='Sales' AND EXISTS(SELECT 1 FROM jsonb_array_elements(route_json) s WHERE s->>'orderId'=ANY($1::text[])) ORDER BY id FOR UPDATE",[returnOrderIds],client);
     if((await query("SELECT 1 FROM delivery_exceptions WHERE order_id=ANY($1::text[]) AND bill_adjusted_at IS NOT NULL",[returnOrderIds],client)).rowCount)throw Error('Use the linked delivery exception warehouse receipt. The return bill was already adjusted.');
@@ -2668,16 +2713,16 @@ export async function createSalesReturn(payload: {
           payload.linkedOrderId || returnGroupId,
           payload.warehouseId,
           productSku,
-          line.reason === "Damage" ? 0 : line.quantity,
-          line.reason === "Damage" ? line.quantity : 0,
-          line.reason === "Damage" ? "Blocked" : "Available",
+          (line.reason === "Damage" || line.reason === "Expired") ? 0 : line.quantity,
+          (line.reason === "Damage" || line.reason === "Expired") ? line.quantity : 0,
+          (line.reason === "Damage" || line.reason === "Expired") ? "Blocked" : "Available",
           now()
         ],
         client
       );
     }
   });
-  return getSnapshot();
+  return getSnapshot(currentUser);
 }
 
 export async function createSalesDockets(payload: {
@@ -3121,6 +3166,7 @@ export async function createPayment(payload: {
   const createdAt = operationalDate(payload.operationDate);
   const submittedAt = payload.verificationStatus === "Submitted" || payload.verificationStatus === "Disputed" ? createdAt : null;
   await withTransaction(async (client) => {
+    if(payload.side==='Sales')await assertCollectionActor(client,payload.linkedOrderId,currentUser);
     const exception=await prepareDeliveryExceptionPayment(client,payload,currentUser);
     if(exception?.duplicate)return;
     if(payload.side==='Sales'){
@@ -3810,6 +3856,7 @@ export async function createNote(payload: {
   operationDate?: string;
 }, currentUser: CurrentUser) {
   await ready;
+  if(payload.entityType==="Sales Order"&&payload.note.trim().startsWith("Collection assignment:")){await withTransaction(client=>assignCollection(client,currentUser,payload.entityId.trim(),payload.note.replace(/^Collection assignment:\s*/,"")));return getSnapshot(currentUser);}
   const createdAt = operationalDate(payload.operationDate);
   await query(
     `INSERT INTO note_records (id, entity_type, entity_id, note, created_by, visibility, created_at)
@@ -4292,7 +4339,7 @@ export async function updateSalesOrderGroup(orderId: string, payload: {
       );
       const availableQuantity = await salesAvailable(client,warehouseId,productSku);
       if (availableQuantity < additionalQtyRequired) {
-        if (!payload.allowProbationarySale || warehouseQuantityAmend || (isManagedSalesAccount(currentUser)&&!isSalesTeamManager(currentUser))) {
+        if (strictStockMode() || !payload.allowProbationarySale || warehouseQuantityAmend || (isManagedSalesAccount(currentUser)&&!isSalesTeamManager(currentUser))) {
           throw new Error(`Requested additional quantity ${additionalQtyRequired} exceeds available stock ${availableQuantity} for ${productSku} at ${warehouseId}. Confirm probationary sale to continue.`);
         }
         shortageByKey.set(key, { available: availableQuantity, remaining: additionalQtyRequired - availableQuantity });
@@ -4529,6 +4576,10 @@ export async function updateDeliveryTask(taskId: string, payload: {
       if (!agent || !isDeliveryCollectionAgent(agent)) throw new Error("Select an active Delivery + Collection agent with a valid WhatsApp number.");
     }
     const assignedTo = await normalizeDeliveryAssignee(payload.assignedTo, client, stringValue(task.side) as DeliveryTask["side"]);
+    const linkedOrderId = stringValue(task.linked_order_id);
+    const storedOrderIds = Array.isArray(task.linked_order_ids_json) ? task.linked_order_ids_json as string[] : [];
+    const linkedOrderIds = payload.linkedOrderIds ?? (storedOrderIds.length ? storedOrderIds : [linkedOrderId]);
+    const routeStops = payload.routeStops ?? (Array.isArray(task.route_json) ? task.route_json : []);
     const transportType = payload.transportType || (task.transport_type ? stringValue(task.transport_type) : "Internal");
     const vehicleNumber = payload.vehicleNumber?.trim() || (task.vehicle_number ? stringValue(task.vehicle_number) : "");
     const freightAmount = payload.freightAmount !== undefined ? Math.max(payload.freightAmount || 0, 0) : numberValue(task.freight_amount);
@@ -4543,8 +4594,8 @@ export async function updateDeliveryTask(taskId: string, payload: {
            status = $12, cash_collection_required = $13, cash_handover_marked = $14, weight_proof_name = $15, cash_proof_name = $16, last_action_at = $17
        WHERE id = $18`,
         [
-          JSON.stringify(payload.linkedOrderIds || []),
-          payload.consignmentId?.trim() || null,
+          JSON.stringify(linkedOrderIds),
+          payload.consignmentId === undefined ? task.consignment_id || null : payload.consignmentId.trim() || null,
           assignedTo,
           transportType,
           vehicleNumber || null,
@@ -4552,7 +4603,7 @@ export async function updateDeliveryTask(taskId: string, payload: {
           payload.pickupAt || null,
           payload.dropAt || null,
           payload.routeHint?.trim() || null,
-          JSON.stringify(payload.routeStops || []),
+          JSON.stringify(routeStops),
           payload.paymentAction || "None",
           payload.status,
           payload.cashCollectionRequired,
@@ -4565,8 +4616,7 @@ export async function updateDeliveryTask(taskId: string, payload: {
       client
     );
     const side = stringValue(task.side) as DeliveryTask["side"];
-    const linkedOrderId = stringValue(task.linked_order_id);
-    const linkedOrderIds = payload.linkedOrderIds || (Array.isArray(task.linked_order_ids_json) ? (task.linked_order_ids_json as string[]) : [linkedOrderId]);
+
     if (side === "Purchase") {
       const relatedPurchaseOrders = await query<Record<string, unknown>>(
         `SELECT id, cart_id, quantity_ordered, quantity_received, status
@@ -4680,6 +4730,7 @@ export async function updateDeliveryTask(taskId: string, payload: {
         .filter((stop) => stop.paymentRequired && stop.paymentMode === "Cash" && stop.paid && stop.amountToPay > 0 && !stop.collectionMode);
       if (completedCashStops.length > 0) {
         for (const stop of completedCashStops) {
+          await assertCollectionActor(client,stop.orderId,{id:0,username:assignedTo,fullName:assignedTo,role:'Delivery',roles:['Delivery']});
           const balance=await settlement(client,stop.orderId);
           const cashDue=Math.max(0,Number(balance?.pending??stop.amountToPay));
           if(cashDue<=.005)continue;

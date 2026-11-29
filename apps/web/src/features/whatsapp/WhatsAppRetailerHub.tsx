@@ -1,3 +1,4 @@
+import { PaginatedTable } from "../../components/PaginatedTable";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import axios from "axios";
@@ -229,7 +230,7 @@ function DraftReviewCard({ draft, snapshot, busy, onReview, onDeny, onInvoice, o
     <p className="helper-text">{draft.id} · {draft.phone_e164} · Assigned to {draft.salesman_name}{draft.sales_cart_id ? ` · SO ${draft.sales_cart_id}` : ""}</p>
     {draft.sales_cart_id&&draft.status!=="Completed"?<p className="helper-text"><strong>Still open:</strong> {(draft.closure_reasons_json?.length?draft.closure_reasons_json:["Delivery and financial closure checks pending"]).join("; ")}</p>:null}
     {draft.status === "Needs Review" && /Stock review:/i.test(draft.note || "") ? <p className="helper-text"><strong>Stock confirmation required:</strong> edit the quantity/rate below and send confirmation, or deny the order. The retailer is waiting for {draft.salesman_name}.</p> : null}
-    <div className="table-wrap"><table><thead><tr><th>Product</th><th>Requested</th><th>Approved</th><th>Rate</th><th>CD %</th><th>TOD %</th>{canReview ? <th /> : null}</tr></thead><tbody>
+    <div className="table-wrap"><PaginatedTable><thead><tr><th>Product</th><th>Requested</th><th>Approved</th><th>Rate</th><th>CD %</th><th>TOD %</th>{canReview ? <th /> : null}</tr></thead><tbody>
       {draft.lines.filter((line) => lines.some((item) => item.id === line.id)).map((line) => {
         const currentLine = lines.find((item) => item.id === line.id)!;
         return <tr key={line.id}>
@@ -242,7 +243,7 @@ function DraftReviewCard({ draft, snapshot, busy, onReview, onDeny, onInvoice, o
         {canReview ? <td><button className="wa-line-remove" type="button" disabled={busy || lines.length === 1} title={lines.length === 1 ? "Keep one product or deny the order" : "Remove product"} onClick={() => setLines((current) => current.filter((item) => item.id !== line.id))}>Remove</button></td> : null}
       </tr>;
       })}
-    </tbody></table></div>
+    </tbody></PaginatedTable></div>
     {canReview ? <form className="form-grid" onSubmit={(event) => {
       event.preventDefault();
       void onReview(draft, {
@@ -796,7 +797,7 @@ export function WhatsAppRetailerHub({ snapshot, currentUser, sessionToken, onMes
     {!desktopAlertsEnabled && typeof Notification !== "undefined" ? <button className="ghost-button wa-alert-enable" type="button" onClick={() => void enableDesktopAlerts()}>Enable chat alerts</button> : null}
     {chatAlert ? <button className="wa-chat-alert" type="button" onClick={() => { setActiveSection("Chat"); setChatAlert(null); }}><strong>New retailer message — {chatAlert.retailer}</strong><span>{chatAlert.preview}</span><em>Open chat</em></button> : null}
     <header className="wa-admin-head">
-      <div><span className="eyebrow">{isMarketingWorkspace ? "Retailer marketing" : "Retailer commerce"}</span><h1>{activeSection === "Home" ? "Good to see you" : activeSection}</h1><p>{activeSection === "Home" ? "Everything requiring your attention, in one place." : isMarketingWorkspace ? "Campaigns, offers and performance insights" : "WhatsApp operational control centre"}</p></div>
+      <div><span className="eyebrow">{isMarketingWorkspace ? "Retailer marketing" : "Retailer commerce"}</span><h1>{activeSection === "Home" ? "Good to see you" : activeSection}</h1></div>
       <button className="wa-sync-button" type="button" disabled={busy} onClick={() => void refresh()} aria-label="Refresh WhatsApp data"><span aria-hidden="true">↻</span> Refresh</button>
     </header>
 
@@ -835,7 +836,7 @@ export function WhatsAppRetailerHub({ snapshot, currentUser, sessionToken, onMes
       <label>Warehouse<select value={staffForm.warehouseId} onChange={(event) => setStaffForm((current) => ({ ...current, warehouseId: event.target.value }))}><option value="">No warehouse scope</option>{snapshot.warehouses.map((warehouse) => <option key={warehouse.id} value={warehouse.id}>{warehouse.name}</option>)}</select></label>
       <label>Temporary password<input required value={staffForm.password} onChange={(event) => setStaffForm((current) => ({ ...current, password: event.target.value }))} /></label>
       <button className="primary-button wide-field" disabled={busy}>Create operational user</button>
-    </form></Panel>} right={<Panel title="Operational WhatsApp directory" eyebrow="Mobile numbers and assignments"><div className="table-wrap"><table><thead><tr>{["Name", "Role", "WhatsApp", "Warehouse", "Action"].map((label) => <th key={label}>{label}</th>)}</tr></thead><tbody>{operationalUsers.map((user) => <tr key={user.id}><td>{user.fullName}</td><td>{(user.roles || [user.role]).join(", ") || "Unassigned"}</td><td>{user.mobileNumber || "Missing"}</td><td>{(user.warehouseIds || []).join(", ") || "All"}</td><td><button className="ghost-button danger-button" disabled={busy} onClick={() => void removeStaffUser(user.id, user.fullName)}>Remove user</button></td></tr>)}</tbody></table></div></Panel>} /></> : null}
+    </form></Panel>} right={<Panel title="Operational WhatsApp directory" eyebrow="Mobile numbers and assignments"><div className="table-wrap"><PaginatedTable><thead><tr>{["Name", "Role", "WhatsApp", "Warehouse", "Action"].map((label) => <th key={label}>{label}</th>)}</tr></thead><tbody>{operationalUsers.map((user) => <tr key={user.id}><td>{user.fullName}</td><td>{(user.roles || [user.role]).join(", ") || "Unassigned"}</td><td>{user.mobileNumber || "Missing"}</td><td>{(user.warehouseIds || []).join(", ") || "All"}</td><td><button className="ghost-button danger-button" disabled={busy} onClick={() => void removeStaffUser(user.id, user.fullName)}>Remove user</button></td></tr>)}</tbody></PaginatedTable></div></Panel>} /></> : null}
 
     {whatsappAdmin && activeSection === "Retailers" ? <>
     <Panel title="Full order cycle readiness" eyebrow="Warehouse to collection"><div className="message-chip-grid">{mockDrillChecks.map(([label, ready]) => <span key={label} className={ready ? "status-pill status-approved" : "status-pill status-pending"}>{ready ? "Ready" : "Needed"}: {label}</span>)}</div><p className="helper-text">{mockDrillMissing.length ? `Next setup: ${mockDrillMissing.join(" · ")}.` : "All order-cycle prerequisites are ready."}</p><p className="helper-text">Run order: retailer self-registers → admin approves mapping and collection privileges → retailer orders test products → warehouse packs SO, creates DCO and hands over → delivery and collection agent completes delivery, collection and settlement.</p></Panel>

@@ -1,0 +1,54 @@
+import {initializeSalesControls,createSalesRequest,decideSalesRequest,saveCartHold,prepareHeldCheckout} from '../src/sales-controls.js';
+import {createPackingService} from '../src/whatsapp-packing.js';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {randomUUID} from 'node:crypto';
+import {Pool} from 'pg';
+import {initializeCollectionOperations,assertCollectionActor,assignCollection,collectionDesk,reportCollectionVisit,decideCollectionVisit} from '../src/collection-operations.js';
+import {initializeReturnTransfers} from '../src/sales-return-transfers.js';
+import {reconcileRetailerFinance,createRetailerFinanceService} from '../src/retailer-finance.js';
+const url=process.env.COLLECTION_TEST_DATABASE_URL;
+test('SO tag, SM transfer, delivered collection and multi-SO visit approval share one assignment',{skip:!url},async()=>{
+ assert.ok(['localhost','127.0.0.1','::1'].includes(new URL(url!).hostname),'Local test DB only');
+ const pool=new Pool({connectionString:url}),db=await pool.connect();
+ const actor=(id:number,username:string,role:string)=>({id,username,fullName:username,role,roles:[role]});
+ const sales=actor(1,'s1','Sales'),sm=actor(2,'sm','Sales'),one=actor(3,'c1','Collection Agent'),two=actor(4,'c2','Collection Agent');
+ try{await db.query('BEGIN');const schema='collection_'+randomUUID().replaceAll('-','');await db.query(`CREATE SCHEMA ${schema}`);await db.query(`SET LOCAL search_path TO ${schema}`);await db.query(readFileSync('postgres/init/001-schema.sql','utf8'));await db.query("ALTER TABLE delivery_tasks ADD COLUMN IF NOT EXISTS route_json JSONB DEFAULT '[]'");await initializeCollectionOperations(db);await initializeReturnTransfers(db);
+ await db.query(`INSERT INTO users(id,username,full_name,role,roles_json,password) VALUES(1,'s1','s1','Sales','["Sales"]','unused'),(2,'sm','sm','Sales','["Sales"]','unused'),(3,'c1','c1','Collection Agent','["Collection Agent"]','unused'),(4,'c2','c2','Collection Agent','["Collection Agent"]','unused');
+ INSERT INTO counterparties(id,type,name,created_by) VALUES('P','Shop','Party','test');
+ INSERT INTO products(sku,name,category,unit,default_weight_kg,tolerance_kg,tolerance_percent,allowed_warehouse_ids_json,slabs_json,created_by) VALUES('SKU','Product','Test','Piece',1,0,0,'["WH"]','[]','test');
+ INSERT INTO sales_orders(id,cart_id,salesman_id,shop_id,warehouse_id,product_sku,quantity,rate,taxable_amount,total_amount,payment_mode,delivery_mode,status) VALUES('L1','SO1',1,'P','WH','SKU',10,10,100,100,'Cash','Delivery','Booked'),('L2','SO2',1,'P','WH','SKU',10,10,100,100,'Cash','Delivery','Delivered');`);
+ await db.query("UPDATE sales_orders SET created_at=CASE WHEN cart_id='SO1' THEN '2026-11-27T12:00:00Z'::timestamptz ELSE '2026-11-28T12:00:00Z'::timestamptz END");
+ await assignCollection(db,sales,'SO1','c1');await assignCollection(db,sales,'SO2','c1');
+ assert.deepEqual((await collectionDesk(db,one)).jobs.map(j=>j.order_id),['SO1','SO2']);assert.equal(new Date((await collectionDesk(db,one)).jobs[0].order_created_at).toISOString(),'2026-11-27T12:00:00.000Z');assert.equal((await collectionDesk(db,two)).jobs.length,0);
+ await assert.rejects(()=>assignCollection(db,sales,'SO1','c2'),/SM/);
+ await assert.rejects(()=>assignCollection(db,sm,'SO1','c2','Transfer',99),/changed/);
+ await assignCollection(db,sm,'SO1','c2','Transfer',1);
+ await assert.rejects(()=>assertCollectionActor(db,'SO1',one),/transferred/);await assertCollectionActor(db,'L1',two);
+ assert.equal((await collectionDesk(db,one)).jobs.length,1);assert.equal((await collectionDesk(db,two)).jobs.length,1);assert.equal(new Date((await collectionDesk(db,two)).jobs[0].order_created_at).toISOString(),'2026-11-27T12:00:00.000Z');
+ await reconcileRetailerFinance(db,'SO1');await reconcileRetailerFinance(db,'SO2');
+ assert.equal((await db.query("SELECT collector_username FROM retailer_collection_followups WHERE order_id='SO2'")).rows[0].collector_username,'c1');
+ assert.equal((await db.query("SELECT count(*) FROM retailer_collection_followups WHERE order_id='SO1' AND status='Open'")).rows[0].count,'0');
+ const finance=createRetailerFinanceService({query:(q,a)=>db.query(q,a),transaction:async run=>run(db)});
+ assert.equal((await finance.list(sm)).collections.length,1);assert.equal((await finance.list(two)).collections.length,0);
+ await assignCollection(db,sm,'SO2','c2','Cover both stops',1);
+ assert.equal((await finance.list(one)).collections.length,0);assert.equal((await finance.list(two)).collections.length,1);
+ await assert.rejects(()=>reportCollectionVisit(db,one,{orderIds:['SO2'],kind:'Shop closed',note:'Closed',location:'Market'}),/assigned/);
+ const report=await reportCollectionVisit(db,two,{orderIds:['SO1','SO2'],kind:'Shop closed',note:'Both shutters closed',location:'Market'});
+ await assert.rejects(()=>decideCollectionVisit(db,two,report.id,{decision:'Retry approved',note:'ok'}),/Only SM/);
+ await decideCollectionVisit(db,sm,report.id,{decision:'Retry approved',note:'Visit tomorrow',retryAt:new Date(Date.now()+86400000).toISOString()});
+ assert.equal((await collectionDesk(db,two)).reports[0].status,'Retry approved');
+ assert.equal((await db.query('SELECT count(*) FROM inventory_lots')).rows[0].count,'0');
+ assert.equal((await db.query('SELECT count(*) FROM sales_collection_assignment_events')).rows[0].count,'4');
+ await initializeSalesControls(db);await db.query("INSERT INTO users(id,username,full_name,role,roles_json,password) VALUES(10,'wh','Warehouse','Warehouse Manager','[\"Warehouse Manager\"]','unused')");
+ await db.query("INSERT INTO inventory_lots(lot_id,source_order_id,source_type,warehouse_id,product_sku,quantity_available,quantity_reserved,quantity_blocked,status) VALUES('LOT','PO','Purchase','WH','SKU',10,0,0,'Available')");
+ const wh={id:10,username:'wh',fullName:'Warehouse',role:'Warehouse Manager',roles:['Warehouse Manager'],warehouseIds:['WH']};const pack=createPackingService({reviewsEnabled:true,query:(q,a)=>db.query(q,a),transaction:async run=>run(db)});
+ const review=await pack.open('SO1',wh);const checked=await pack.report(review.id,{lines:[{id:'L1',quantity:10,issue:'None'}],weight:10,reason:'Count and scale checked',machineBroken:false},wh);assert.equal(checked.status,'Ready to Finalize');
+ const hold=randomUUID();await db.query("INSERT INTO sales_cart_holds(id,owner_id,lines) VALUES($1,1,$2::jsonb)",[hold,JSON.stringify([{warehouseId:'WH',productSku:'SKU',quantity:1}])]);await assert.rejects(()=>pack.finalize(review.id,wh),/stock changed/);await db.query('DELETE FROM sales_cart_holds WHERE id=$1',[hold]);
+ await pack.finalize(review.id,wh);await pack.finalize(review.id,wh);assert.equal((await db.query("SELECT count(*) FROM delivery_dockets WHERE sales_order_id='L1'")).rows[0].count,'1');assert.equal((await db.query("SELECT quantity_available FROM inventory_lots WHERE lot_id='LOT'")).rows[0].quantity_available,10);
+
+ const cart=randomUUID();const requested=[{warehouseId:'WH',productSku:'SKU',quantity:1}];const approval=await createSalesRequest(db,sales,'Stock',cart,requested,'Before cutover approval');await decideSalesRequest(db,sm,approval.id,'Approved','Before strict mode');await saveCartHold(db,sales,{id:cart,lines:requested});
+ const previousPolicy=process.env.STOCK_STRICT_MODE;process.env.STOCK_STRICT_MODE='true';try{await assert.rejects(()=>prepareHeldCheckout(db,sales,cart,requested),/Strict stock/);await assert.rejects(()=>saveCartHold(db,sales,{id:cart,version:1,lines:requested}),/Strict stock/);await assert.rejects(()=>createSalesRequest(db,sales,'Stock',randomUUID(),requested,'Cannot bypass strict mode'),/Strict stock/);}finally{if(previousPolicy===undefined)delete process.env.STOCK_STRICT_MODE;else process.env.STOCK_STRICT_MODE=previousPolicy;}
+ }finally{await db.query('ROLLBACK');db.release();await pool.end();}
+});

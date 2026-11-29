@@ -1,3 +1,4 @@
+import {strictStockMode} from "./stock-policy.js";
 import { listSpecialPrices,publishSpecialPrice,stopSpecialPrice } from "./sales-special-prices.js";
 import express from "express";
 import { randomUUID } from "node:crypto";
@@ -13,8 +14,9 @@ export function salesTeamResponseBoundary(getUser:Dependencies['getUser'],transa
  try{const user=await getUser(token);if(isManagedSalesAccount(user)){
   const json=res.json.bind(res);res.json=((body:any)=>{if(body&&Array.isArray(body.salesOrders)&&body.metrics){const scoped=scopeSalesTeamSnapshot(body,user);scoped.metrics={...scoped.metrics,partyCount:scoped.counterparties.length,activeUsers:scoped.users.length,pendingPurchasePayments:0,partialReceipts:0,flaggedReceipts:0,pendingSalesPayments:scoped.ledgerEntries.filter((r:any)=>r.pendingAmount>0).length,openSalesOrders:scoped.salesOrders.filter((r:any)=>!['Delivered','Closed','Cancelled'].includes(r.status)).length,liveDeliveryTasks:0};return json(scoped);}return json(body);}) as typeof res.json;
   // Detailed permissions are intentionally limited to B2B sales until finalized.
-  const allowed = (req.method==='GET' && /^\/(?:snapshot|sales-controls(?:\/|$)|push\/config|guides(?:\/|$)|health)/.test(req.path))
-    || (req.method==='POST' && /^\/(?:auth\/logout|sales-orders(?:\/cart)?$|sales-controls(?:\/|$)|counterparties$|sales-returns$|payments$|payments\/upload-proof$|returns\/upload-proof$|notes$|push\/subscription$)/.test(req.path))
+  const managerOperations=isSalesTeamManager(user)&&((req.method==='GET'&&/^\/(?:collection-desk(?:\/|$)|delivery-exceptions(?:\/|$)|whatsapp\/(?:finance|packing-reviews)(?:\/|$))/.test(req.path))||(req.method==='POST'&&/^\/(?:collection-desk(?:\/|$)|delivery-exceptions(?:\/|$)|whatsapp\/(?:finance|packing-reviews)(?:\/|$))/.test(req.path)));
+  const allowed = /^\/workflow-channel\/(?:state|select|takeover|history|resolve)$/.test(req.path) || managerOperations || (req.method==='GET'&&req.path==='/collection-desk/staff') || (req.method==='GET' && /^\/(?:sales-return-transfers(?:\/|$)|snapshot|sales-controls(?:\/|$)|push\/config|guides(?:\/|$)|health)/.test(req.path))
+    || (req.method==='POST' && /^\/(?:sales-return-transfers(?:\/|$)|auth\/logout|sales-orders(?:\/cart)?$|sales-controls(?:\/|$)|counterparties$|sales-returns$|payments$|payments\/upload-proof$|returns\/upload-proof$|notes$|push\/subscription$)/.test(req.path))
     || (req.method==='PATCH' && /^\/(?:sales-orders\/[^/]+|counterparties\/[^/]+)$/.test(req.path))
     || (['PUT','DELETE'].includes(req.method) && /^\/sales-controls\/carts\//.test(req.path));
   if(req.method==='POST'&&['/payments','/sales-returns','/notes'].includes(req.path)){
@@ -24,13 +26,14 @@ export function salesTeamResponseBoundary(getUser:Dependencies['getUser'],transa
       if(!own||(req.path==='/payments'&&req.body?.side!=='Sales')){res.status(403).json({message:'Use one of your own sales orders for this action.'});return;}
     }
   }
-  if(!allowed){res.status(403).json({message:'This account is limited to B2B Sales. Ask SM for access.'});return;}
+  if(!allowed){console.warn('Sales access denied',{username:user!.username,method:req.method,path:req.path});res.status(403).json({message:'This account is limited to B2B Sales. Ask SM for access.'});return;}
  }next();}catch{res.status(503).json({message:'Unable to verify sales access.'});}
 };}
 export function createSalesControlsRouter(deps:Dependencies){
  const router=express.Router();router.use(async(req,res,next)=>{try{const u=await deps.getUser(req.headers.authorization?.replace(/^Bearer /,'')||'');if(!u||!isManagedSalesAccount(u)){res.status(403).json({message:'Use a B2B salesperson or SM login.'});return;}res.locals.user=u;res.setHeader('Cache-Control','no-store');next();}catch{res.status(503).json({message:'Unable to verify sales login.'});}});
  const run=(fn:(c:C,u:AppUser,req:express.Request)=>Promise<unknown>):express.RequestHandler=>async(req,res)=>{try{res.json(await deps.transaction(c=>fn(c,res.locals.user,req)));}catch(error){res.status(409).json({message:error instanceof Error?error.message:'Sales action failed.'});}};
- router.get('/status',run((c,u,req)=>salesStatusReport(c,u,req.query.person?Number(req.query.person):undefined)));
+ router.get('/policy',run(async()=>({strictStock:strictStockMode()})));
+ router.get('/status',run((c,u,req)=>salesStatusReport(c,u,req.query.person?Number(req.query.person):undefined,{page:req.query.page?Number(req.query.page):1,filter:String(req.query.filter||'pending'),search:String(req.query.search||'')})));
  router.get('/analytics',run(async(c,u,req)=>{
   const ranges=salesComparisonRanges(String(req.query.mode||'day'),String(req.query.date||new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'})));
   const person=req.query.person?Number(req.query.person):null;
@@ -69,6 +72,6 @@ export function createSalesControlsRouter(deps:Dependencies){
   const availability=[];for(const watch of watches){const available=await salesAvailable(c,watch.warehouse_id,watch.product_sku);if(available>=Number(watch.quantity)){await c.query('UPDATE sales_stock_watches SET notified=TRUE WHERE id=$1',[watch.id]);availability.push({...watch,available});}}
   const holds=(await c.query("SELECT id,owner_id,lines,expires_at,state,order_id FROM sales_cart_holds WHERE ($1 OR owner_id=$2) AND (state='Draft' AND expires_at>NOW() AND jsonb_array_length(lines)>0) ORDER BY updated_at DESC",[manager,u.id])).rows;
   const events=(await c.query("SELECT id,actor_id,actor_username,action,target,at FROM sales_control_events WHERE ($1 OR actor_id=$2) ORDER BY at DESC LIMIT 50",[manager,u.id])).rows;
-  return {requests,availability,holds,events,specialPrices:await listSpecialPrices(c,u)};
+  return {requests,availability,holds,events,strictStock:strictStockMode(),specialPrices:await listSpecialPrices(c,u)};
  }));return router;
 }

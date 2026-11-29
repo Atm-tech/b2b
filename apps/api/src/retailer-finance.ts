@@ -1,3 +1,5 @@
+import {assertCollectionActor} from './collection-operations.js';
+const isSalesTeamManager=(u:{username:string;role:string;roles:string[]})=>u.username.toLowerCase()==="sm"&&[u.role,...u.roles].includes("Sales");
 import {randomUUID} from 'node:crypto';
 import type {PoolClient} from 'pg';
 import {enqueueWhatsApp} from './whatsapp-outbox.js';
@@ -75,7 +77,7 @@ export async function reconcileRetailerFinance(db:Db,orderId:string){
    status=CASE WHEN retailer_collection_followups.status='Closed' THEN 'Open' ELSE retailer_collection_followups.status END,
    version=CASE WHEN retailer_collection_followups.status='Closed' OR retailer_collection_followups.amount_due<>EXCLUDED.amount_due THEN retailer_collection_followups.version+1 ELSE retailer_collection_followups.version END,
    escalated_at=CASE WHEN retailer_collection_followups.status='Closed' OR retailer_collection_followups.amount_due<>EXCLUDED.amount_due THEN NULL ELSE retailer_collection_followups.escalated_at END,
-   due_at=CASE WHEN retailer_collection_followups.status='Closed' THEN NOW()+INTERVAL '1 day' ELSE retailer_collection_followups.due_at END,updated_at=NOW() RETURNING *, (xmax=0) AS inserted`,[o.id,ref.shop_id,o.salesman_id,money(due)])).rows[0];if(followup.inserted)await notifyCollection(db,followup,'created');}
+   due_at=CASE WHEN retailer_collection_followups.status='Closed' THEN NOW()+INTERVAL '1 day' ELSE retailer_collection_followups.due_at END,updated_at=NOW() RETURNING *, (xmax=0) AS inserted`,[o.id,ref.shop_id,o.salesman_id,money(due)])).rows[0];await db.query('UPDATE retailer_collection_followups f SET collector_username=a.collector_username FROM sales_collection_assignments a WHERE f.order_id=$1 AND a.order_id=f.order_id AND f.collector_username IS DISTINCT FROM a.collector_username',[o.id]);followup.collector_username=(await db.query('SELECT collector_username FROM retailer_collection_followups WHERE order_id=$1',[o.id])).rows[0]?.collector_username;if(followup.inserted)await notifyCollection(db,followup,'created');}
   else await db.query("UPDATE retailer_collection_followups SET amount_due=0,status='Closed',updated_at=NOW() WHERE order_id=$1",[o.id]);
  }
  await db.query('DELETE FROM retailer_finance_failures WHERE order_id=ANY($1::text[])',[orders.map(o=>o.id)]);
@@ -96,7 +98,7 @@ export async function settlement(db:Db,order:string){
 export function createRetailerFinanceService(deps:FinanceDeps){
  const has=(a:Actor,r:string)=>[a.role,...a.roles].includes(r);
  async function authorize(db:Db,shop:string,a:Actor,admin:boolean){if(admin||has(a,'Accounts'))return;const own=await db.query('SELECT 1 FROM counterparties c WHERE c.id=$1 AND (EXISTS(SELECT 1 FROM whatsapp_retailers r WHERE r.counterparty_id=c.id AND r.salesman_id=$2) OR (NOT EXISTS(SELECT 1 FROM whatsapp_retailers r WHERE r.counterparty_id=c.id) AND EXISTS(SELECT 1 FROM sales_orders o WHERE o.shop_id=c.id AND o.salesman_id=$2)))',[shop,a.id]);if(!has(a,'Sales')||!own.rowCount)throw Error('This retailer belongs to another staff member.');}
- async function list(a:Actor,admin=false){return deps.transaction(async db=>{
+ async function list(a:Actor,admin=false){admin=admin||isSalesTeamManager(a);return deps.transaction(async db=>{
   const staff=admin||has(a,'Accounts')||has(a,'Sales');
   const shops=(await db.query(`SELECT c.id,c.name,COALESCE(r.salesman_id,(SELECT MIN(o.salesman_id) FROM sales_orders o WHERE o.shop_id=c.id)) AS salesman_id,($1 OR r.salesman_id=$2 OR (r.counterparty_id IS NULL AND EXISTS(SELECT 1 FROM sales_orders o WHERE o.shop_id=c.id AND o.salesman_id=$2))) AS finance_access
  FROM counterparties c LEFT JOIN whatsapp_retailers r ON r.counterparty_id=c.id
@@ -104,7 +106,7 @@ export function createRetailerFinanceService(deps:FinanceDeps){
  $1 OR ($4 AND (r.salesman_id=$2 OR (r.counterparty_id IS NULL AND EXISTS(SELECT 1 FROM sales_orders o WHERE o.shop_id=c.id AND o.salesman_id=$2))))
  OR EXISTS(SELECT 1 FROM retailer_collection_followups f WHERE f.shop_id=c.id AND (f.collector_username=$3 OR ($4 AND f.owner_id=$2)) AND f.status<>'Closed'))`,[admin||has(a,'Accounts'),a.id,a.username,has(a,'Sales')])).rows;
   const ids=shops.map(s=>s.id);const financeIds=shops.filter(s=>s.finance_access).map(s=>s.id);
-  return {shops,credits:staff?(await db.query('SELECT * FROM retailer_credit_balances WHERE shop_id=ANY($1::text[]) AND amount>0 ORDER BY updated_at',[financeIds])).rows:[],refunds:staff?(await db.query('SELECT * FROM retailer_refunds WHERE shop_id=ANY($1::text[]) ORDER BY created_at DESC',[financeIds])).rows:[],collections:(await db.query("SELECT f.*,u.full_name AS owner_name,c.name AS shop_name,f.due_at<NOW() AS overdue FROM retailer_collection_followups f LEFT JOIN users u ON u.id=f.owner_id JOIN counterparties c ON c.id=f.shop_id WHERE f.shop_id=ANY($1::text[]) AND f.status<>'Closed' AND ($2 OR f.collector_username=$3 OR f.owner_id=$4 OR EXISTS(SELECT 1 FROM whatsapp_retailers r WHERE r.counterparty_id=f.shop_id AND r.salesman_id=$4) OR (NOT EXISTS(SELECT 1 FROM whatsapp_retailers r WHERE r.counterparty_id=f.shop_id) AND EXISTS(SELECT 1 FROM sales_orders o WHERE o.shop_id=f.shop_id AND o.salesman_id=$4))) ORDER BY f.due_at",[ids,admin||has(a,'Accounts'),a.username,a.id])).rows,staff:staff?(await db.query("SELECT id,username,full_name,role,roles_json AS roles FROM users WHERE active AND (role=ANY($1::text[]) OR roles_json ?| $1::text[])",[['Sales','Collection Agent','Delivery','Out Delivery','Accounts','Admin']])).rows:[]};
+  return {shops,credits:staff?(await db.query('SELECT * FROM retailer_credit_balances WHERE shop_id=ANY($1::text[]) AND amount>0 ORDER BY updated_at',[financeIds])).rows:[],refunds:staff?(await db.query('SELECT * FROM retailer_refunds WHERE shop_id=ANY($1::text[]) ORDER BY created_at DESC',[financeIds])).rows:[],collections:(await db.query("SELECT f.*,(SELECT MIN(o.created_at) FROM sales_orders o WHERE COALESCE(o.cart_id,o.id)=f.order_id) AS order_created_at,u.full_name AS owner_name,c.name AS shop_name,f.due_at<NOW() AS overdue FROM retailer_collection_followups f LEFT JOIN users u ON u.id=f.owner_id JOIN counterparties c ON c.id=f.shop_id WHERE f.shop_id=ANY($1::text[]) AND f.status<>'Closed' AND ($2 OR f.collector_username=$3 OR f.owner_id=$4 OR EXISTS(SELECT 1 FROM whatsapp_retailers r WHERE r.counterparty_id=f.shop_id AND r.salesman_id=$4) OR (NOT EXISTS(SELECT 1 FROM whatsapp_retailers r WHERE r.counterparty_id=f.shop_id) AND EXISTS(SELECT 1 FROM sales_orders o WHERE o.shop_id=f.shop_id AND o.salesman_id=$4))) ORDER BY order_created_at ASC NULLS LAST,f.order_id",[ids,admin||has(a,'Accounts'),a.username,a.id])).rows,staff:staff?(await db.query("SELECT id,username,full_name,role,roles_json AS roles FROM users WHERE active AND (role=ANY($1::text[]) OR roles_json ?| $1::text[])",[['Sales','Collection Agent','Delivery','Out Delivery','Accounts','Admin']])).rows:[]};
  });}
  async function requestRefund(source:string,input:any,a:Actor,admin=false){return deps.transaction(async db=>{
   const shop=await reconcileRetailerFinance(db,source);if(!shop)throw Error('Sales order not found.');await authorize(db,shop,a,admin);
@@ -132,17 +134,21 @@ export function createRetailerFinanceService(deps:FinanceDeps){
    proof=CASE WHEN $2='Paid' THEN $6 ELSE proof END,updated_at=NOW() WHERE id=$1`,[id,status,note,a.username,input.reference||'',input.proof||'']);
   await financeEvent(db,row.shop_id,row.source_order_id,'Refund '+status.toLowerCase(),a.username,{id,note,reference:input.reference});await reconcileRetailerFinance(db,row.source_order_id);
  });}
- async function schedule(order:string,input:any,a:Actor,admin=false){return deps.transaction(async db=>{
+ async function schedule(order:string,input:any,a:Actor,admin=false){admin=admin||isSalesTeamManager(a);return deps.transaction(async db=>{
   const shop=await reconcileRetailerFinance(db,order);if(!shop)throw Error('Order not found.');if(!has(a,'Sales')||!(await db.query("SELECT 1 FROM retailer_collection_followups WHERE order_id=$1 AND owner_id=$2",[order,a.id])).rowCount)await authorize(db,shop,a,admin);
   const due=new Date(input.dueAt);if(!Number.isFinite(due.getTime())||due.getTime()<=Date.now()||!String(input.note||'').trim())throw Error('A future collection date and follow-up note are required.');
   const owner=Number(input.ownerId);const collector=String(input.collector||'').trim();
   if(!(await db.query("SELECT 1 FROM users WHERE id=$1 AND active AND (role='Sales' OR roles_json ? 'Sales')",[owner])).rowCount)throw Error('Choose an active Sales owner.');
   if(collector&&!(await db.query("SELECT 1 FROM users WHERE username=$1 AND active AND (role=ANY($2::text[]) OR roles_json ?| $2::text[])",[collector,['Collection Agent','Delivery','Out Delivery']])).rowCount)throw Error('Choose an active collection agent.');
-  const r=await db.query("UPDATE retailer_collection_followups SET owner_id=$2,collector_username=$3,due_at=$4,note=$5,version=version+1,escalated_at=NULL,updated_at=NOW() WHERE order_id=$1 AND status='Open' AND version=$6 RETURNING *",[order,owner,collector||null,due,input.note.trim(),Number(input.version)]);if(!r.rowCount)throw Error('Collection changed or is already settled. Refresh the case.');
+  const current=(await db.query('SELECT version FROM retailer_collection_followups WHERE order_id=$1 FOR UPDATE',[order])).rows[0];if(!current||Number(current.version)!==Number(input.version))throw Error('Collection changed. Refresh the case.');
+  if(!collector&&(await db.query('SELECT 1 FROM sales_collection_assignments WHERE order_id=$1',[order])).rowCount)throw Error('Choose a collection person; use SM transfer to change the assignment.');
+  if(collector){const {assignCollection}=await import('./collection-operations.js');await assignCollection(db,a,order,collector,input.note);}
+  const r=await db.query("UPDATE retailer_collection_followups SET owner_id=$2,collector_username=$3,due_at=$4,note=$5,version=version+1,escalated_at=NULL,updated_at=NOW() WHERE order_id=$1 AND status='Open' AND version=$6 RETURNING *",[order,owner,collector||null,due,input.note.trim(),Number(input.version)+(collector?1:0)]);if(!r.rowCount)throw Error('Collection changed or is already settled. Refresh the case.');
   await financeEvent(db,shop,order,'Collection scheduled',a.username,{owner,collector,due,note:input.note});
   await notifyCollection(db,r.rows[0],'scheduled');
  });}
  async function promise(taskId:string,order:string,input:any,a:Actor){return deps.transaction(async db=>{
+  await assertCollectionActor(db,order,a);
   const due=new Date(input.dueAt);if(!Number.isFinite(due.getTime())||due.getTime()<=Date.now()||!String(input.note||'').trim())throw Error('Enter a future payment date/time and a reason.');
   const task=(await db.query("SELECT * FROM delivery_tasks WHERE id=$1 AND side='Sales' FOR UPDATE",[taskId])).rows[0];
   if(!task||String(task.assigned_to).toLowerCase()!==a.username.toLowerCase())throw Error('Only the assigned agent can record this promise.');

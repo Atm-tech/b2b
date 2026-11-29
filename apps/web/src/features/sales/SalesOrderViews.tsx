@@ -1,3 +1,5 @@
+import {PaginatedList} from "../../components/PaginatedList";
+import {CopyOrderReference} from "../../components/CopyOrderReference";
 import { isSalesTeamManager } from "@aapoorti-b2b/domain";
 import type {
 AppSnapshot,
@@ -130,7 +132,7 @@ export function SalesOrderSummary({ snapshot, currentUser, orders, onUpdateSo, o
   const [showSettlementSummary, setShowSettlementSummary] = useState(false);
   const [collectionDrafts, setCollectionDrafts] = useState<Record<string, { amount: string; mode: PaymentMode; cashTiming: string; operationDate: string }>>({});
   const [collectionAgentDrafts, setCollectionAgentDrafts] = useState<Record<string, string>>({});
-  const collectionAgents = snapshot.users.filter((user) => user.active && user.roles.includes("Collection Agent"));
+  const collectionAgents = snapshot.users.filter((user) => user.active && [user.role,...user.roles].some(r=>["Collection Agent","Delivery","Out Delivery"].includes(r)));
   const filteredGroups = groups.filter((group) => `${group.id} ${group.lines[0]?.shopName || ""} ${group.lines.map((line) => productNameBySku(snapshot.products, line.productSku)).join(" ")}`.toLowerCase().includes(searchText.trim().toLowerCase()));
   const filteredCollectionGroups = collectionGroups.filter((group) => `${group.id} ${group.shopName}`.toLowerCase().includes(searchText.trim().toLowerCase()));
   const salesExportHeaders = viewMode === "orders" ? salesOrderExportHeaders() : salesCollectionExportHeaders();
@@ -155,7 +157,7 @@ export function SalesOrderSummary({ snapshot, currentUser, orders, onUpdateSo, o
   }
 
   function getCollectionAgentDraft(orderId: string) {
-    return collectionAgentDrafts[orderId] || collectionAgents[0]?.fullName || collectionAgents[0]?.username || "";
+    return collectionAgentDrafts[orderId] || collectionAgents[0]?.username || "";
   }
 
   function setCollectionAgentDraft(orderId: string, value: string) {
@@ -178,7 +180,7 @@ export function SalesOrderSummary({ snapshot, currentUser, orders, onUpdateSo, o
         <div>
           <span className="eyebrow">Revenue operations</span>
           <h2>Sales control center</h2>
-          <p>Review orders, dispatch readiness and customer collections from one workspace.</p>
+
         </div>
         <div className="order-command-kpis">
           <div><span>Orders</span><strong>{filteredGroups.length}</strong></div>
@@ -221,7 +223,7 @@ export function SalesOrderSummary({ snapshot, currentUser, orders, onUpdateSo, o
       </article> : null}
       {filteredGroups.length === 0 ? <Panel title="Sales" eyebrow="Your sales orders"><div className="empty-card">No sales orders yet.</div></Panel> : <Panel title="Sales" eyebrow="Your sales orders">
         <div className="stack-list purchase-summary-scroll">
-          {filteredGroups.map((group) => {
+          {<PaginatedList items={filteredGroups} resetKey={JSON.stringify([searchText,activeRange.fromDate,activeRange.toDate])} getKey={item=>String(item.id)} searchable={false} renderItem={(group) => {
             const first = group.lines[0];
             const editState = salesOrderEditState(snapshot, group.id, currentUser);
             const cancelled = group.lines.every((line) => line.status === "Cancelled");
@@ -232,7 +234,7 @@ export function SalesOrderSummary({ snapshot, currentUser, orders, onUpdateSo, o
                   <div className="payment-update-head">
                     <div>
                       <strong>{first?.shopName || "Customer"}{group.lines.length > 1 ? ` +${group.lines.length - 1}` : ""}</strong>
-                      <p>{group.id} {cancelled ? <span className="cancelled-order-label">CANCELLED</span> : null}</p>
+                      <p><CopyOrderReference value={group.id} showButton={false}/> {cancelled ? <span className="cancelled-order-label">CANCELLED</span> : null}</p>
                     </div>
                     {!cancelled ? <span className="order-detail-action">{expanded ? "Hide details" : "View details"}<b aria-hidden="true">{expanded ? "↑" : "↓"}</b></span> : null}
                   </div>
@@ -247,7 +249,7 @@ export function SalesOrderSummary({ snapshot, currentUser, orders, onUpdateSo, o
                     <span className={`status-pill ${statusPillClass(`Payment ${salesPaymentStatus(snapshot, group.id)}`)}`}>{salesPaymentStatus(snapshot, group.id)}</span>
                   </div>}
                 </button>
-                {expanded ? <div className="payment-meta-grid top-gap">
+                {expanded ? <div className="payment-meta-grid top-gap"><div className="wide-field"><CopyOrderReference value={group.id}/></div>
                   <div><span className="small-label">Customer</span><strong>{first?.shopName || "Customer"}</strong></div>
                   <div><span className="small-label">Products</span><strong>{productNamesSummary(snapshot.products, group.lines.map((line) => line.productSku))}</strong></div>
                   <div><span className="small-label">Mode</span><strong>{first?.deliveryMode || "-"}</strong></div>
@@ -266,7 +268,7 @@ export function SalesOrderSummary({ snapshot, currentUser, orders, onUpdateSo, o
                 </div> : null}
               </article>
             );
-          })}
+          }}/>}
         </div>
       </Panel>}
       </> : <Panel title="Collection Work" eyebrow="Pending customer payment">
@@ -282,7 +284,7 @@ export function SalesOrderSummary({ snapshot, currentUser, orders, onUpdateSo, o
               <div><span className="small-label">Overall total</span><strong>{unsettledCollections.reduce((sum, payment) => sum + payment.amount, 0).toFixed(2)}</strong></div>
             </div>
             <div className="stack-list top-gap">
-              {unsettledCollections.length === 0 ? <div className="empty-card">No collection entries pending accounts reconciliation.</div> : unsettledCollections.map((payment) => {
+              {unsettledCollections.length === 0 ? <div className="empty-card">No collection entries pending accounts reconciliation.</div> : <PaginatedList items={unsettledCollections} getKey={item=>String(item.id)} searchable={false} renderItem={(payment) => {
                 const order = findSalesOrderByPublicId(snapshot.salesOrders, payment.linkedOrderId);
                 return <article className="list-card" key={payment.id}>
                   <div className="payment-update-head">
@@ -298,10 +300,10 @@ export function SalesOrderSummary({ snapshot, currentUser, orders, onUpdateSo, o
                     <div><span className="small-label">Status</span><strong>{payment.verificationStatus}</strong></div>
                   </div>
                 </article>;
-              })}
+              }}/>}
             </div>
           </article> : null}
-          {filteredCollectionGroups.length === 0 ? <div className="empty-card">No unsettled sales orders found.</div> : filteredCollectionGroups.map((group) => {
+          {filteredCollectionGroups.length === 0 ? <div className="empty-card">No unsettled sales orders found.</div> : <PaginatedList items={filteredCollectionGroups} resetKey={JSON.stringify([searchText,activeRange.fromDate,activeRange.toDate])} getKey={item=>String(item.id)} searchable={false} renderItem={(group) => {
             const expanded = expandedCollectionOrder === group.id;
             const draft = getCollectionDraft(group.id);
             const collectedAmount = Number(draft.amount || 0);
@@ -328,7 +330,7 @@ export function SalesOrderSummary({ snapshot, currentUser, orders, onUpdateSo, o
               {expanded ? <div className="form-grid top-gap">
                 {collectionAgents.length > 0 ? <>
                   <label>Collection agent<select value={collectionAgentDraft} onChange={(e) => setCollectionAgentDraft(group.id, e.target.value)}>
-                    {collectionAgents.map((agent) => <option key={agent.id} value={agent.fullName || agent.username}>{agent.fullName || agent.username}</option>)}
+                    {collectionAgents.map((agent) => <option key={agent.id} value={agent.username}>{agent.fullName || agent.username}</option>)}
                   </select></label>
                   <div className="payment-card-actions">
                     <button className="ghost-button" type="button" onClick={() => void onTagCollectionAgent(group.id, collectionAgentDraft)}>Tag agent</button>
@@ -365,7 +367,7 @@ export function SalesOrderSummary({ snapshot, currentUser, orders, onUpdateSo, o
                 {collectedAmount > 0 && collectedAmount < group.pendingAmount ? <p className="message success wide-field">This will settle partially. Remaining amount stays pending.</p> : null}
               </div> : null}
             </article>;
-          })}
+          }}/>}
         </div>
       </Panel>}
       {customDateOpen ? <div className="cart-overlay" onClick={() => setCustomDateOpen(false)}>

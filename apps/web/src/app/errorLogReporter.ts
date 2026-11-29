@@ -1,0 +1,17 @@
+import {sanitizeAuditMessage,sanitizeAuditPath} from '@aapoorti-b2b/domain';
+type Queued={id:string;message:string;category:string;screen:string;path:string;method:string;status?:number;occurredAt:string;actorHint?:number;anonymous:boolean};
+const storageKey='bconnect-error-log-pending-v1';
+export function installErrorLogReporter(baseURL:string){
+ if(typeof window==='undefined')return()=>{};
+ const host=window as typeof window&{__bconnectErrorReporterStop?:()=>void};host.__bconnectErrorReporterStop?.();
+ let queue:Queued[]=[];let active=true,busy=false;
+ try{const saved=JSON.parse(localStorage.getItem(storageKey)||'[]');if(Array.isArray(saved))queue=saved.filter(e=>e&&/^[0-9a-f-]{36}$/i.test(e.id)&&typeof e.message==='string').slice(-200).map(e=>({...e,message:sanitizeAuditMessage(e.message),path:sanitizeAuditPath(e.path)}));}catch{/* Storage is optional. */}
+ const persist=()=>{try{localStorage.setItem(storageKey,JSON.stringify(queue));}catch{/* Continue with the in-memory queue. */}};
+ const actor=()=>{try{const u=JSON.parse(localStorage.getItem('aapoorti-b2b-user')||'null');return Number.isSafeInteger(u?.id)?u.id:undefined;}catch{return undefined;}};
+ async function flush(){if(!active||busy||!queue.length||navigator.onLine===false)return;const userId=actor();const batch=queue.filter(e=>e.anonymous||e.actorHint===userId).slice(0,20);if(!batch.length)return;busy=true;const controller=new AbortController();const timeout=window.setTimeout(()=>controller.abort(),10000);
+ try{const token=localStorage.getItem('aapoorti-b2b-token');const response=await fetch(baseURL.replace(/\/$/,'')+'/system-error-log/report',{method:'POST',headers:{'content-type':'application/json',...(token?{authorization:'Bearer '+token}:{})},body:JSON.stringify({events:batch}),signal:controller.signal});if(response.ok&&active){const sent=new Set(batch.map(e=>e.id));queue=queue.filter(e=>!sent.has(e.id));persist();}}catch{/* Keep sanitized errors queued until connectivity returns. */}finally{window.clearTimeout(timeout);busy=false;}}
+ const recent=new Map<string,number>();
+ const report=(event:Event)=>{const e=(event as CustomEvent).detail;if(!e||typeof e.message!=='string')return;const path=sanitizeAuditPath(e.path);if(path.startsWith('/system-error-log'))return;const message=sanitizeAuditMessage(e.message);let screen='';try{screen=localStorage.getItem('aapoorti-b2b-active-view')||'Login';}catch{/* No saved view. */}if(!/^[A-Za-z][A-Za-z0-9_-]{0,49}$/.test(screen))screen='';const key=message+'|'+screen+'|'+path;const now=Date.now();if(now-(recent.get(key)||0)<1000)return;recent.set(key,now);if(recent.size>200)recent.delete(recent.keys().next().value!);const userId=actor();queue.push({id:/^[0-9a-f-]{36}$/i.test(e.id||'')?e.id:window.crypto.randomUUID(),message,category:['Validation','Runtime','Network','Error'].includes(e.category)?e.category:'Error',screen,path,method:String(e.method||'').slice(0,10),status:Number.isInteger(e.status)?e.status:undefined,occurredAt:new Date().toISOString(),actorHint:userId,anonymous:userId===undefined});queue=queue.slice(-200);persist();void flush();};
+ window.addEventListener('aapoorti:error-audit',report);window.addEventListener('online',flush);const timer=window.setInterval(()=>void flush(),15000);void flush();
+ const stop=()=>{active=false;window.removeEventListener('aapoorti:error-audit',report);window.removeEventListener('online',flush);window.clearInterval(timer);};host.__bconnectErrorReporterStop=stop;return stop;
+}

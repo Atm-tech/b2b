@@ -6814,3 +6814,18 @@ button:disabled {
 }
 .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 @media (prefers-reduced-motion: reduce) { .feedback-toast { animation: none; } }
+/* Working-hour pending age. Operational status remains separately visible. */
+.pending-age-0 { --age-bg:#e7f6ed; --age-ink:#155c35; --age-line:#58a879; }
+.pending-age-1 { --age-bg:#fff9d7; --age-ink:#705300; --age-line:#d6ba31; }
+.pending-age-2 { --age-bg:#fff0bd; --age-ink:#754800; --age-line:#cb941e; }
+.pending-age-3 { --age-bg:#ffe5da; --age-ink:#8e301b; --age-line:#dc7854; }
+.pending-age-4 { --age-bg:#ffdbd5; --age-ink:#952b22; --age-line:#d55a4e; }
+.pending-age-5 { --age-bg:#ffd0cc; --age-ink:#8e201b; --age-line:#c8463f; }
+.pending-age-6 { --age-bg:#ffc4c0; --age-ink:#831914; --age-line:#b9302a; }
+.pending-age-7 { --age-bg:#ffb8b5; --age-ink:#74120f; --age-line:#a91e1a; }
+.pending-age-8 { --age-bg:#ffa8a5; --age-ink:#650b08; --age-line:#94100d; }
+.pending-age-unknown { --age-bg:#edf1f5; --age-ink:#435365; --age-line:#91a0af; }
+.pending-age-badge { display:inline-block; padding:6px 10px; margin:4px; border:1px solid var(--age-line); border-radius:10px; background:var(--age-bg); color:var(--age-ink); font-size:12px; font-weight:700; line-height:1.5; }
+.list-card[class*="pending-age-"] { border-inline-start:5px solid var(--age-line); background:var(--age-bg); }
+.bconnect-data-table tr[class*="pending-age-"] td { background:var(--age-bg); color:var(--age-ink); }
+.status-pill[class*="pending-age-"] { background:var(--age-bg); color:var(--age-ink); border:1px solid var(--age-line); }

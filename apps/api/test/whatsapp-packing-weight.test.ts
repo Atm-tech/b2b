@@ -4,7 +4,7 @@ import test from "node:test";
 import ts from "typescript";
 import { unpackedWhatsAppSalesOrders } from "../src/whatsapp-utils.js";
 const source = ts.createSourceFile("integration.ts", readFileSync(new URL("../src/whatsapp-integration.ts", import.meta.url), "utf8"), ts.ScriptTarget.Latest, true);
-const code = ts.transpileModule(source.statements.filter((s) => ts.isFunctionDeclaration(s) && ["handleStaffWhatsAppMessage", "packingResultButtons"].includes(s.name?.text || "")).map((s) => s.getText(source)).join("\n"), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None } }).outputText;
+const code = ts.transpileModule(source.statements.filter((s) => ts.isFunctionDeclaration(s) && ["handleStaffWhatsAppRoutine", "packingResultButtons"].includes(s.name?.text || "")).map((s) => s.getText(source)).join("\n"), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None } }).outputText;
 function fixture(testProduct = true, packingWeightCheckEnabled = true, packingError = "") {
   const sku = testProduct ? "WA-TEST-SOAP-12" : "REAL-SOAP";
   const replies: any[] = []; const packed: any[] = []; const amended: any[] = [];
@@ -19,7 +19,7 @@ function fixture(testProduct = true, packingWeightCheckEnabled = true, packingEr
     sendButtons: async (_p: string, body: string, buttons: any[]) => { replies.push({body,buttons}); },
     executeDatabaseQuery: async () => ({rows:[]}), id: () => "NOTE", createSalesDockets: async (input: any) => {if(packingError)throw new Error(packingError);packed.push(input);}
   };
-  const run = new Function(...Object.keys(deps), `${code};return handleStaffWhatsAppMessage;`)(...Object.values(deps));
+  const run = new Function(...Object.keys(deps), `${code};return handleStaffWhatsAppRoutine;`)(...Object.values(deps));
   const user={id:1,roles:["Warehouse Manager"],fullName:"Warehouse"};
   return { action:(id:string)=>run({type:"interactive",interactive:{button_reply:{id}}},"phone",user), weight:(body:string)=>run({type:"text",text:{body}},"phone",user),replies,packed,amended,snapshot };
 }

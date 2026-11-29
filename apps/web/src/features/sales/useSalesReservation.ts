@@ -1,17 +1,21 @@
 import axios from "axios";
 import { useEffect,useRef,useState } from "react";
 import { api } from "../../app/shared";
-import { notify } from "../../app/feedback";
+import { notify,useFeedbackState} from "../../app/feedback";
 const reservationApi=axios.create({baseURL:api.defaults.baseURL});
 type Line={warehouseId:string;productSku:string;quantity:number};
 export function useSalesReservation(token:string|undefined,key:string,warehouseId:string,items:{productSku:string;quantity:string}[]){
  const [id,setId]=useState(()=>localStorage.getItem(key+':hold')||crypto.randomUUID());
- const [status,setStatus]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ const [strictStock,setStrictStock]=useState(false);
+ const [status,setStatus]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useFeedbackState("error");
+ const [availabilityError,setAvailabilityError]=useFeedbackState("error",{highlight:false});
+ const availabilityFailure=useRef('');
  const [availability,setAvailability]=useState<{warehouseId:string;productSku:string;available:number;availableForCart:number}[]>([]);
  const version=useRef<number|undefined>(undefined),queue=useRef<Promise<unknown>>(Promise.resolve()),last=useRef('');
  const latest=useRef(items);latest.current=items;
  useEffect(()=>{if(token)localStorage.setItem(key+':hold',id);},[id,key,token]);
- async function refreshStock(){if(token){const {data}=await reservationApi.get('/sales-controls/availability',{params:{cart:id},headers:{authorization:'Bearer '+token}});setAvailability(data);}}
+ async function refreshStock(){if(!token)return;try{const [stock,policy]=await Promise.all([reservationApi.get('/sales-controls/availability',{params:{cart:id},headers:{authorization:'Bearer '+token}}),reservationApi.get('/sales-controls/policy',{headers:{authorization:'Bearer '+token}})]);setAvailability(stock.data);setStrictStock(policy.data.strictStock);if(availabilityFailure.current){availabilityFailure.current='';setAvailabilityError('');}}catch(error:any){const message=error.response?.data?.message||'Available stock could not refresh. Retrying automatically.';if(message!==availabilityFailure.current){availabilityFailure.current=message;setAvailabilityError(message);}throw error;}}
+
  useEffect(()=>{if(!token)return;void refreshStock().catch(()=>{});const timer=setInterval(()=>{if(document.visibilityState==='visible')void refreshStock().catch(()=>{});},5000);return()=>clearInterval(timer);},[token,id]);
  function lines(values=latest.current,warehouse=warehouseId):Line[]{return values.map(line=>({warehouseId:warehouse,productSku:line.productSku,quantity:Number(line.quantity)})).sort((a,b)=>a.productSku.localeCompare(b.productSku));}
  async function reserve(values=latest.current,warehouse=warehouseId){
@@ -36,5 +40,5 @@ export function useSalesReservation(token:string|undefined,key:string,warehouseI
  useEffect(()=>{if(!token)return;const timer=setInterval(()=>{if(document.visibilityState==='visible'&&latest.current.length)void reserve().catch(error=>notify(error.message,'error'));},60_000);return()=>clearInterval(timer);},[token,id,warehouseId]);
  async function release(){if(!token)return;await queue.current.catch(()=>{});await reservationApi.delete('/sales-controls/carts/'+id,{headers:{authorization:'Bearer '+token}});reset();}
  function reset(){version.current=undefined;last.current='';setStatus('');setError('');setId(crypto.randomUUID());}
- return {id,busy,error,status,reserve,release,reset,lines,availability};
+ return {id,busy,strictStock,error:error||availabilityError,status,reserve,release,reset,lines,availability};
 }

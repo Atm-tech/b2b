@@ -1,10 +1,16 @@
+import {UatTester,UatGuideBanner} from "./features/admin/UatTester";
+import {isNativeApp} from "./app/nativeRuntime";
+import {clearWorkflowSelections} from "./app/workflowChannel";
+import {WorkflowBlockedDialog,WorkflowItem} from "./components/WorkflowItem";
+import {CollectionDesk} from "./features/operations/CollectionDesk";
+import {ReturnTransferNotifications} from "./features/sales/ReturnTransferNotifications";
 import { SalesTeamDashboard } from "./features/sales/SalesTeamDashboard";
 import { StockWorkspace } from "./features/operations/StockWorkspace";
 import { SalesStatusPage } from "./features/sales/SalesStatusPage";
 import { SpecialPricesManager } from "./features/sales/SpecialPricesManager";
 import { FeatureCatalogue } from "./components/FeatureCatalogue";
 import { SalesControlCenter } from "./features/sales/SalesControlCenter";
-import { isManagedSalesAccount,isSalesTeamManager } from "@aapoorti-b2b/domain";
+import { isManagedSalesAccount,isSalesTeamManager,isFieldReturnUser } from "@aapoorti-b2b/domain";
 import { SalesAnalyticsPage } from "./features/sales/SalesAnalyticsPage";
 import { useFeedbackState } from "./app/feedback";
 import { isGenesisOperator } from "@aapoorti-b2b/domain";
@@ -70,6 +76,11 @@ const AnalystSalesView = lazy(() => import("./features/admin/AdminAndSupportView
 const GoodsWarrantView = lazy(() => import("./features/admin/AdminAndSupportViews").then((module) => ({ default: module.GoodsWarrantView })));
 const PartyVitalsList = lazy(() => import("./features/admin/AdminAndSupportViews").then((module) => ({ default: module.PartyVitalsList })));
 const ProductAdminView = lazy(() => import("./features/admin/AdminAndSupportViews").then((module) => ({ default: module.ProductAdminView })));
+const OperationsHome = lazy(() => import("./features/operations/OperationsHome").then(module=>({default:module.OperationsHome})));
+const WarehouseDispatchDesk = lazy(() => import("./features/operations/WarehouseDispatchDesk").then(module=>({default:module.WarehouseDispatchDesk})));
+const ErrorLogBook = lazy(() => import("./features/admin/ErrorLogBook").then(module=>({default:module.ErrorLogBook})));
+const ReturnTransfersBoard = lazy(() => import("./features/sales/ReturnTransfersBoard").then(module=>({default:module.ReturnTransfersBoard})));
+const SalesReturnWorkspace = lazy(() => import("./features/sales/SalesReturnWorkspace").then(module=>({default:module.SalesReturnWorkspace})));
 const ReturnsWorkspace = lazy(() => import("./features/admin/AdminAndSupportViews").then((module) => ({ default: module.ReturnsWorkspace })));
 const StandaloneExcelMaker = lazy(() => import("./features/admin/AdminAndSupportViews").then((module) => ({ default: module.StandaloneExcelMaker })));
 const WhatsAppRetailerHub = lazy(() => import("./features/whatsapp/WhatsAppRetailerHub").then((module) => ({ default: module.WhatsAppRetailerHub })));
@@ -107,7 +118,7 @@ function iosBrowserName() {
 
 function isStandaloneApp() {
   if (typeof window === "undefined" || typeof navigator === "undefined") return false;
-  return window.matchMedia("(display-mode: standalone)").matches
+  return isNativeApp() || window.matchMedia("(display-mode: standalone)").matches
     || Boolean((navigator as Navigator & { standalone?: boolean }).standalone);
 }
 
@@ -176,6 +187,9 @@ function App() {
   const [sessionToken, setSessionToken] = useState("");
   const [snapshot, setSnapshot] = useState<AppSnapshot | null>(null);
   const [activeView, setActiveView] = useState<ViewKey>("Overview");
+  const workflowLink=new URLSearchParams(window.location.search),workflowKind=workflowLink.get('workflowKind')||'',workflowId=workflowLink.get('workflowId')||'';
+  useEffect(()=>{if(!currentUser||!workflowKind||!workflowId)return;const roles=currentUser.roles||[currentUser.role];let view:ViewKey=workflowKind==='warehouse-po'?'Receipts':workflowKind.startsWith('warehouse-')?'WarehouseDispatch':workflowKind==='collection-so'||workflowKind==='collection-visit'?'Payments':workflowKind==='return-so'?'SalesReturns':workflowKind==='delivery-exception'&&roles.includes('Warehouse Manager')?'ReturnReceiving':workflowKind==='delivery-exception'&&isSalesTeamManager(currentUser)?'SalesReturns':'CurrentDelivery';if(getVisibleViewsForMode(currentUser,true).includes(view))setActiveView(view);},[currentUser?.id,workflowKind,workflowId]);
+
   const [bootstrapping, setBootstrapping] = useState(true);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useFeedbackState("success");
@@ -191,6 +205,10 @@ function App() {
   const [deliveryManagerWarehouseId, setDeliveryManagerWarehouseId] = useState("");
   const [login, setLogin] = useState({ username: "", password: "" });
   const snapshotOrderRange = useRef<{ fromDate: string; toDate: string } | undefined>(undefined);
+  const snapshotFetch=useRef<AbortController|null>(null);
+  const snapshotRetryAfter=useRef(0);
+  const snapshotLoading=useRef(loading);snapshotLoading.current=loading;
+
   const orderNotificationBaseline = useRef<Set<string> | null>(null);
   const whatsappBadgeBaseline = useRef<number | null>(null);
   const [notificationPromptOpen, setNotificationPromptOpen] = useState(false);
@@ -353,7 +371,7 @@ function App() {
       return;
     }
     const nextViews = currentUser ? getVisibleViewsForMode(currentUser, simpleMode) : [];
-    if (nextViews.length > 0 && !nextViews.includes(activeView)) {
+    if (nextViews.length > 0 && !nextViews.includes(activeView) && activeView!=="UatTester") {
       setActiveView(nextViews[0]);
     }
   }, [activeView, currentUser, simpleMode]);
@@ -574,16 +592,21 @@ function App() {
     }
   }, [currentUser, snapshot, deliveryManagerWarehouseId]);
 
-  async function refresh(user = currentUser, orderRange?: { fromDate: string; toDate: string }) {
+  async function refresh(user = currentUser, orderRange?: { fromDate: string; toDate: string }, background=false) {
     const token = window.localStorage.getItem(TOKEN_KEY) || sessionToken;
     if (!user || !token) return;
+    if(background&&(snapshotLoading.current||snapshotFetch.current||Date.now()<snapshotRetryAfter.current))return;
+    snapshotFetch.current?.abort();const controller=new AbortController();snapshotFetch.current=controller;
     if (orderRange) snapshotOrderRange.current = orderRange;
     const activeOrderRange = snapshotOrderRange.current;
     try {
       const { data } = await api.get<AppSnapshot>("/snapshot", {
         headers: { authorization: `Bearer ${token}` },
+        signal:controller.signal,
         params: activeOrderRange ? { ordersFrom: activeOrderRange.fromDate, ordersTo: activeOrderRange.toDate } : undefined
       });
+      if(controller.signal.aborted||window.localStorage.getItem(TOKEN_KEY)!==token)return;
+      snapshotRetryAfter.current=0;
       // Loading historical dates must not announce existing orders as new.
       if (orderRange && orderNotificationBaseline.current) {
         for (const order of data.salesOrders) orderNotificationBaseline.current.add(`Sales:${orderPublicId(order)}`);
@@ -591,18 +614,21 @@ function App() {
       }
       setSnapshot(data);
     } catch (submitError) {
-      clearSessionState(setCurrentUser, setSessionToken, setSnapshot);
-      setError(axios.isAxiosError(submitError) ? String(submitError.response?.data?.message || submitError.message || "Unable to restore session.") : "Unable to restore session.");
-    }
+      if(controller.signal.aborted||axios.isCancel(submitError))return;
+      snapshotRetryAfter.current=Date.now()+60000;
+      if(axios.isAxiosError(submitError)&&[401,403].includes(submitError.response?.status||0))clearSessionState(setCurrentUser, setSessionToken, setSnapshot);
+      if(!background)setError(axios.isAxiosError(submitError) ? String(submitError.response?.data?.message || submitError.message || "Unable to refresh. Your last loaded records are retained.") : "Unable to refresh. Your last loaded records are retained.");
+    } finally {if(snapshotFetch.current===controller)snapshotFetch.current=null;}
   }
 
   useEffect(() => {
-    if (!currentUser || !sessionToken) return;
+    if (!currentUser || !sessionToken || ["SalesStatus","SalesAnalytics","UatTester"].includes(activeView)) return;
+    const delay=["CurrentDelivery","WarehouseDispatch","Receipts","ReturnReceiving"].includes(activeView)?30000:60000;
     const timer = window.setInterval(() => {
-      if (document.visibilityState === "visible") void refresh();
-    }, 12_000);
+      if (document.visibilityState === "visible"&&navigator.onLine!==false) void refresh(currentUser,undefined,true);
+    }, delay);
     return () => window.clearInterval(timer);
-  }, [currentUser, sessionToken]);
+  }, [currentUser, sessionToken,activeView]);
 
   useEffect(() => {
     if (!snapshot) return;
@@ -628,11 +654,11 @@ function App() {
 
   useEffect(() => {
     if (!currentUser || isGenesisOperator(currentUser) || typeof Notification === "undefined" || Notification.permission !== "default") return;
-    if (window.localStorage.getItem("aapoorti-notification-prompt-dismissed") !== "1") setNotificationPromptOpen(true);
+    if (!isNativeApp()&&window.localStorage.getItem("aapoorti-notification-prompt-dismissed") !== "1") setNotificationPromptOpen(true);
   }, [currentUser]);
 
   async function requestAppNotifications() {
-    if (typeof Notification === "undefined") return;
+    if (isNativeApp() || typeof Notification === "undefined") return;
     const permission = await Notification.requestPermission();
     setNotificationPromptOpen(false);
     window.localStorage.setItem("aapoorti-notification-prompt-dismissed", "1");
@@ -644,7 +670,7 @@ function App() {
   }
 
   async function subscribeToPushNotifications() {
-    if (isGenesisOperator(currentUser) || !sessionToken || typeof Notification === "undefined" || Notification.permission !== "granted" || !("serviceWorker" in navigator)) return;
+    if (isNativeApp() || isGenesisOperator(currentUser) || !sessionToken || typeof Notification === "undefined" || Notification.permission !== "granted" || !("serviceWorker" in navigator)) return;
     const { data } = await api.get<{ publicKey: string }>("/push/config", { headers: { authorization: `Bearer ${sessionToken}` } });
     if (!data.publicKey) return;
     const registration = await navigator.serviceWorker.ready;
@@ -693,6 +719,7 @@ function App() {
 
   async function post(path: string, body: object, success: string, onSuccess?: () => void) {
     if (!currentUser || !sessionToken) return false;
+    snapshotFetch.current?.abort();snapshotFetch.current=null;
     setLoading(true);
     setError("");
     setMessage("");
@@ -714,6 +741,7 @@ function App() {
 
   async function patch(path: string, body: object, success: string, onSuccess?: () => void) {
     if (!currentUser || !sessionToken) return false;
+    snapshotFetch.current?.abort();snapshotFetch.current=null;
     setLoading(true);
     setError("");
     setMessage("");
@@ -735,6 +763,7 @@ function App() {
 
   async function remove(path: string, success: string) {
     if (!currentUser || !sessionToken) return;
+    snapshotFetch.current?.abort();snapshotFetch.current=null;
     setLoading(true);
     setError("");
     setMessage("");
@@ -753,6 +782,7 @@ function App() {
 
   async function uploadFile(path: string, fieldName: string, file: File, successMessage: string) {
     if (!currentUser || !sessionToken) return null;
+    snapshotFetch.current?.abort();snapshotFetch.current=null;
     setLoading(true);
     setError("");
     setMessage("");
@@ -774,6 +804,7 @@ function App() {
 
   async function createPartyRecord(body: Omit<Counterparty, "id" | "createdBy" | "createdAt">) {
     if (!currentUser || !sessionToken) return null;
+    snapshotFetch.current?.abort();snapshotFetch.current=null;
     setLoading(true);
     setError("");
     setMessage("");
@@ -823,7 +854,9 @@ function App() {
     }
   }
 
+  useEffect(()=>{const back=(event:Event)=>{if(activeView!=='Overview'){event.preventDefault();navigateToView('Overview');}};window.addEventListener('bconnect-native-back',back);return()=>window.removeEventListener('bconnect-native-back',back);},[activeView,purchaseEditorDirty,salesEditorDirty]);
   async function doLogout() {
+    clearWorkflowSelections();
     if (sessionToken) {
       try {
         await api.post("/auth/logout", null, { headers: { authorization: `Bearer ${sessionToken}` } });
@@ -881,7 +914,8 @@ function App() {
               <button className="primary-button" type="submit" disabled={loading}>{loading ? "Signing in..." : "Login"}</button>
             </form>
           </section>
-          {isOffline ? <div className="offline-pill" role="status">Offline mode</div> : null}
+          <WorkflowBlockedDialog/>
+      {isOffline ? <div className="offline-pill" role="status">Offline mode</div> : null}
           {showIosInstallGuide ? <IosInstallGuide browserName={iosBrowser} onClose={() => setShowIosInstallGuide(false)} /> : null}
           <footer className="login-footer">Powered by OPAS</footer>
         </section>
@@ -904,20 +938,22 @@ function App() {
   const isWarehouseOnly = currentRoles.includes("Warehouse Manager") && !currentRoles.some((role) => role === "Admin" || role === "Accounts" || role === "Purchaser" || role === "Sales");
   const isDeliveryManager = currentRoles.includes("Delivery Manager");
   const isDeliveryOnly = isDeliveryExecutive(currentUser) && currentRoles.every((role) => ["In Delivery", "Out Delivery", "Delivery", "Collection Agent"].includes(role));
+  const isOperationsHomeUser = isWarehouseOnly || isDeliveryOnly || (isCollectionAgent&&!isAdminUser&&!isAccountsUser&&!currentRoles.includes("Sales")&&!currentRoles.includes("Purchaser"));
   const forceSimpleMode = shouldForceSimpleMode(currentUser);
   const effectiveSimpleMode = forceSimpleMode ? true : simpleMode;
-  const visibleViews = getVisibleViewsForMode(currentUser, effectiveSimpleMode);
+  const visibleViews = Array.from(new Set([...getVisibleViewsForMode(currentUser, effectiveSimpleMode), ...(!isGenesisOperator(currentUser)?["UatTester" as ViewKey]:[])]));
   const safeVisibleViews: ViewKey[] = isWhatsAppWorkspaceUser ? ["WhatsApp"] : visibleViews.length > 0 ? visibleViews : ["Overview"];
   const purchaserBottomViews: ViewKey[] = ["Overview", "Purchase", "Purchases"];
-  const salesBottomViews: ViewKey[] = ["Overview", "Sales", "SalesOrders"];
-  const collectionBottomViews: ViewKey[] = ["Overview", "Payments", "SalesOrders"];
-  const deliveryCollectionBottomViews: ViewKey[] = ["Overview", "CurrentDelivery", "NewAssignment", "Payments"];
+  const salesBottomViews: ViewKey[] = ["Overview", "Sales", "SalesOrders", ...(isManagedSalesAccount(currentUser) ? ["SalesReturns" as ViewKey] : [])];
+  const collectionBottomViews: ViewKey[] = ["Overview", "Payments", "SalesReturns"];
+  const deliveryCollectionBottomViews: ViewKey[] = ["Overview", "CurrentDelivery", "NewAssignment", "Payments", "SalesReturns"];
+  const warehouseBottomViews: ViewKey[] = ["Overview","Receipts","WarehouseDispatch","Stock","ReturnReceiving"];
   const accountsBottomViews: ViewKey[] = ["Overview", "Payments", "GoodsWarrants"];
-  const operationalBottomViews: ViewKey[] = currentRoles.includes("Purchaser") && !currentRoles.includes("Sales")
+  const operationalBottomViews: ViewKey[] = isAdminUser ? (["Overview","Purchase","Sales","Payments"] as ViewKey[]).filter(view=>safeVisibleViews.includes(view)) : isWarehouseOnly ? warehouseBottomViews.filter(view=>safeVisibleViews.includes(view)) : currentRoles.includes("Purchaser") && !currentRoles.includes("Sales")
     ? purchaserBottomViews.filter((view) => safeVisibleViews.includes(view))
     : currentRoles.includes("Sales") && !currentRoles.includes("Purchaser")
       ? salesBottomViews.filter((view) => safeVisibleViews.includes(view))
-      : isDeliveryOnly && isCollectionAgent
+      : isDeliveryOnly && isFieldReturnUser(currentUser)
         ? deliveryCollectionBottomViews.filter((view) => safeVisibleViews.includes(view))
       : currentRoles.includes("Collection Agent")
         ? collectionBottomViews.filter((view) => safeVisibleViews.includes(view))
@@ -1458,23 +1494,24 @@ function App() {
   );
 
   return (
-    <main className={`${effectiveSimpleMode ? "app-shell simple-shell" : "app-shell"}${isWhatsAppWorkspaceUser ? " whatsapp-admin-app" : ""}`}>
+    <main className={`${effectiveSimpleMode ? "app-shell simple-shell" : "app-shell"}${isWhatsAppWorkspaceUser ? " whatsapp-admin-app" : ""}${isOperationsHomeUser?" operations-app":""}`}>
       <header className="app-topbar">
         <div className="app-topbar-copy">
           <span className="small-label">{isWhatsAppWorkspaceUser ? "AAPOORTI WHOLESALE" : "B CONNECT"}</span>
           <strong>{isWhatsAppWorkspaceUser ? "WhatsApp Control" : displayLabel(activeView, currentUser)}</strong>
-          <p>{isWhatsAppWorkspaceUser ? "Retailer ordering desk" : effectiveSimpleMode ? "Quick operations mode." : "Detailed operations mode."}</p>
         </div>
         <div className="topbar-logo-orb app-topbar-logo">
           <img src={appLogo} alt="Aapoorti" className="topbar-logo-image" />
         </div>
         <div className="hero-side hero-top-actions">
+          {activeView!=="Overview"?<button type="button" className="ghost-button topbar-home" onClick={()=>navigateToView("Overview")}>Home</button>:null}
+          {!effectiveSimpleMode && !isWhatsAppWorkspaceUser ? <details className="compact-module-menu" onKeyDown={event=>{if(event.key==="Escape"){event.currentTarget.removeAttribute("open"); event.currentTarget.querySelector("summary")?.focus();}}} onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget as Node|null)) event.currentTarget.removeAttribute("open");}}><summary>Modules</summary><nav aria-label="Modules">{safeVisibleViews.filter(view=>view!=="VoiceTrainer").map(view=><button key={view} type="button" aria-current={view===activeView?"page":undefined} onClick={event=>{navigateToView(view); event.currentTarget.closest("details")?.removeAttribute("open");}}>{displayLabel(view,currentUser)}</button>)}</nav></details>:null}
           {(installPrompt || (iosBrowser && !isInstalled)) ? <button className="install-app-button" type="button" onClick={() => void installApp()}>Install App</button> : null}
           {!effectiveSimpleMode && !isWhatsAppWorkspaceUser ? <button className="ghost-button sidebar-toggle" type="button" onClick={() => setSidebarCollapsed((current) => !current)}>
             {sidebarCollapsed ? "Expand Menu" : "Collapse Menu"}
           </button> : null}
           <div className="profile-menu">
-            <button className="profile-button" type="button" onClick={() => setProfileOpen((current) => !current)} aria-label="Open profile">
+            <button className="profile-button" type="button" onClick={() => setProfileOpen((current) => !current)} aria-label="Open profile" aria-expanded={profileOpen}>
               <span className="profile-avatar">{(currentUser.fullName || currentUser.username).slice(0, 1).toUpperCase()}</span>
             </button>
             {profileOpen ? <div className="profile-popover">
@@ -1496,9 +1533,9 @@ function App() {
             </div> : null}
           </div>
         </div>
-        {activeView!=="Overview"?<button type="button" className="ghost-button" onClick={()=>navigateToView("Overview")}>Home / Features</button>:null}
       </header>
 
+      <WorkflowBlockedDialog/>
       {isOffline ? <div className="offline-pill" role="status">Offline mode</div> : null}
       {showIosInstallGuide ? <IosInstallGuide browserName={iosBrowser} onClose={() => setShowIosInstallGuide(false)} /> : null}
       {notificationPromptOpen ? <div className="notification-permission-overlay" role="presentation"><section className="notification-permission-card" role="dialog" aria-modal="true" aria-labelledby="notification-permission-title"><span className="eyebrow">Stay updated</span><h2 id="notification-permission-title">Enable order alerts?</h2><p>New sales, purchase orders and retailer WhatsApp chats will appear as app and desktop notifications.</p><div><button className="primary-button" type="button" onClick={() => void requestAppNotifications()}>Enable notifications</button><button className="ghost-button" type="button" onClick={() => { setNotificationPromptOpen(false); window.localStorage.setItem("aapoorti-notification-prompt-dismissed", "1"); }}>Not now</button></div></section></div> : null}
@@ -1517,24 +1554,33 @@ function App() {
           <div className="sidebar-head"><span className="eyebrow">Role Menu</span><h2>{currentUser.fullName}</h2></div>
           <nav className="side-nav">
             {safeVisibleViews.filter((view) => view !== "VoiceTrainer").map((view) => (
-              <button key={view} type="button" title={displayLabel(view, currentUser)} className={view === activeView ? "tab-button active" : "tab-button"} onClick={() => navigateToView(view)}>
-                <span>{sidebarCollapsed ? <SidebarVectorIcon view={view} /> : displayLabel(view, currentUser)}</span><small>{view}</small>
+              <button key={view} type="button" title={displayLabel(view, currentUser)} aria-current={view === activeView ? "page" : undefined} className={view === activeView ? "tab-button active" : "tab-button"} onClick={() => navigateToView(view)}>
+                <span>{sidebarCollapsed ? <SidebarVectorIcon view={view} /> : displayLabel(view, currentUser)}</span>
               </button>
             ))}
           </nav>
         </aside> : null}
         <div className="content-shell">
-          {activeView==="Overview"?<FeatureCatalogue views={safeVisibleViews} user={currentUser} onOpen={navigateToView}/>:null}
-          {isManagedSalesAccount(currentUser)?<SalesControlCenter user={currentUser} token={sessionToken} snapshot={snapshot} onEdit={id=>void openManagedSalesEditor(id)}/>:null}
-          {!isManagedSalesAccount(currentUser) && !isWhatsAppWorkspaceUser && currentRoles.some(role=>["Admin","Sales","Warehouse Manager"].includes(role)) && ["Overview","SalesOrders","Delivery"].includes(activeView) ? <PackingRegister snapshot={snapshot} sessionToken={sessionToken} /> : null}
-          {!isManagedSalesAccount(currentUser) && !isWhatsAppWorkspaceUser && currentRoles.some(role=>["Admin","Sales","Delivery","Out Delivery","Warehouse Manager"].includes(role)) && ["Overview","SalesOrders","Delivery","CurrentDelivery"].includes(activeView) ? <DeliveryExceptionRegister snapshot={snapshot} sessionToken={sessionToken} currentUser={currentUser} onChanged={()=>void refresh()} /> : null}
-          {!isWhatsAppWorkspaceUser && currentRoles.includes("Purchaser") && ["Overview", "Purchase", "Purchases"].includes(activeView) ? <ShortageRegister snapshot={snapshot} sessionToken={sessionToken} /> : null}
+          {activeView!=="UatTester"&&!isWhatsAppWorkspaceUser&&!isGenesisOperator(currentUser)?<UatGuideBanner token={sessionToken} user={currentUser} onOpen={()=>navigateToView("UatTester")}/>:null}
+          {activeView==="UatTester"?<UatTester token={sessionToken} user={currentUser} onOpen={navigateToView}/>:null}
+          {workflowKind&&workflowId?<WorkflowItem kind={workflowKind} id={workflowId}><p>Opened from WhatsApp. Continue this SO / DCO / case in the matching queue below.</p></WorkflowItem>:null}
+          {(currentRoles.some(role=>role==="Sales"||role==="Warehouse Manager")||isFieldReturnUser(currentUser))?<ReturnTransferNotifications key={sessionToken} token={sessionToken}/>:null}
+          {activeView==="Overview" && !isOperationsHomeUser?<FeatureCatalogue views={safeVisibleViews} user={currentUser} onOpen={navigateToView}/>:null}
+          {isManagedSalesAccount(currentUser) && ["SalesStatus","SalesOrders"].includes(activeView)?<SalesControlCenter user={currentUser} token={sessionToken} snapshot={snapshot} onEdit={id=>void openManagedSalesEditor(id)}/>:null}
+          {!isManagedSalesAccount(currentUser) && !isWhatsAppWorkspaceUser && currentRoles.some(role=>["Admin","Sales","Warehouse Manager"].includes(role)) && !isOperationsHomeUser && ["SalesOrders"].includes(activeView) ? <details className="operations-other-tools"><summary>Packing approvals</summary><PackingRegister snapshot={snapshot} sessionToken={sessionToken} /></details> : null}
+          {(!isManagedSalesAccount(currentUser)||isSalesTeamManager(currentUser)) && !isWhatsAppWorkspaceUser && currentRoles.some(role=>["Admin","Sales","Delivery","Out Delivery","Warehouse Manager"].includes(role)) && (isOperationsHomeUser?["Delivery","CurrentDelivery"]:["SalesReturns","Delivery","CurrentDelivery"]).includes(activeView) ? <details className="operations-other-tools"><summary>Delivery exceptions / approvals</summary><DeliveryExceptionRegister snapshot={snapshot} sessionToken={sessionToken} currentUser={currentUser} onChanged={()=>void refresh()} /></details> : null}
+          {!isWhatsAppWorkspaceUser && currentRoles.includes("Purchaser") && ["Purchases"].includes(activeView) ? <details className="operations-other-tools"><summary>Purchase shortages</summary><ShortageRegister snapshot={snapshot} sessionToken={sessionToken} /></details> : null}
           <Suspense fallback={<div className="panel"><span className="eyebrow">Loading</span><p>Opening workspace…</p></div>}>
+          {currentRoles.includes("Warehouse Manager")&&activeView==="ReturnReceiving"?<details className="operations-other-tools"><summary>Undelivered route returns</summary><DeliveryExceptionRegister snapshot={snapshot} sessionToken={sessionToken} currentUser={currentUser} onChanged={()=>void refresh()}/></details>:null}
+          {((isSalesTeamManager(currentUser)&&activeView==="SalesReturns")||(currentRoles.includes("Warehouse Manager")&&activeView==="ReturnReceiving"))?<ReturnTransfersBoard user={currentUser} token={sessionToken} onStockChanged={()=>void refresh()}/>:null}
+          {activeView==="Overview"&&isOperationsHomeUser?<><OperationsHome snapshot={snapshot} user={currentUser} token={sessionToken} onOpen={navigateToView}/></>:null}
+          {activeView === "ErrorLog" && (isAdminUser||isSalesTeamManager(currentUser))?<ErrorLogBook token={sessionToken}/>:null}
+          {activeView === 'WorkflowTracker' && isAdminUser?<WorkflowTracker token={sessionToken}/>:null}
           {activeView === "SalesPromotions" && isSalesTeamManager(currentUser)?<SpecialPricesManager snapshot={snapshot} token={sessionToken}/>:null}
           {activeView === "SalesStatus" && isManagedSalesAccount(currentUser)?<SalesStatusPage user={currentUser} token={sessionToken}/>:null}
           {activeView === "SalesAnalytics" && isManagedSalesAccount(currentUser) ? <SalesAnalyticsPage snapshot={snapshot} user={currentUser} token={sessionToken}/> : null}
           {activeView === "GenesisBackup" && isAdminUser ? <GenesisBackup user={currentUser} token={sessionToken} /> : null}
-          {!effectiveSimpleMode && activeView === "Overview" ? <section className={isAccountsUser ? "metric-grid metric-collage-grid metric-collage-grid-accounts" : "metric-grid metric-collage-grid"}>
+          {!effectiveSimpleMode && activeView === "Overview" && !isManagedSalesAccount(currentUser) && !isOperationsHomeUser ? <section className={isAccountsUser ? "metric-grid metric-collage-grid metric-collage-grid-accounts" : "metric-grid metric-collage-grid"}>
             {topMetricCards.map((card) => (
               <MetricCard
                 key={card.label}
@@ -1548,8 +1594,9 @@ function App() {
             ))}
           </section> : null}
 
+          {activeView === "Overview" && isManagedSalesAccount(currentUser) && !isSalesTeamManager(currentUser)?<div className="personal-home-analytics"><SalesAnalyticsPage snapshot={snapshot} user={currentUser} token={sessionToken} compact/></div>:null}
           {activeView === "Overview" && isManagedSalesAccount(currentUser) ? <SalesTeamDashboard snapshot={snapshot} user={currentUser} onDateRange={range=>void refresh(currentUser,range)}/> : null}
-          {activeView === "Overview" && !isManagedSalesAccount(currentUser) ? <Overview snapshot={snapshot} currentUser={currentUser} simpleMode={effectiveSimpleMode} onOpen={navigateToView} onOpenQrScanner={() => setScanOverlayOpen(true)} onDownloadSalesDsr={() => downloadHomeDailySalesReportPdf(snapshot, currentUser)} onUploadProof={async (file) => uploadFile("/payments/upload-proof", "proof", file, "Payment proof uploaded.")} onCreatePurchaseAdvance={(body) => post("/payments/purchase-advance", body, "Purchase advance recorded.")} /> : null}
+          {activeView === "Overview" && !isManagedSalesAccount(currentUser) && !isOperationsHomeUser ? <Overview snapshot={snapshot} currentUser={currentUser} simpleMode={effectiveSimpleMode} onOpen={navigateToView} onOpenQrScanner={() => setScanOverlayOpen(true)} onDownloadSalesDsr={() => downloadHomeDailySalesReportPdf(snapshot, currentUser)} onUploadProof={async (file) => uploadFile("/payments/upload-proof", "proof", file, "Payment proof uploaded.")} onCreatePurchaseAdvance={(body) => post("/payments/purchase-advance", body, "Purchase advance recorded.")} /> : null}
           {activeView === "Users" ? <TwoCol left={<Panel title="Create User" eyebrow="Admin"><form className="form-grid" onSubmit={(e) => { e.preventDefault(); void post("/users", { ...userForm, role: userForm.roles[0], roles: userForm.roles }, "User created.", () => setUserForm({ username: "", fullName: "", mobileNumber: "", roles: ["Purchaser"], warehouseIds: [], password: "1234" })); }}><label>Username<input value={userForm.username} onChange={(e) => setUserForm((c) => ({ ...c, username: e.target.value }))} /></label><label>Name<input value={userForm.fullName} onChange={(e) => setUserForm((c) => ({ ...c, fullName: e.target.value }))} /></label><label>Mobile<input value={userForm.mobileNumber} onChange={(e) => setUserForm((c) => ({ ...c, mobileNumber: e.target.value }))} /></label><label>Roles<select multiple value={userForm.roles} onChange={(e) => setUserForm((c) => ({ ...c, roles: Array.from(e.target.selectedOptions).map((option) => option.value as UserRole) }))}>{userRoles.map((role) => <option key={role} value={role}>{role}</option>)}</select></label><label>Warehouses<select multiple value={userForm.warehouseIds} onChange={(e) => setUserForm((c) => ({ ...c, warehouseIds: Array.from(e.target.selectedOptions).map((option) => option.value) }))}>{snapshot.warehouses.map((warehouse) => <option key={warehouse.id} value={warehouse.id}>{warehouse.name}</option>)}</select></label><label>Password<input value={userForm.password} onChange={(e) => setUserForm((c) => ({ ...c, password: e.target.value }))} /></label><button className="primary-button" type="submit">Create user</button></form></Panel>} right={<Panel title="Users" eyebrow="Directory"><DataTable headers={["Username","Name","Roles","Warehouses","Mobile"]} rows={snapshot.users.map((u) => [u.username, u.fullName, (u.roles && u.roles.length > 0 ? u.roles : [u.role]).join(", "), (u.warehouseIds || []).join(", ") || "All", u.mobileNumber])} /></Panel>} /> : null}
           {activeView === "Warehouses" ? <TwoCol left={<Panel title="Create Warehouse" eyebrow="Admin"><form className="form-grid" onSubmit={(e) => { e.preventDefault(); void post("/warehouses", warehouseForm, "Warehouse created.", () => setWarehouseForm({ id: "", name: "", city: "Bhopal", address: "", type: "Warehouse" })); }}><label>Code<input value={warehouseForm.id} onChange={(e) => setWarehouseForm((c) => ({ ...c, id: e.target.value }))} /></label><label>Name<input value={warehouseForm.name} onChange={(e) => setWarehouseForm((c) => ({ ...c, name: e.target.value }))} /></label><label>City<input value={warehouseForm.city} onChange={(e) => setWarehouseForm((c) => ({ ...c, city: e.target.value }))} /></label><label>Type<select value={warehouseForm.type} onChange={(e) => setWarehouseForm((c) => ({ ...c, type: e.target.value as "Warehouse" | "Yard" }))}><option>Warehouse</option><option>Yard</option></select></label><label className="wide-field">Address<input value={warehouseForm.address} onChange={(e) => setWarehouseForm((c) => ({ ...c, address: e.target.value }))} /></label><button className="primary-button" type="submit">Create warehouse</button></form></Panel>} right={<Panel title="Warehouses" eyebrow="Receiving points"><DataTable headers={["Code","Name","City","Type"]} rows={snapshot.warehouses.map((w) => [w.id, w.name, w.city, w.type])} /></Panel>} /> : null}
           {activeView === "Products" ? <ProductAdminView snapshot={snapshot} productForm={productForm} setProductForm={setProductForm} bulkCsv={bulkCsv} setBulkCsv={setBulkCsv} setBulkCsvFile={setBulkCsvFile} onCreate={(body) => post("/products", body, "Product created.")} onUpdate={(sku, body) => patch(`/products/${encodeURIComponent(sku)}`, body, "Product updated.")} onDelete={(sku) => remove(`/products/${encodeURIComponent(sku)}`, "Product deleted.")} onBulkImport={(rows) => post("/products/bulk", { rows }, "CSV products imported.")} onBulkUpload={async () => { if (!bulkCsvFile) { setError("Select a CSV or Excel file first."); return; } const data = await uploadFile("/products/bulk-upload", "csv", bulkCsvFile, "Product file uploaded and imported."); if (data && typeof data === "object" && "products" in data) setSnapshot(data as AppSnapshot); }} /> : null}
@@ -1637,7 +1684,7 @@ function App() {
               setMessage("");
               try {
                 const previousIds = new Set(groupSalesOrders(snapshot.salesOrders).map((group) => group.id));
-                const { data } = await api.post<AppSnapshot>("/sales-orders/cart", { ...salesForm, reservationId:options?.reservationId, allowProbationarySale: Boolean(options?.allowProbationarySale), lines: lines.map((line) => ({ productSku: line.productSku, quantity: Number(line.quantity), specialPriceId:line.specialPriceId, rate: Number(line.rate), cdTodRate: Number(line.cdTodRate || 0), cdAmount: Number(line.cdAmount || 0), todAmount: Number(line.todAmount || 0), taxableAmount: Number(line.taxableAmount || 0), gstRate: line.gstRate === "NA" ? 0 : Number(line.gstRate || 0), gstAmount: Number(line.gstAmount || 0), taxMode: line.taxMode === "NA" ? "Exclusive" : line.taxMode, minimumAllowedRate: Number(line.minimumAllowedRate || 0), availableStockAtOrder: Number(line.availableStockAtOrder || 0), priceApprovalRequested: Boolean(line.priceApprovalRequested), stockApprovalRequested: Boolean(line.stockApprovalRequested), note: line.note || salesForm.note })), cashTiming: salesForm.paymentMode === "Cash" ? salesForm.cashTiming : undefined, advancePayment, operationDate: operationDate || undefined }, {
+                const { data } = await api.post<AppSnapshot>("/sales-orders/cart", { ...salesForm, collectorUsername:options?.collectorUsername, reservationId:options?.reservationId, allowProbationarySale: Boolean(options?.allowProbationarySale), lines: lines.map((line) => ({ productSku: line.productSku, quantity: Number(line.quantity), specialPriceId:line.specialPriceId, rate: Number(line.rate), cdTodRate: Number(line.cdTodRate || 0), cdAmount: Number(line.cdAmount || 0), todAmount: Number(line.todAmount || 0), taxableAmount: Number(line.taxableAmount || 0), gstRate: line.gstRate === "NA" ? 0 : Number(line.gstRate || 0), gstAmount: Number(line.gstAmount || 0), taxMode: line.taxMode === "NA" ? "Exclusive" : line.taxMode, minimumAllowedRate: Number(line.minimumAllowedRate || 0), availableStockAtOrder: Number(line.availableStockAtOrder || 0), priceApprovalRequested: Boolean(line.priceApprovalRequested), stockApprovalRequested: Boolean(line.stockApprovalRequested), note: line.note || salesForm.note })), cashTiming: salesForm.paymentMode === "Cash" ? salesForm.cashTiming : undefined, advancePayment, operationDate: operationDate || undefined }, {
                   headers: { authorization: `Bearer ${sessionToken}` }
                 });
                 setSnapshot(data);
@@ -1655,7 +1702,7 @@ function App() {
             rightPanel={null}
           />)) : null}
           {activeView === "SalesOrders" ? ((isDataAnalyst || isAccountsUser) ? <AnalystSalesView snapshot={snapshot} orders={salesOrdersView} onLoadDateRange={(range) => void refresh(currentUser, range)} /> : <SalesOrderSummary snapshot={snapshot} currentUser={currentUser} orders={salesOrdersView.filter((order) => isAdminUser || isCollectionAgent || isSalesTeamManager(currentUser) || order.salesmanId === currentUser.id || order.salesmanName === currentUser.fullName)} onUpdateSo={(orderId) => {void openManagedSalesEditor(orderId);}} onCreatePayment={(body) => post("/payments", body, "Collection saved for accounts reconciliation.")} onTagCollectionAgent={(orderId, assignedTo) => post("/notes", { entityType: "Sales Order", entityId: orderId, note: `Collection assignment: ${assignedTo}`, visibility: "Operational" }, "Collection agent tagged.")} onLogCollectionNote={(orderId, note) => post("/notes", { entityType: "Sales Order", entityId: orderId, note, visibility: "Operational" }, "Collection override logged.")} onOpenStatus={(target) => openOrderStatus(target)} onLoadDateRange={(range) => void refresh(currentUser, range)} />) : null}
-          {activeView === "SalesReturns" ? <ReturnsWorkspace
+          {activeView === "SalesReturns" && !isSalesTeamManager(currentUser) ? ((isManagedSalesAccount(currentUser)||isFieldReturnUser(currentUser)) && !isSalesTeamManager(currentUser) ? <SalesReturnWorkspace snapshot={snapshot} user={currentUser} token={sessionToken} onSubmit={async body=>{await api.post("/sales-return-transfers",body,{headers:{authorization:"Bearer "+sessionToken}});return true;}}/> : <ReturnsWorkspace
             side="Sales"
             snapshot={snapshot}
             currentUser={currentUser}
@@ -1664,13 +1711,13 @@ function App() {
             products={applyWarehouseScope ? snapshot.products.filter((product) => product.allowedWarehouseIds.some((id) => warehouseScope.has(id))) : snapshot.products}
             onUploadProof={(file) => uploadFile("/returns/upload-proof", "returnProof", file, "Return proof uploaded.")}
             onSubmit={(body) => post("/sales-returns", body, "Sales return saved.")}
-          /> : null}
+          />) : null}
           {activeView === "WhatsApp" ? (hasWhatsAppPilotAccess
             ? <WhatsAppRetailerHub snapshot={snapshot} currentUser={currentUser} sessionToken={sessionToken} onMessage={setMessage} onError={setError} onSnapshot={setSnapshot} dedicatedWorkspace={isWhatsAppWorkspaceUser} workspace="operations" />
             : <WhatsAppComingSoon />) : null}
           {activeView === "Marketing" ? <WhatsAppRetailerHub snapshot={snapshot} currentUser={currentUser} sessionToken={sessionToken} onMessage={setMessage} onError={setError} onSnapshot={setSnapshot} workspace="marketing" /> : null}
           {activeView === "Payments" ? (
-            isAdminUser ? (
+            isOperationsHomeUser&&isFieldReturnUser(currentUser)?<CollectionDesk token={sessionToken} user={currentUser} onReturn={()=>setActiveView("SalesReturns")} collectionContent={<RetailerFinance sessionToken={sessionToken} roles={currentRoles} admin={false} collectionOnly onUploadProof={file=>uploadFile("/payments/upload-proof","proof",file,"Payment proof uploaded.")}/>}/>:isSalesTeamManager(currentUser)?<CollectionDesk token={sessionToken} user={currentUser} onReturn={()=>setActiveView("SalesReturns")} collectionTitle="Collections / refunds" collectionContent={<RetailerFinance sessionToken={sessionToken} roles={currentRoles}/>}/>:isAdminUser ? (
               <Panel title="Payment Details" eyebrow="Admin view"><DataTable headers={["Payment","Side","Order","Mode","Reference","Status"]} rows={snapshot.payments.map((p) => [p.id, p.side, p.linkedOrderId, p.mode, p.referenceNumber || "-", p.verificationStatus])} /></Panel>
             ) : isPurchaserOnly ? (
               <PurchaserPaymentsView
@@ -1730,14 +1777,10 @@ function App() {
               />
             ) : null
           ) : null}
-          {!isManagedSalesAccount(currentUser) && !isWhatsAppWorkspaceUser && currentRoles.some(r=>["Admin","Sales","Accounts","Delivery","Out Delivery","Collection Agent"].includes(r)) && ["Overview","Ledger","CurrentDelivery"].includes(activeView) ? <RetailerFinance sessionToken={sessionToken} roles={currentRoles} admin={currentRoles.includes("Admin")}/>:null}
+          {!isOperationsHomeUser && !isManagedSalesAccount(currentUser) && !isWhatsAppWorkspaceUser && currentRoles.some(r=>["Admin","Sales","Accounts","Delivery","Out Delivery","Collection Agent"].includes(r)) && ["Payments"].includes(activeView) ? <details className="operations-other-tools"><summary>Retailer collections / refunds</summary><RetailerFinance sessionToken={sessionToken} roles={currentRoles} admin={currentRoles.includes("Admin")}/></details>:null}
           {activeView === "Ledger" ? (isAccountsUser ? <AccountsLedgerWorkspace snapshot={snapshot} /> : <TwoCol left={<Panel title="Ledger" eyebrow="Accounts visibility"><DataTable headers={["ID","Side","Order","Party","Goods","Paid","Pending"]} rows={snapshot.ledgerEntries.map((l) => [l.id, l.side, l.linkedOrderId, l.partyName, l.goodsValue, l.paidAmount, l.pendingAmount])} /></Panel>} right={<Panel title="Order Financial State" eyebrow="Pending vs settled"><DataTable headers={["Purchase/Sales","ID","Status"]} rows={[...groupPurchaseRows(snapshot.purchaseOrders).map((row) => ["Purchase", row[0], row[6]]), ...groupSalesRows(snapshot.salesOrders).map((row) => ["Sales", row[0], row[6]])]} /></Panel>} />) : null}
-          {activeView === "Stock" ? (
-            isDataAnalyst ? <AnalystInventoryView snapshot={snapshot} /> :
-            <><StockWorkspace snapshot={snapshot} token={sessionToken} onRefresh={() => refresh()} />
-            {isWarehouseOnly || currentRoles.includes("Warehouse Manager") ? (
-              <details className="stock-more-filters"><summary>Warehouse dispatch controls</summary>
-              <WarehouseOperationsViewV2
+          {activeView === "Stock" ? (isDataAnalyst?<AnalystInventoryView snapshot={snapshot}/>:<StockWorkspace salesOnly={currentRoles.includes("Sales")&&!isSalesTeamManager(currentUser)} snapshot={snapshot} token={sessionToken} onRefresh={()=>refresh()}/>) : null}
+          {activeView === "WarehouseDispatch" && currentRoles.includes("Warehouse Manager")?<WarehouseDispatchDesk snapshot={snapshot} token={sessionToken}><WarehouseOperationsViewV2
                 snapshot={snapshot}
                 currentUser={currentUser}
                 onUploadProof={async (file) => uploadFile("/receipt-checks/upload-proof", "receiptProof", file, "Weighing proof uploaded.")}
@@ -1749,11 +1792,9 @@ function App() {
                 onCreateDeliveryTask={(body) => post("/delivery-tasks", body, "Delivery task assigned.")}
                 onMergeDeliveryTasks={(body) => post("/delivery-tasks/merge", body, "Outbound deliveries merged.")}
                 onCreateConsignment={(body) => post("/delivery-consignments", body, "Consignment created.")}
+                canManageDeliveryTagging={true}
                 screen="out"
-              />
-              </details>
-            ) : null}</>
-          ) : null}
+              /></WarehouseDispatchDesk>:null}
           {activeView === "Delivery" || activeView === "CurrentDelivery" || activeView === "NewAssignment" ? (
             isAdminUser ? (
               <Panel title="Delivery Details" eyebrow="Admin view"><DataTable headers={["ID","Side","Orders","Assigned","Mode","Status"]} rows={snapshot.deliveryTasks.map((d) => [d.id, d.side, d.linkedOrderIds.join(", "), d.assignedTo, d.mode, d.status])} /></Panel>
@@ -1762,7 +1803,7 @@ function App() {
                 snapshot={snapshot}
                 currentUser={currentUser}
                 initialTab={activeView === "NewAssignment" ? "new" : "current"}
-                showInternalTabs={false}
+                showInternalTabs={true}
                 onUploadProof={async (file) => uploadFile("/delivery-tasks/upload-proof", "deliveryProof", file, "Delivery proof uploaded.")}
                 onUpdateTask={async (id, body) => { await patch(`/delivery-tasks/${id}`, body, "Delivery task updated."); }}
                 onCreatePayment={(body) => post("/payments", body, "Collection recorded.")}
@@ -1848,7 +1889,7 @@ function App() {
         <button type="button" className={activeView === "Delivery" && deliveryManagerScreen === "home" ? "tab-button active" : "tab-button"} onClick={() => { setDeliveryManagerScreen("home"); setActiveView("Delivery"); }}><span className="dock-icon"><SidebarVectorIcon view="Overview" /></span><span className="dock-label">Home</span>{deliveryManagerHomePendingCount > 0 ? <span className="dock-badge">{deliveryManagerHomePendingCount}</span> : null}</button>
         <button type="button" className={activeView === "Delivery" && deliveryManagerScreen === "in" ? "tab-button active" : "tab-button"} onClick={() => { setDeliveryManagerScreen("in"); setActiveView("Delivery"); }}><span className="dock-icon"><SidebarVectorIcon view="Purchase" /></span><span className="dock-label">Inbound</span>{deliveryManagerInboundPendingCount > 0 ? <span className="dock-badge">{deliveryManagerInboundPendingCount}</span> : null}</button>
         <button type="button" className={activeView === "Delivery" && deliveryManagerScreen === "out" ? "tab-button active" : "tab-button"} onClick={() => { setDeliveryManagerScreen("out"); setActiveView("Delivery"); }}><span className="dock-icon"><SidebarVectorIcon view="Sales" /></span><span className="dock-label">Dispatch</span>{deliveryManagerDispatchPendingCount > 0 ? <span className="dock-badge">{deliveryManagerDispatchPendingCount}</span> : null}</button>
-      </nav> : <nav className={`${effectiveSimpleMode ? "mobile-tab-bar simple-tab-bar app-dock" : "mobile-tab-bar app-dock"}${bottomNavViews.length > 3 ? " four-tab-bar" : ""}`} aria-label="Primary navigation">{bottomNavViews.map((view) => {
+      </nav> : <nav className={`${effectiveSimpleMode ? "mobile-tab-bar simple-tab-bar app-dock" : "mobile-tab-bar app-dock"}${bottomNavViews.length > 3 ? " four-tab-bar" : ""}`} aria-label="Primary navigation" style={{"--dock-columns":bottomNavViews.length} as React.CSSProperties}>{bottomNavViews.map((view) => {
         const count = view === "Purchase" || view === "Purchases"
           ? purchaserOrderCount
           : view === "Sales" || view === "SalesOrders"
@@ -1868,3 +1909,4 @@ function App() {
 }
 
 export default App;
+import {WorkflowTracker} from './features/admin/WorkflowTracker';

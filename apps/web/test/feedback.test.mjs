@@ -100,6 +100,23 @@ test("shared notifications validate fields, survive portals and handle API outco
     assert.equal(form.querySelector('[data-product-sku="SKU-TWO"] input').getAttribute("aria-invalid"), "true");
     await act(async () => clear());
   });
+  await t.test("background API failures still show a toast without marking the last clicked action", async () => {
+    const api = axios.create({ adapter: async (config) => {throw new AxiosError("Load failed", "ERR_BAD_RESPONSE", config, undefined, {status:503,data:{message:"Stock could not load"},config,headers:{},statusText:"Unavailable"});} });
+    feedback.installApiFeedback(api);const previous=button.dataset.validationError;
+    await act(async()=>{click();await api.get('/snapshot').catch(()=>{});});
+    assert.match(document.querySelector('[role="alert"]').textContent,/Stock could not load/);
+    assert.equal(button.dataset.validationError,previous);await act(async()=>clear());
+  });
+  await t.test("runtime failures and unhandled rejections show deduplicated screen toasts", async () => {
+    await act(async()=>{window.dispatchEvent(new dom.window.ErrorEvent('error',{message:'Internal stack details'}));window.dispatchEvent(new dom.window.ErrorEvent('error',{message:'Internal stack details'}));});
+    assert.equal(document.querySelectorAll('[role="alert"]').length,1);assert.match(document.querySelector('[role="alert"]').textContent,/Something went wrong/);assert.ok(!document.querySelector('[role="alert"]').textContent.includes('Internal stack'));
+    await act(async()=>clear());const event=new dom.window.Event('unhandledrejection');Object.defineProperty(event,'reason',{value:new Error('The upload could not finish')});await act(async()=>window.dispatchEvent(event));assert.match(document.querySelector('[role="alert"]').textContent,/upload could not finish/);await act(async()=>clear());
+  });
+  await t.test("server errors keep one audit ID instead of duplicating the API record in frontend logs",async()=>{
+    const id=window.crypto.randomUUID(),audits=[];const listener=event=>audits.push(event.detail);window.addEventListener('aapoorti:error-audit',listener);
+    const api=axios.create({adapter:async config=>{throw new AxiosError('Denied','ERR_BAD_RESPONSE',config,undefined,{status:403,data:{message:'Audit test permission denied'},config,headers:{'x-error-id':id},statusText:'Forbidden'});}});feedback.installApiFeedback(api);
+    await act(async()=>{await api.get('/sales-controls/status').catch(()=>{});feedback.notify('Audit test permission denied','error');});assert.equal(audits.length,0);assert.match(document.querySelector('.feedback-error-id').textContent,new RegExp(id));await act(async()=>clear());window.removeEventListener('aapoorti:error-audit',listener);
+  });
   await t.test("local feedback state announces repeated errors without requiring a page change", async () => {
     let report;
     function LocalForm() {

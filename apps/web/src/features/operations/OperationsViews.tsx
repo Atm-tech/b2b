@@ -1,3 +1,9 @@
+import {CopyOrderReference} from "../../components/CopyOrderReference";
+import {PendingAge,usePendingClock} from "../../components/PendingAge";
+import {deliveryOrderDates,deliveryPendingSince,oldestFirst,pendingAge} from "../../utils/pendingAge";
+import {currentDevicePosition} from "../../app/nativeRuntime";
+import {WorkflowItem} from "../../components/WorkflowItem";
+import {PaginatedList} from "../../components/PaginatedList";
 import { notify } from "../../app/feedback";
 import type {
 AppSnapshot,
@@ -12,12 +18,14 @@ SalesOrder,
 SalesStatus
 } from "@aapoorti-b2b/domain";
 import type { ChangeEvent } from "react";
-import { useEffect,useState } from "react";
+import { useEffect,useMemo,useState } from "react";
 import { renderWarehouseOptions } from "../../app/formOptions";
 import { LabelWithBadge,Panel } from "../../components/ui";
 
 import {
 API_BASE,
+selectWorkflowInApp,
+deliveryTasksForUser,
 consignmentExportHeaders,
 consignmentExportRows,
 countGroupedOrders,
@@ -81,6 +89,7 @@ export function WarehouseOperationsView({
   onCreateDeliveryTask: (body: { side: DeliveryTask["side"]; linkedOrderId: string; linkedOrderIds: string[]; mode: DeliveryTask["mode"]; transportType?: DeliveryTask["transportType"]; vehicleNumber?: string; freightAmount?: number; from: string; to: string; assignedTo: string; routeHint?: string; routeStops?: DeliveryTask["routeStops"]; paymentAction: DeliveryTask["paymentAction"]; cashCollectionRequired: boolean; status: DeliveryTask["status"] }) => Promise<boolean | void>;
   onCreateConsignment: (body: { docketIds: string[]; warehouseId: string; assignedTo: string; status: string }) => Promise<boolean | void>;
 }) {
+  const now=usePendingClock();
   const incomingOrders = snapshot.purchaseOrders.filter((item) => item.status !== "Received" && item.status !== "Closed").sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
   const outgoingOrders = snapshot.salesOrders.filter((item) => item.status === "Booked" || item.status === "Ready for Dispatch" || item.status === "Pending Pickup" || item.status === "Out for Delivery").sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
   const incomingOrderGroups = Array.from(incomingOrders.reduce((groups, order) => {
@@ -131,7 +140,7 @@ export function WarehouseOperationsView({
             return <article className="list-card payment-update-card" key={group.id}>
               <div className="payment-update-head">
                 <div>
-                  <strong>{group.id}</strong>
+                  <strong><CopyOrderReference value={group.id} showButton={false}/></strong><PendingAge since={group.lines.map(line=>line.createdAt).sort(oldestFirst)[0]} now={now}/>
                   <p>{order.supplierName} · {order.productSku} · {order.warehouseId}</p>
                 </div>
                 <span className="status-pill status-pending">{group.lines.some((order) => order.status === "Partially Received") ? "Partially Received" : first.status}</span>
@@ -145,7 +154,7 @@ export function WarehouseOperationsView({
               <div className="payment-card-actions top-gap">
                 <button className="ghost-button" type="button" onClick={() => setExpandedIncomingIds((current) => ({ ...current, [group.id]: !expanded }))}>{expanded ? "Close lines" : "Open lines"}</button>
               </div>
-              {expanded ? <div className="stack-list top-gap">{group.lines.map((line) => <div className="list-card" key={line.id}><strong>{productNameBySku(snapshot.products, line.productSku)}</strong><p>Pending {Math.max(line.quantityOrdered - line.quantityReceived, 0)} · Expected {line.expectedWeightKg} kg · Amount {line.totalAmount}</p></div>)}</div> : null}
+              {expanded ? <div className="stack-list top-gap"><CopyOrderReference value={group.id}/> {group.lines.map((line) => <div className="list-card" key={line.id}><strong>{productNameBySku(snapshot.products, line.productSku)}</strong><p>Pending {Math.max(line.quantityOrdered - line.quantityReceived, 0)} · Expected {line.expectedWeightKg} kg · Amount {line.totalAmount}</p></div>)}</div> : null}
               {!expanded ? <form className="form-grid top-gap" onSubmit={async (event) => {
                 event.preventDefault();
                 const receivedQuantity = Number(draft.receivedQuantity || 0);
@@ -178,7 +187,7 @@ export function WarehouseOperationsView({
       </Panel>
       <Panel title="Outgoing Orders" eyebrow="Payment check before release">
         <div className="stack-list payment-update-list">
-          {outgoingOrders.length === 0 ? <div className="empty-card">No outgoing orders pending.</div> : outgoingOrders.map((order) => {
+          {outgoingOrders.length === 0 ? <div className="empty-card">No outgoing orders pending.</div> : <PaginatedList items={outgoingOrders} getKey={item=>String(item.id)} searchable={false} renderItem={(order) => {
             const paymentPending = snapshot.ledgerEntries.find((item) => item.side === "Sales" && item.linkedOrderId === orderPublicId(order))?.pendingAmount ?? order.totalAmount;
             const deliveryCollectsCash = order.paymentMode === "Cash" && order.cashTiming === "At Delivery";
             const hasVerifiedPayment = snapshot.payments.some((item) => item.side === "Sales" && item.linkedOrderId === orderPublicId(order) && item.verificationStatus === "Verified");
@@ -209,7 +218,7 @@ export function WarehouseOperationsView({
                 <button className="primary-button" type="button" onClick={() => void onUpdateSalesOrder(order.id, { rate: order.rate, paymentMode: order.paymentMode, cashTiming: order.cashTiming, deliveryMode: order.deliveryMode, note: `${order.note || ""} Handed over by warehouse.`.trim(), status: "Delivered", containerWeightKg: Number(draft.containerWeightKg || 0), weighingProofName: draft.weighingProofName || undefined })}>Finalize delivered</button>
               </div>
             </article>;
-          })}
+          }}/>}
         </div>
       </Panel>
       <Panel title="Dockets and Consignment" eyebrow="Bundle multiple shop dockets">
@@ -363,6 +372,10 @@ export function WarehouseOperationsViewV2({
   const [inboundDateOpen, setInboundDateOpen] = useState(false);
   const [inboundCustomFromDraft, setInboundCustomFromDraft] = useState(indiaDateKey());
   const [inboundCustomToDraft, setInboundCustomToDraft] = useState(indiaDateKey());
+  useEffect(()=>{const reset=(event:Event)=>{const {kind,id}=(event as CustomEvent).detail;if(!String(kind).startsWith('warehouse-'))return;const task=snapshot.deliveryTasks.find(t=>t.id===id||t.consignmentId===id);const roots=new Set([id,...(task?[task.id,task.consignmentId||'',...task.linkedOrderIds,...task.routeStops.map(st=>st.orderId)]:[])]);const ids=new Set([...roots,...snapshot.purchaseOrders.filter(o=>roots.has(o.cartId||o.id)).map(o=>o.id),...snapshot.salesOrders.filter(o=>roots.has(o.cartId||o.id)).map(o=>o.id)]);const clean=<T,>(value:Record<string,T>)=>Object.fromEntries(Object.entries(value).filter(([key])=>!ids.has(key)&&![...roots].some(root=>root&&key.startsWith(root+':'))));
+    setIncomingDrafts(clean);setOutgoingDrafts(clean);setReceiveSummaryDrafts(clean);setSendSummaryDrafts(clean);setSelectedReceiveLines(clean);setExpandedReceive(clean);setExpandedSend(clean);
+    setSelectedInboundGroups(v=>v.filter(key=>!ids.has(key)));setSelectedOutboundGroups(v=>v.filter(key=>!ids.has(key)));setConsignmentDraft(v=>({...v,docketIds:v.docketIds.filter(key=>!snapshot.deliveryDockets.some(d=>d.id===key&&ids.has(d.salesOrderId)))}));
+  };window.addEventListener('workflow-channel-reset',reset);return()=>window.removeEventListener('workflow-channel-reset',reset);},[snapshot.purchaseOrders,snapshot.salesOrders,snapshot.deliveryDockets,snapshot.deliveryTasks]);
   const [warehouseCommand, setWarehouseCommand] = useState("");
   const [commandOrderId, setCommandOrderId] = useState("");
   const inboundDeliveryUsers = snapshot.users.filter(isInboundDeliveryUser);
@@ -432,6 +445,9 @@ export function WarehouseOperationsViewV2({
     });
   }, [consignmentDraft.assignedTo, defaultOutboundDeliveryUsername, outboundDeliveryUsers]);
 
+  const now=usePendingClock();
+  const orderDates=useMemo(()=>deliveryOrderDates([...snapshot.salesOrders,...snapshot.purchaseOrders]),[snapshot.salesOrders,snapshot.purchaseOrders]);
+  function taskSince(task:DeliveryTask){return deliveryPendingSince(task,orderDates);}
   const purchaseGroups: PurchaseGroup[] = Array.from(snapshot.purchaseOrders.reduce((groups, order) => {
     const key = orderPublicId(order);
     groups.set(key, [...(groups.get(key) || []), order]);
@@ -509,9 +525,7 @@ export function WarehouseOperationsViewV2({
   const pendingReceiveGroups = purchaseGroups
     .filter((group) => group.lines.some((line) => Math.max(line.quantityOrdered - line.quantityReceived, 0) > 0))
     .sort((left, right) =>
-      Number(paidBeforeReceiving(right)) - Number(paidBeforeReceiving(left))
-      || Number(Boolean(inboundTaskForGroup(left.id))) - Number(Boolean(inboundTaskForGroup(right.id)))
-      || groupDate(left) - groupDate(right)
+      groupDate(left) - groupDate(right)
     );
   const receivedGroups = purchaseGroups
     .filter((group) => purchaseGroupCompleted(group))
@@ -526,28 +540,16 @@ export function WarehouseOperationsViewV2({
     .filter((item) => item.groups.length > 0);
   const plannedInboundDockets = inboundTaskDockets
     .filter((item) => item.task.status === "Planned" && item.groups.some((group) => group.lines.some((line) => Math.max(line.quantityOrdered - line.quantityReceived, 0) > 0)))
-    .sort((left, right) => new Date(left.task.createdAt).getTime() - new Date(right.task.createdAt).getTime());
+    .sort((left, right) => oldestFirst(taskSince(left.task),taskSince(right.task)));
   const completedInboundDockets = inboundTaskDockets
     .filter((item) => inboundTaskMatchesDate(item.groups) && item.groups.every((group) => group.lines.every((line) => Math.max(line.quantityOrdered - line.quantityReceived, 0) <= 0 || line.status === "Closed")))
     .sort((left, right) => new Date(right.task.createdAt).getTime() - new Date(left.task.createdAt).getTime());
   const receivingInboundDockets = inboundTaskDockets
     .filter((item) => item.task.status !== "Planned" && item.task.status !== "Delivered" && item.groups.some((group) => group.lines.some((line) => Math.max(line.quantityOrdered - line.quantityReceived, 0) > 0)))
-    .sort((left, right) => {
-      const leftCompleted = left.groups.every((group) => group.lines.every((line) => Math.max(line.quantityOrdered - line.quantityReceived, 0) <= 0 || line.status === "Closed"));
-      const rightCompleted = right.groups.every((group) => group.lines.every((line) => Math.max(line.quantityOrdered - line.quantityReceived, 0) <= 0 || line.status === "Closed"));
-      const leftReceived = left.groups.some((group) => group.lines.some((line) => line.quantityReceived > 0));
-      const rightReceived = right.groups.some((group) => group.lines.some((line) => line.quantityReceived > 0));
-      return Number(leftCompleted) - Number(rightCompleted)
-        || Number(rightReceived) - Number(leftReceived)
-        || new Date(left.task.createdAt).getTime() - new Date(right.task.createdAt).getTime();
-    });
+    .sort((left, right) => oldestFirst(taskSince(left.task),taskSince(right.task)));
   const baseDirectReceiveGroups = pendingReceiveGroups
     .filter((group) => !groupNeedsPickupTask(group))
-    .sort((left, right) => {
-      const leftReceived = left.lines.some((line) => line.quantityReceived > 0);
-      const rightReceived = right.lines.some((line) => line.quantityReceived > 0);
-      return Number(rightReceived) - Number(leftReceived) || groupDate(left) - groupDate(right);
-    });
+    .sort((left, right) => groupDate(left) - groupDate(right));
   const outgoingOrders = snapshot.salesOrders
     .filter((item) => item.status === "Booked" || item.status === "Ready for Dispatch" || item.status === "Pending Pickup" || item.status === "Out for Delivery" || item.status === "Self Pickup")
     .sort((left, right) => new Date(left.createdAt).getTime() - new Date(right.createdAt).getTime());
@@ -570,10 +572,10 @@ export function WarehouseOperationsViewV2({
   });
   const activeOutboundDockets = outboundTaskDockets
     .filter((item) => item.task.status !== "Planned" && item.task.status !== "Delivered")
-    .sort((left, right) => new Date(left.task.createdAt).getTime() - new Date(right.task.createdAt).getTime());
+    .sort((left, right) => oldestFirst(taskSince(left.task),taskSince(right.task)));
   const plannedOutboundDockets = outboundTaskDockets
     .filter((item) => item.task.status === "Planned")
-    .sort((left, right) => new Date(left.task.createdAt).getTime() - new Date(right.task.createdAt).getTime());
+    .sort((left, right) => oldestFirst(taskSince(left.task),taskSince(right.task)));
   const completedOutboundDockets = outboundTaskDockets
     .filter((item) => item.task.status === "Delivered" && outboundTaskMatchesDate(item.task))
     .sort((left, right) => new Date(right.task.createdAt).getTime() - new Date(left.task.createdAt).getTime());
@@ -915,7 +917,7 @@ export function WarehouseOperationsViewV2({
     return <article className="list-card payment-update-card warehouse-order-card" key={group.id}>
       <button className="warehouse-order-row" type="button" onClick={() => setExpandedReceive((current) => ({ ...current, [group.id]: !expanded }))}>
         <div className="warehouse-order-main">
-          <strong>{group.id}</strong>
+          <strong><CopyOrderReference value={group.id} showButton={false}/></strong>{!received?<PendingAge since={group.lines.map(line=>line.createdAt).sort(oldestFirst)[0]} now={now}/>:null}
           <span>{first.supplierName}</span>
         </div>
         <div className="warehouse-order-meta">
@@ -929,9 +931,9 @@ export function WarehouseOperationsViewV2({
       {needsPickupTask && inboundTask ? <p className="message success">Inbound task: {inboundTask.id} · {inboundTask.assignedTo} · {inboundTask.routeStops.length || 1} pickup stop(s)</p> : null}
       {!needsPickupTask ? <p className="message success">Vendor delivery. Warehouse only needs to receive and check the goods.</p> : null}
       {vendorDeliveryCashAtDelivery && !received ? <p className="message success">Cash payment will close automatically after receive when cash proof is uploaded.</p> : null}
-      {paidBeforeReceiving(group) ? <p className="message success">Payment already settled. Kept on top until receiving is completed.</p> : null}
+      {paidBeforeReceiving(group) ? <p className="message success">Payment settled. Receipt pending.</p> : null}
       {hasPartialFlag(group, received, billDifference) ? <p className="message error">Partial receipt / weight flag raised. Bill difference: {billDifference.toFixed(2)}</p> : null}
-      {expanded ? <div className="stack-list top-gap">
+      {expanded ? <div className="stack-list top-gap"><CopyOrderReference value={group.id}/>
         {renderReceiveGroupLines(group, received)}
         <div className="payment-card-actions">
           <button className="ghost-button" type="button" onClick={() => setExpandedReceiveSummary((current) => ({ ...current, [group.id]: !summaryExpanded }))}>{summaryExpanded ? "Hide summary" : "Show summary"}</button>
@@ -1011,7 +1013,7 @@ export function WarehouseOperationsViewV2({
               <span className={`status-pill ${statusPillClass(vendorReceived ? "Received" : vendorPartial ? "Partially Received" : "Pending")}`}>{vendorReceived ? "Received" : vendorPartial ? "Partially Received" : "Pending"}</span>
             </button>
             {vendorExpanded ? <div className="stack-list top-gap">
-              {paidBeforeReceiving(group) ? <p className="message success">Payment already settled. Kept on top until receiving is completed.</p> : null}
+              {paidBeforeReceiving(group) ? <p className="message success">Payment settled. Receipt pending.</p> : null}
               {renderReceiveGroupLines(group, received, vendorKey, () => {
                 const isNowComplete = group.lines.every((line) => Math.max(line.quantityOrdered - line.quantityReceived, 0) <= 0);
                 if (isNowComplete) {
@@ -1084,7 +1086,7 @@ export function WarehouseOperationsViewV2({
     return <article className="list-card payment-update-card warehouse-order-card" key={group.id}>
       <button className="warehouse-order-row" type="button" onClick={() => setExpandedSend((current) => ({ ...current, [group.id]: !expanded }))}>
         <div className="warehouse-order-main">
-          <strong>{group.id}</strong>
+          <strong><CopyOrderReference value={group.id} showButton={false}/></strong><PendingAge since={group.lines.map(line=>line.createdAt).sort(oldestFirst)[0]} now={now}/>
           <span>{first.shopName}</span>
         </div>
         <div className="warehouse-order-meta">
@@ -1095,7 +1097,7 @@ export function WarehouseOperationsViewV2({
         </div>
         <span className={`status-pill ${statusPillClass(group.lines.some((line) => line.status === "Out for Delivery") ? salesStatusLabel("Out for Delivery") : salesStatusLabel(first.status))}`}>{group.lines.some((line) => line.status === "Out for Delivery") ? salesStatusLabel("Out for Delivery") : salesStatusLabel(first.status)}</span>
       </button>
-      {expanded ? <div className="form-grid top-gap">
+      {expanded ? <div className="form-grid top-gap"><div className="wide-field"><CopyOrderReference value={group.id}/></div>
         <article className="list-card warehouse-summary-card wide-field">
           <strong>SO Dispatch Sheet</strong>
           <div className="payment-meta-grid top-gap">
@@ -1200,7 +1202,7 @@ export function WarehouseOperationsViewV2({
       </button>
       {task.transportType === "External" && task.freightAmount ? <p className="message success">External vehicle {task.vehicleNumber || "Pending"} · Freight {task.freightAmount.toFixed(2)}</p> : null}
       {expanded ? <div className="stack-list top-gap">
-        {groups.map((group) => {
+        {<PaginatedList items={groups} getKey={item=>String(item.id)} searchable={false} renderItem={(group) => {
           const stopKey = `${task.id}:${group.id}`;
           const stopExpanded = expandedSendStop[stopKey] ?? false;
           const first = group.lines[0];
@@ -1220,7 +1222,7 @@ export function WarehouseOperationsViewV2({
             </button>
             {stopExpanded ? renderOutgoingGroup(group, mode) : null}
           </article>;
-        })}
+        }}/>}
       </div> : null}
     </article>;
   }
@@ -1229,7 +1231,8 @@ export function WarehouseOperationsViewV2({
     return Array.from(new Set(selectedDockets.map((docket) => docket.warehouseId).filter(Boolean)));
   }
 
-  function selectOutboundDockets(dockets: DeliveryDocket[]) {
+  async function selectOutboundDockets(dockets: DeliveryDocket[]) {
+    try{for(const docket of dockets){const order=snapshot.salesOrders.find(o=>o.id===docket.salesOrderId);if(order)await selectWorkflowInApp({kind:"warehouse-so",id:order.cartId||order.id});}}catch(e){notify(e instanceof Error?e.message:"Unable to select SOs","error");return;}
     const warehouseId = dockets[0]?.warehouseId || "";
     setConsignmentDraft((current) => ({
       ...current,
@@ -1308,7 +1311,7 @@ export function WarehouseOperationsViewV2({
 
   return (
     <section className="dashboard-grid warehouse-ops">
-      {canManageWarehouseChecks ? <Panel title="Warehouse command" eyebrow="Type IN or OUT, then the last 4 digits of PO / SO">
+      {canManageWarehouseChecks ? <details className="operations-other-tools"><summary>Find by PO / SO number</summary><Panel title="Warehouse command" eyebrow="Type IN or OUT, then the last 4 digits of PO / SO">
         <form className="form-grid" onSubmit={(event) => {
           event.preventDefault();
           const command = warehouseCommand.trim().toLowerCase();
@@ -1337,9 +1340,9 @@ export function WarehouseOperationsViewV2({
             if (activeTab === "in") setExpandedReceive((current) => ({ ...current, [group.id]: true }));
             else setExpandedSend((current) => ({ ...current, [group.id]: true }));
             setWarehouseCommand("");
-          }}><strong>{group.id}</strong><p>{activeTab === "in" ? `${(first as PurchaseOrder).supplierName} · ${group.lines.length} product(s)` : `${(first as SalesOrder).shopName} · ${group.lines.length} product(s)`}</p></button>;
+          }}><strong><CopyOrderReference value={group.id} showButton={false}/></strong><PendingAge since={group.lines.map(line=>line.createdAt).sort(oldestFirst)[0]} now={now}/><p>{activeTab === "in" ? `${(first as PurchaseOrder).supplierName} · ${group.lines.length} product(s)` : `${(first as SalesOrder).shopName} · ${group.lines.length} product(s)`}</p></button>;
         })}</div> : null}
-      </Panel> : null}
+      </Panel></details> : null}
       {screen === "full" ? <Panel title={canManageWarehouseChecks ? "Warehouse" : "Delivery Manager"} eyebrow="Home / In / Out">
         <div className="segmented-tabs">
           <button className={activeTab === "home" ? "tab-button active" : "tab-button"} type="button" onClick={() => setActiveTab("home")}><LabelWithBadge label="Home" count={inboundTotalPendingCount + outboundTotalPendingCount} /></button>
@@ -1370,8 +1373,8 @@ export function WarehouseOperationsViewV2({
         <Panel title={canManageWarehouseChecks ? "Receipts" : "Inbound Routing"} eyebrow={canManageWarehouseChecks ? "Incoming orders" : "Pickup routes"}>
           <div className="segmented-tabs">
             {canManageDeliveryTagging ? <button className={inboundStep === "pickup" ? "tab-button active" : "tab-button"} type="button" onClick={() => setInboundStep("pickup")}><LabelWithBadge label="1. Pickup" count={inboundPickupPendingCount} /></button> : null}
-            {canManageWarehouseChecks ? <button className={inboundStep === "dealer" ? "tab-button active" : "tab-button"} type="button" onClick={() => setInboundStep("dealer")}><LabelWithBadge label={canManageDeliveryTagging ? "2. Dealer" : "1. Dealer"} count={dealerReceiptPendingCount} /></button> : null}
-            {canManageWarehouseChecks ? <button className={inboundStep === "receive" ? "tab-button active" : "tab-button"} type="button" onClick={() => setInboundStep("receive")}><LabelWithBadge label={canManageDeliveryTagging ? "3. Receive" : "2. Receive"} count={inboundReceivePendingCount} /></button> : null}
+            {canManageWarehouseChecks ? <button className={inboundStep === "dealer" ? "tab-button active" : "tab-button"} type="button" onClick={() => setInboundStep("dealer")}><LabelWithBadge label={canManageDeliveryTagging ? "2. Dealer" : "Supplier drop"} count={dealerReceiptPendingCount} /></button> : null}
+            {canManageWarehouseChecks ? <button className={inboundStep === "receive" ? "tab-button active" : "tab-button"} type="button" onClick={() => setInboundStep("receive")}><LabelWithBadge label={canManageDeliveryTagging ? "3. Receive" : "Pickup loads"} count={inboundReceivePendingCount} /></button> : null}
             <button className={inboundStep === "planned" ? "tab-button active" : "tab-button"} type="button" onClick={() => setInboundStep("planned")}><LabelWithBadge label={canManageDeliveryTagging && canManageWarehouseChecks ? "4. Planned" : canManageDeliveryTagging ? "2. Planned" : "3. Planned"} count={inboundPlannedPendingCount} /></button>
             <button className={inboundStep === "completed" ? "tab-button active" : "tab-button"} type="button" onClick={() => setInboundStep("completed")}><LabelWithBadge label={canManageDeliveryTagging && canManageWarehouseChecks ? "5. Completed" : canManageDeliveryTagging ? "3. Completed" : "4. Completed"} count={inboundCompletedCount} /></button>
           </div>
@@ -1450,7 +1453,7 @@ export function WarehouseOperationsViewV2({
                 <input type="checkbox" disabled={submittingInboundTag} checked={selectedInboundGroups.includes(group.id)} onChange={(e) => setSelectedInboundGroups((current) => e.target.checked ? [...new Set([...current, group.id])] : current.filter((item) => item !== group.id))} />
                 <span />
                 <div>
-                  <strong>{group.id}</strong>
+                  <strong><CopyOrderReference value={group.id} showButton={false}/></strong><PendingAge since={group.lines.map(line=>line.createdAt).sort(oldestFirst)[0]} now={now}/>
                   <p>{group.lines[0].supplierName} · {supplierAddress(group)} · {group.lines.length} products · {groupPendingQty(group)} pending · {groupWeight(group, true).toFixed(2)} kg</p>
                 </div>
               </label>)}
@@ -1476,7 +1479,7 @@ export function WarehouseOperationsViewV2({
         </Panel></> : inboundStep === "dealer" ? <>
             <Panel title="Dealer Delivery Receipts" eyebrow="Receive direct vendor drops">
               <div className="warehouse-order-list">
-                {directReceiveGroups.length === 0 ? <div className="empty-card">No dealer-delivery receipts pending.</div> : directReceiveGroups.map((group) => renderReceiveGroup(group, false))}
+                {directReceiveGroups.length === 0 ? <div className="empty-card">No dealer-delivery receipts pending.</div> : <PaginatedList key="directReceiveGroups" items={directReceiveGroups} getKey={group=>group.id} renderItem={group=><WorkflowItem kind="warehouse-po" id={group.id} label={group.lines[0]?.supplierName}>{renderReceiveGroup(group, false)}</WorkflowItem>}/>}
               </div>
             </Panel>
             <div className="payment-card-actions">
@@ -1489,7 +1492,7 @@ export function WarehouseOperationsViewV2({
             <Panel title="Pickup Receipts" eyebrow="Receive tagged self-collection loads">
               <div className="warehouse-order-list">
                 {receivingInboundDockets.length === 0 ? <div className="empty-card">No pickup receipts pending.</div> : <>
-                  {receivingInboundDockets.map((item) => renderReceiveTaskDocket(item.task, false))}
+                  {<PaginatedList key="receivingInboundDockets" items={receivingInboundDockets} getKey={item=>item.task.id} renderItem={item=><WorkflowItem kind="warehouse-dco" id={item.task.id}><PendingAge since={taskSince(item.task)} now={now}/>{renderReceiveTaskDocket(item.task, false)}</WorkflowItem>}/>}
                 </>}
               </div>
             </Panel>
@@ -1500,7 +1503,7 @@ export function WarehouseOperationsViewV2({
             </div>
           </> : inboundStep === "planned" ? <><Panel title="Planned Inbound Dockets" eyebrow="Awaiting delivery start">
             <div className="warehouse-order-list">
-              {plannedInboundDockets.length === 0 ? <div className="empty-card">No planned inbound dockets.</div> : plannedInboundDockets.map((item) => renderReceiveTaskDocket(item.task, false))}
+              {plannedInboundDockets.length === 0 ? <div className="empty-card">No planned inbound dockets.</div> : <PaginatedList key="plannedInboundDockets" items={plannedInboundDockets} getKey={item=>item.task.id} renderItem={item=><WorkflowItem kind="warehouse-dco" id={item.task.id}><PendingAge since={taskSince(item.task)} now={now}/>{renderReceiveTaskDocket(item.task, false)}</WorkflowItem>}/>}
             </div>
             <div className="payment-card-actions top-gap">
               {canManageDeliveryTagging ? <button className="ghost-button" type="button" onClick={() => setInboundStep("pickup")}>Back to pickup</button> : null}
@@ -1516,8 +1519,8 @@ export function WarehouseOperationsViewV2({
             <Panel title="In Completed" eyebrow="Warehouse checked">
               <div className="warehouse-order-list">
                 {receivedGroups.length === 0 && completedInboundDockets.length === 0 ? <div className="empty-card">No completed orders yet.</div> : <>
-                  {completedInboundDockets.map((item) => renderReceiveTaskDocket(item.task, true))}
-                  {receivedGroups.map((group) => renderReceiveGroup(group, true))}
+                  {<PaginatedList key="completedInboundDockets" items={completedInboundDockets} getKey={item=>item.task.id} renderItem={item=>renderReceiveTaskDocket(item.task, true)}/>}
+                  {<PaginatedList key="receivedGroups" items={receivedGroups} getKey={group=>group.id} renderItem={group=>renderReceiveGroup(group, true)}/>}
                 </>}
               </div>
               <div className="payment-card-actions top-gap">
@@ -1560,10 +1563,10 @@ export function WarehouseOperationsViewV2({
       {(screen === "full" ? activeTab === "out" : screen === "out") ? <>
         <Panel title="Dispatches" eyebrow="Outgoing orders">
           <div className="segmented-tabs">
-            {canManageWarehouseChecks ? <button className={outboundStep === "check" ? "tab-button active" : "tab-button"} type="button" onClick={() => setOutboundStep("check")}><LabelWithBadge label="1. Check" count={outboundCheckPendingCount} /></button> : null}
-            {canManageWarehouseChecks ? <button className={outboundStep === "self" ? "tab-button active" : "tab-button"} type="button" onClick={() => setOutboundStep("self")}><LabelWithBadge label="2. Self" count={selfCollectionPendingCount} /></button> : null}
-            {canManageDeliveryTagging ? <button className={outboundStep === "tag" ? "tab-button active" : "tab-button"} type="button" onClick={() => setOutboundStep("tag")}><LabelWithBadge label={canManageWarehouseChecks ? "3. Tag" : "1. Tag"} count={outboundTagPendingCount} /></button> : null}
-            {canManageDeliveryTagging ? <button className={outboundStep === "bundle" ? "tab-button active" : "tab-button"} type="button" onClick={() => setOutboundStep("bundle")}><LabelWithBadge label={canManageWarehouseChecks ? "4. Bundle" : "2. Bundle"} count={outboundBundlePendingCount} /></button> : null}
+            {canManageWarehouseChecks ? <button className={outboundStep === "check" ? "tab-button active" : "tab-button"} type="button" onClick={() => setOutboundStep("check")}><LabelWithBadge label="Check goods" count={outboundCheckPendingCount} /></button> : null}
+            {canManageWarehouseChecks ? <button className={outboundStep === "self" ? "tab-button active" : "tab-button"} type="button" onClick={() => setOutboundStep("self")}><LabelWithBadge label="Customer pickup" count={selfCollectionPendingCount} /></button> : null}
+            {canManageDeliveryTagging ? <button className={outboundStep === "bundle" ? "tab-button active" : "tab-button"} type="button" onClick={() => setOutboundStep("bundle")}><LabelWithBadge label={"Create DCO"} count={outboundBundlePendingCount} /></button> : null}
+            {canManageDeliveryTagging ? <button className={outboundStep === "tag" ? "tab-button active" : "tab-button"} type="button" onClick={() => setOutboundStep("tag")}><LabelWithBadge label={"Assign agent"} count={outboundTagPendingCount} /></button> : null}
             <button className={outboundStep === "planned" ? "tab-button active" : "tab-button"} type="button" onClick={() => setOutboundStep("planned")}><LabelWithBadge label={canManageDeliveryTagging ? (canManageWarehouseChecks ? "5. Planned" : "3. Planned") : "3. Planned"} count={outboundPlannedPendingCount} /></button>
             <button className={outboundStep === "completed" ? "tab-button active" : "tab-button"} type="button" onClick={() => setOutboundStep("completed")}><LabelWithBadge label={canManageDeliveryTagging ? (canManageWarehouseChecks ? "6. Completed" : "4. Completed") : "4. Completed"} count={outboundCompletedCount} /></button>
           </div>
@@ -1584,8 +1587,8 @@ export function WarehouseOperationsViewV2({
           }) ? <p className="message success top-gap">Some customer payments are still pending, but outbound processing is allowed for now.</p> : null}
           <div className="warehouse-order-list">
             {activeOutboundDockets.length === 0 && directOutboundGroups.length === 0 ? <div className="empty-card">No outgoing orders pending.</div> : <>
-              {activeOutboundDockets.map((item) => renderSendTaskDocket(item.task, "check-out"))}
-              {directOutboundGroups.map((group) => renderOutgoingGroup(group, "check-out"))}
+              {activeOutboundDockets.map((item) => <WorkflowItem key={item.task.id} kind="warehouse-dco" id={item.task.id}><PendingAge since={taskSince(item.task)} now={now}/>{renderSendTaskDocket(item.task, "check-out")}</WorkflowItem>)}
+              {<PaginatedList key="directOutboundGroups" items={directOutboundGroups} getKey={group=>group.id} renderItem={group=><WorkflowItem kind="warehouse-so" id={group.id} label={group.lines[0]?.shopName}>{renderOutgoingGroup(group, "check-out")}</WorkflowItem>}/>}
             </>}
           </div>
           <div className="payment-card-actions top-gap">
@@ -1595,7 +1598,7 @@ export function WarehouseOperationsViewV2({
           </div>
         </Panel> : outboundStep === "self" ? <Panel title="Self Collection Handovers" eyebrow="Customer pickup from godown">
           <div className="warehouse-order-list">
-            {selfCollectionOutboundGroups.length === 0 ? <div className="empty-card">No self-collection handovers pending.</div> : selfCollectionOutboundGroups.map((group) => renderOutgoingGroup(group, "check-out"))}
+            {selfCollectionOutboundGroups.length === 0 ? <div className="empty-card">No self-collection handovers pending.</div> : <PaginatedList key="selfCollectionOutboundGroups" items={selfCollectionOutboundGroups} getKey={group=>group.id} renderItem={group=><WorkflowItem kind="warehouse-so" id={group.id} label={group.lines[0]?.shopName}>{renderOutgoingGroup(group, "check-out")}</WorkflowItem>}/>}
           </div>
           <div className="payment-card-actions top-gap">
             {canManageWarehouseChecks ? <button className="ghost-button" type="button" onClick={() => setOutboundStep("check")}>Back to check</button> : null}
@@ -1674,7 +1677,7 @@ export function WarehouseOperationsViewV2({
                   const groups = sortOrdersForOutboundTag(consignmentGroups(consignment).filter((group) => group.lines[0].deliveryMode === "Delivery"));
                   const totalQty = groups.reduce((sum, group) => sum + group.lines.reduce((lineSum, line) => lineSum + line.quantity, 0), 0);
                   const mapUrl = mapsDirectionsUrl(groups.map((group) => customerAddressForGroup(group)));
-                  return <label className="list-card big-checkbox" key={consignment.id}>
+                  return <WorkflowItem key={consignment.id} kind="warehouse-dco" id={consignment.id}><label className="list-card big-checkbox">
                     <input type="checkbox" disabled={submittingOutboundTag} checked={selectedOutboundGroups.includes(consignment.id)} onChange={(e) => setSelectedOutboundGroups((current) => e.target.checked ? [...new Set([...current, consignment.id])] : current.filter((item) => item !== consignment.id))} />
                     <span />
                     <div>
@@ -1684,7 +1687,7 @@ export function WarehouseOperationsViewV2({
                       <span className="small-label">{consignmentRouteLabel(consignment)}</span>
                       {mapUrl ? <a className="ghost-button" href={mapUrl} target="_blank" rel="noreferrer">Map route</a> : null}
                     </div>
-                  </label>;
+                  </label></WorkflowItem>;
                 })}
               </div>
               {selectedOutboundGroups.length > 0 ? <div className="wide-field form-grid">
@@ -1711,7 +1714,7 @@ export function WarehouseOperationsViewV2({
               {plannedOutboundDockets.length === 0 ? <div className="empty-card">No outbound delivery tasks planned yet.</div> : plannedOutboundDockets.map((item) => <label className="list-card big-checkbox" key={`planned-${item.task.id}`}>
                 <input type="checkbox" checked={selectedPlannedOutboundTaskIds.includes(item.task.id)} onChange={(e) => setSelectedPlannedOutboundTaskIds((current) => e.target.checked ? [...new Set([...current, item.task.id])] : current.filter((taskId) => taskId !== item.task.id))} />
                 <span />
-                <div className="wide-field">{renderSendTaskDocket(item.task, "tag-out")}</div>
+                <div className="wide-field"><WorkflowItem kind="warehouse-dco" id={item.task.id}><PendingAge since={taskSince(item.task)} now={now}/>{renderSendTaskDocket(item.task, "tag-out")}</WorkflowItem></div>
               </label>)}
             </div>
             <div className="payment-card-actions top-gap">
@@ -1728,7 +1731,7 @@ export function WarehouseOperationsViewV2({
             <div className="warehouse-order-list">
               {completedOutboundDockets.length === 0 && completedDirectOutboundGroups.length === 0 ? <div className="empty-card">No completed outbound deliveries yet.</div> : <>
                 {completedOutboundDockets.map((item) => renderSendTaskDocket(item.task, "check-out"))}
-                {completedDirectOutboundGroups.map((group) => renderOutgoingGroup(group, "check-out"))}
+                {<PaginatedList key="completedDirectOutboundGroups" items={completedDirectOutboundGroups} getKey={group=>group.id} renderItem={group=><WorkflowItem kind="warehouse-so" id={group.id} label={group.lines[0]?.shopName}>{renderOutgoingGroup(group, "check-out")}</WorkflowItem>}/>}
               </>}
             </div>
             <div className="payment-card-actions top-gap">
@@ -1772,12 +1775,16 @@ export function DeliveryJobsView({
   }) => Promise<void>;
   onCreatePayment: (body: { side: "Sales"; linkedOrderId: string; amount: number; mode: PaymentMode; referenceNumber: string; proofName?: string; verificationStatus: "Submitted"; verificationNote?: string }) => Promise<void | boolean>;
 }) {
-  const myTasks = snapshot.deliveryTasks.filter((item) => isUserAssignedToDelivery(item.assignedTo, currentUser));
+  const myTasks = deliveryTasksForUser(snapshot,currentUser);
+  const now=usePendingClock();
+  const orderDates=useMemo(()=>deliveryOrderDates([...snapshot.salesOrders,...snapshot.purchaseOrders]),[snapshot.salesOrders,snapshot.purchaseOrders]);
+  const taskSince=(task:DeliveryTask)=>deliveryPendingSince(task,orderDates);
   const [drafts, setDrafts] = useState<Record<string, { routeHint: string; weightProofName: string; cashProofName: string; cashHandoverMarked: boolean; status: DeliveryTask["status"]; routeStops: DeliveryTask["routeStops"] }>>({});
   const [currentPosition, setCurrentPosition] = useState<{ latitude: number; longitude: number } | null>(null);
   const [deliveryTab, setDeliveryTab] = useState<"current" | "new">(initialTab);
   const [startedStops, setStartedStops] = useState<Record<string, boolean>>({});
   const [collectionDrafts, setCollectionDrafts] = useState<Record<string, { mode: PaymentMode; amount: string; reference: string; proofName: string; denominations: Record<string, string> }>>({});
+  useEffect(()=>{const reset=(event:Event)=>{const {kind,id}=(event as CustomEvent).detail;const tasks=new Set(kind==='delivery-dco'?[id]:kind==='collection-so'?snapshot.deliveryTasks.filter(t=>t.routeStops.some(st=>st.orderId===id)).map(t=>t.id):[]);if(!tasks.size)return;setDrafts(v=>Object.fromEntries(Object.entries(v).filter(([key])=>!tasks.has(key))));setStartedStops(v=>Object.fromEntries(Object.entries(v).filter(([key])=>![...tasks].some(id=>key.startsWith(id)))));setCollectionDrafts(v=>Object.fromEntries(Object.entries(v).filter(([key])=>![...tasks].some(id=>key.startsWith(id)))));};window.addEventListener('workflow-channel-reset',reset);return()=>window.removeEventListener('workflow-channel-reset',reset);},[snapshot.deliveryTasks]);
   const supplierById = new Map(snapshot.counterparties.filter((item) => item.type === "Supplier").map((item) => [item.id, item]));
   const customerById = new Map(snapshot.counterparties.filter((item) => item.type === "Shop").map((item) => [item.id, item]));
   const warehouseById = new Map(snapshot.warehouses.map((item) => [item.id, item]));
@@ -1943,7 +1950,7 @@ export function DeliveryJobsView({
     return `Goods picked. Move to ${liveWarehouseName(stop)}.`;
   }
 
-  const sortedTasks = [...myTasks].sort((left, right) => new Date(left.createdAt).getTime() - new Date(right.createdAt).getTime());
+  const sortedTasks = [...myTasks].sort((left, right) => oldestFirst(taskSince(left),taskSince(right)));
   const currentAssignments = sortedTasks.filter((task) => {
     const draft = taskDraft(task);
     return draft.status !== "Planned" && isDeliveryTaskPending({ ...task, status: draft.status });
@@ -1972,7 +1979,8 @@ export function DeliveryJobsView({
       setDrafts((current) => ({ ...current, [itemCheckKey]: values as unknown as { routeHint: string; weightProofName: string; cashProofName: string; cashHandoverMarked: boolean; status: DeliveryTask["status"]; routeStops: DeliveryTask["routeStops"] } }));
     }
 
-    return <article className="list-card payment-update-card" key={task.id}>
+    return <article className={`list-card payment-update-card ${isDeliveryTaskPending(task)?pendingAge(taskSince(task),now).className:""}`} key={task.id}>
+      {isDeliveryTaskPending(task)?<PendingAge since={taskSince(task)} now={now}/>:null}
       <div className="payment-update-head">
         <div>
           <strong>{task.side === "Sales" && task.consignmentId ? task.consignmentId : task.id}</strong>
@@ -2278,31 +2286,35 @@ export function DeliveryJobsView({
   return (
     <section className="dashboard-grid">
       <Panel title="My Delivery Jobs" eyebrow="Step by step">
+      {showInternalTabs ? <div className="operations-work-tabs">
+        <button className={deliveryTab === "current" ? "tab-button active" : "tab-button"} type="button" onClick={() => setDeliveryTab("current")}><LabelWithBadge label="Current Delivery" count={currentAssignments.length} /></button>
+        <button className={deliveryTab === "new" ? "tab-button active" : "tab-button"} type="button" onClick={() => setDeliveryTab("new")}><LabelWithBadge label="New Assignment" count={newAssignments.length} /></button>
+      </div> : null}
         <div className="payment-card-actions">
-          <button className="ghost-button" type="button" onClick={() => navigator.geolocation.getCurrentPosition((position) => setCurrentPosition({ latitude: position.coords.latitude, longitude: position.coords.longitude }))}>Use my location</button>
+          <button className="ghost-button" type="button" onClick={() => {void currentDevicePosition().then(position=>setCurrentPosition({latitude:position.coords.latitude,longitude:position.coords.longitude})).catch(()=>notify("Could not get your location. You can continue with the manual checks.","error"));}}>Use my location</button>
           {currentPosition ? <span className="small-label">{currentPosition.latitude.toFixed(4)}, {currentPosition.longitude.toFixed(4)}</span> : null}
         </div>
         <div className="stack-list payment-update-list">
           {deliveryTab === "current"
-            ? (currentAssignments.length > 0 ? currentAssignments.map((task) => renderTask(task)) : <div className="empty-card">No current active delivery. Start from New Assignment.</div>)
-            : (newAssignments.length === 0 ? <div className="empty-card">No new assignments.</div> : newAssignments.map((task) => renderTask(task, true)))}
+            ? (currentAssignments.length > 0 ? <PaginatedList key="active" items={currentAssignments} getKey={task=>task.id} renderItem={task=><WorkflowItem kind="delivery-dco" id={task.id} label={task.to}><details className="operations-job"><summary><div><strong>{task.id}</strong><small>{task.routeStops.find(stop=>!stop.delivered)?.supplierName||task.to}</small></div><PendingAge since={taskSince(task)} now={now}/><span>{taskDraft(task).status} / Open job</span></summary>{renderTask(task)}</details></WorkflowItem>}/> : <div className="empty-card">No current active delivery. Start from New Assignment.</div>)
+            : (newAssignments.length === 0 ? <div className="empty-card">No new assignments.</div> : <PaginatedList key="new" items={newAssignments} getKey={task=>task.id} renderItem={task=><WorkflowItem kind="delivery-dco" id={task.id} label={task.to}>{renderTask(task,true)}</WorkflowItem>}/>)}
         </div>
       </Panel>
-      {showInternalTabs ? <div className="delivery-module-tab-bar">
-        <button className={deliveryTab === "current" ? "tab-button active" : "tab-button"} type="button" onClick={() => setDeliveryTab("current")}><LabelWithBadge label="Current Delivery" count={currentAssignments.length} /></button>
-        <button className={deliveryTab === "new" ? "tab-button active" : "tab-button"} type="button" onClick={() => setDeliveryTab("new")}><LabelWithBadge label="New Assignment" count={newAssignments.length} /></button>
-      </div> : null}
+
     </section>
   );
 }
 
 export function WarehouseDeliveryBoard({ snapshot }: { snapshot: AppSnapshot }) {
   const [side, setSide] = useState<"Purchase" | "Sales">("Purchase");
+  const now=usePendingClock();
+  const orderDates=useMemo(()=>deliveryOrderDates([...snapshot.salesOrders,...snapshot.purchaseOrders]),[snapshot.salesOrders,snapshot.purchaseOrders]);
+  const taskSince=(task:DeliveryTask)=>deliveryPendingSince(task,orderDates);
   const inboundCount = snapshot.deliveryTasks.filter((task) => task.side === "Purchase" && isDeliveryTaskPending(task)).length;
   const outboundCount = snapshot.deliveryTasks.filter((task) => task.side === "Sales" && isDeliveryTaskPending(task)).length;
   const tasks = snapshot.deliveryTasks
     .filter((task) => task.side === side)
-    .sort((left, right) => `${left.from} ${left.to}`.localeCompare(`${right.from} ${right.to}`, "en-IN"));
+    .sort((left, right) => Number(isDeliveryTaskPending(right))-Number(isDeliveryTaskPending(left))||oldestFirst(taskSince(left),taskSince(right)));
 
   return (
     <section className="dashboard-grid">
@@ -2312,10 +2324,11 @@ export function WarehouseDeliveryBoard({ snapshot }: { snapshot: AppSnapshot }) 
           <button className={side === "Sales" ? "tab-button active" : "tab-button"} type="button" onClick={() => setSide("Sales")}><LabelWithBadge label="Out" count={outboundCount} /></button>
         </div>
       </Panel>
-      <Panel title={side === "Purchase" ? "Inbound Tracking" : "Outbound Tracking"} eyebrow="Sorted by route">
+      <Panel title={side === "Purchase" ? "Inbound Tracking" : "Outbound Tracking"} eyebrow="Oldest pending first">
         <div className="stack-list payment-update-list">
-          {tasks.length === 0 ? <div className="empty-card">No delivery tasks found.</div> : tasks.map((task) => (
-            <article className="list-card payment-update-card" key={task.id}>
+          {<PaginatedList items={tasks} getKey={task=>task.id} empty="No delivery tasks found." renderItem={(task) => (
+            <article className={`list-card payment-update-card ${isDeliveryTaskPending(task)?pendingAge(taskSince(task),now).className:""}`} key={task.id}>
+              {isDeliveryTaskPending(task)?<PendingAge since={taskSince(task)} now={now}/>:null}
               <div className="payment-update-head">
                 <div>
                   <strong>{task.id}</strong>
@@ -2330,7 +2343,7 @@ export function WarehouseDeliveryBoard({ snapshot }: { snapshot: AppSnapshot }) 
                 <div><span className="small-label">Payment</span><strong>{task.paymentAction}</strong></div>
               </div>
             </article>
-          ))}
+          )}/>}
         </div>
       </Panel>
     </section>
@@ -2381,44 +2394,26 @@ export function DeliveryManagerHome({
   snapshot.notes.filter((note) => note.entityType === "Delivery").forEach((note) => {
     notesByDelivery.set(note.entityId, [...(notesByDelivery.get(note.entityId) || []), note]);
   });
-  const nowMs = Date.now();
+  const nowMs = usePendingClock();
+  const orderDates=useMemo(()=>deliveryOrderDates([...snapshot.salesOrders,...snapshot.purchaseOrders]),[snapshot.salesOrders,snapshot.purchaseOrders]);
+  const taskSince=(task:DeliveryTask)=>deliveryPendingSince(task,orderDates);
   const activeTasks = snapshot.deliveryTasks.filter(isDeliveryTaskPending);
   const inboundPendingCount = countGroupedOrders(snapshot.purchaseOrders.filter((item) => item.status !== "Received" && item.status !== "Closed"));
   const dispatchPendingCount = countGroupedOrders(snapshot.salesOrders.filter((item) => item.status === "Booked" || item.status === "Ready for Dispatch" || item.status === "Pending Pickup" || item.status === "Out for Delivery" || item.status === "Self Pickup"));
   const flaggedTaskIds = new Set(snapshot.notes.filter((note) => note.entityType === "Delivery" && note.note.toLowerCase().includes("flag")).map((note) => note.entityId));
-  const priority = (task: DeliveryTask) => {
-    const ageHours = (nowMs - new Date(task.lastActionAt || task.createdAt).getTime()) / 36e5;
-    if (flaggedTaskIds.has(task.id)) return 0;
-    if (ageHours >= 24) return 1;
-    if (task.paymentAction !== "None" && task.cashCollectionRequired && !task.cashHandoverMarked) return 2;
-    if (task.status === "Planned") return 3;
-    if (task.status === "Picked") return 4;
-    if (task.status === "Handed Over") return 5;
-    return 6;
-  };
   const sortedTasks = [...snapshot.deliveryTasks].sort((left, right) =>
-    priority(left) - priority(right)
-    || new Date(left.lastActionAt || left.createdAt).getTime() - new Date(right.lastActionAt || right.createdAt).getTime()
+    Number(isDeliveryTaskPending(right)) - Number(isDeliveryTaskPending(left))
+    || oldestFirst(taskSince(left), taskSince(right))
   );
-  const dashboardTasks = sortedTasks.slice(0, 12);
+  const dashboardTasks = sortedTasks;
 
   function draftFor(task: DeliveryTask) {
     return drafts[task.id] || { status: task.status, flagType: "Delay", note: "" };
   }
 
-  function ageLabel(task: DeliveryTask) {
-    const actionAt = task.lastActionAt || task.createdAt;
-    const hours = Math.max(0, Math.floor((nowMs - new Date(actionAt).getTime()) / 36e5));
-    if (hours < 1) return "Just now";
-    if (hours < 24) return `${hours}h ago`;
-    return `${Math.floor(hours / 24)}d ago`;
-  }
-
+  function ageLabel(task: DeliveryTask) { return pendingAge(taskSince(task), nowMs).label; }
   function taskStatusClass(task: DeliveryTask) {
-    if (flaggedTaskIds.has(task.id)) return "status-rejected";
-    if (task.status === "Delivered") return "status-verified";
-    if (priority(task) <= 2) return "status-rejected";
-    return "status-pending";
+    return isDeliveryTaskPending(task) ? pendingAge(taskSince(task), nowMs).className : "status-verified";
   }
 
   function taskRoute(task: DeliveryTask) {
@@ -2475,13 +2470,13 @@ export function DeliveryManagerHome({
           <button className="ghost-button" type="button" onClick={onOpenDispatch}><LabelWithBadge label="Open dispatch" count={dispatchPendingCount} /></button>
         </div>
       </Panel>
-      <Panel title="Delivery Status" eyebrow="Sorted by time and flags">
+      <Panel title="Delivery Status" eyebrow="Oldest pending first">
         <div className="stack-list payment-update-list">
-          {dashboardTasks.length === 0 ? <div className="empty-card">No delivery activity yet.</div> : dashboardTasks.map((task) => {
+          {<PaginatedList items={dashboardTasks} getKey={task=>task.id} empty="No delivery activity yet." renderItem={(task) => {
             const draft = draftFor(task);
             const latestNote = notesByDelivery.get(task.id)?.[0];
             return (
-              <article className="list-card payment-update-card delivery-status-card" key={task.id}>
+              <article className={`list-card payment-update-card delivery-status-card ${isDeliveryTaskPending(task)?pendingAge(taskSince(task),nowMs).className:""}`} key={task.id}>
                 <div className="payment-update-head">
                   <div>
                     <strong>{task.id}</strong>
@@ -2490,7 +2485,7 @@ export function DeliveryManagerHome({
                   <span className={`status-pill ${taskStatusClass(task)}`}>{deliveryTaskStatusLabel(task)}</span>
                 </div>
                 <div className="payment-meta-grid">
-                  <div><span className="small-label">Last action</span><strong>{ageLabel(task)}</strong></div>
+                  <div><span className="small-label">Working age from order</span><strong>{isDeliveryTaskPending(task)?ageLabel(task):"Completed"}</strong></div>
                   <div><span className="small-label">Assigned</span><strong>{task.assignedTo || "Not assigned"}</strong></div>
                   <div><span className="small-label">Payment</span><strong>{task.paymentAction}{task.cashCollectionRequired ? " / Cash" : ""}</strong></div>
                   <div><span className="small-label">Mode</span><strong>{task.mode}</strong></div>
@@ -2507,7 +2502,7 @@ export function DeliveryManagerHome({
                 </div>
               </article>
             );
-          })}
+          }}/>}
         </div>
       </Panel>
     </section>

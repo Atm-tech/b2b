@@ -1,3 +1,4 @@
+import {currentDevicePosition} from "../../app/nativeRuntime";
 import type { SpecialPrice } from "../sales/SpecialPricesManager";
 import { useSalesReservation } from "../sales/useSalesReservation";
 import { api } from "../../app/shared";
@@ -57,7 +58,7 @@ export type CatalogOrderViewProps = {
   onCreateParty: (body: Omit<Counterparty, "id" | "createdBy" | "createdAt">) => Promise<Counterparty | null>;
   onUpdateParty?: (party: Counterparty, gstNumber: string) => Promise<Counterparty | null>;
   onUploadProof: (file: File) => Promise<unknown>;
-  onSubmit: (advancePayment: { amount: number; mode: PaymentMode; cashTiming?: string; referenceNumber?: string; voucherNumber?: string; utrNumber?: string; proofName?: string; verificationNote?: string } | undefined, operationDate: string | undefined, lines: CartLine[], options?: { allowProbationarySale?: boolean;reservationId?:string }) => Promise<boolean | { orderId: string; kind: "purchase" | "sales" } | void> | boolean | { orderId: string; kind: "purchase" | "sales" } | void;
+  onSubmit: (advancePayment: { amount: number; mode: PaymentMode; cashTiming?: string; referenceNumber?: string; voucherNumber?: string; utrNumber?: string; proofName?: string; verificationNote?: string } | undefined, operationDate: string | undefined, lines: CartLine[], options?: { allowProbationarySale?: boolean;reservationId?:string;collectorUsername?:string }) => Promise<boolean | { orderId: string; kind: "purchase" | "sales" } | void> | boolean | { orderId: string; kind: "purchase" | "sales" } | void;
   rightPanel: React.ReactNode;
 };
 
@@ -123,6 +124,9 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
   useEffect(()=>{if(!props.salesControlsToken)return;let active=true;const load=async()=>{try{const {data}=await api.get<SpecialPrice[]>("/sales-controls/special-prices",{headers:{authorization:"Bearer "+props.salesControlsToken}});if(active)setSpecialPrices(data.filter(offer=>!offer.targetIds.length||offer.targetIds.includes(props.salesControlsUserId||0)));}catch{/* Existing catalogue stays usable; checkout validates any saved promotion. */}};void load();const timer=setInterval(()=>{if(document.visibilityState==='visible')void load();},15000);return()=>{active=false;clearInterval(timer);};},[props.salesControlsToken]);
   function specialPrice(sku:string){return specialPrices.find(offer=>offer.productSku===sku&&offer.active&&Date.parse(offer.expiresAt)>Date.now());}
   const [catalogVariantSelection, setCatalogVariantSelection] = useState<Record<string, string>>({});
+  const [collectorUsername,setCollectorUsername]=useState('');
+  const [collectionPeople,setCollectionPeople]=useState<{id:number;username:string;fullName:string}[]>(()=>snapshot.users.filter(u=>u.active&&[u.role,...(u.roles||[])].some(r=>['Collection Agent','Delivery','Out Delivery'].includes(r))));
+  useEffect(()=>{if(mode!=='sales'||!props.salesControlsToken)return;let active=true;void api.get<{staff:{id:number;username:string;fullName:string}[]}>('/collection-desk/staff',{headers:{authorization:'Bearer '+props.salesControlsToken}}).then(({data})=>{if(active)setCollectionPeople(data.staff);}).catch(()=>{if(active)notify('Unable to load collection people. Refresh before booking.','error');});return()=>{active=false;};},[mode,props.salesControlsToken]);
   const [submittingCart, setSubmittingCart] = useState(false);
   const [ratePopup, setRatePopup] = useState<{
     product: AppSnapshot["products"][number];
@@ -275,6 +279,7 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
   }
 
   function sortProducts(left: AppSnapshot["products"][number], right: AppSnapshot["products"][number]) {
+    if(!isPurchase){const available=(sku:string)=>orderForm.warehouseId?getWarehouseStock(sku,orderForm.warehouseId):getAvailableStock(sku);const stockOrder=Number(available(left.sku)<=0)-Number(available(right.sku)<=0);if(stockOrder)return stockOrder;}
     if (catalogSort === "brand") return (left.brand || "Unbranded").localeCompare(right.brand || "Unbranded", "en-IN") || left.name.localeCompare(right.name, "en-IN");
     if (catalogSort === "price-asc") return productSalePrice(left) - productSalePrice(right) || left.name.localeCompare(right.name, "en-IN");
     if (catalogSort === "price-desc") return productSalePrice(right) - productSalePrice(left) || left.name.localeCompare(right.name, "en-IN");
@@ -430,7 +435,7 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
       return item.variants.find((variant) => variant.sku === selectedSku) || item.variants[0];
     }
     const variantFromCart = item.variants.find((variant) => cartLines.some((line) => line.productSku === variant.sku));
-    return variantFromCart || item.variants[0];
+    return variantFromCart || (!isPurchase?item.variants.find(variant=>(orderForm.warehouseId?getWarehouseStock(variant.sku,orderForm.warehouseId):getAvailableStock(variant.sku))>0):undefined) || item.variants[0];
   }
 
   function setCatalogFamilyVariant(familyKey: string, sku: string) {
@@ -825,11 +830,7 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
   }
 
   function markCurrentLocation() {
-    if (!navigator.geolocation) {
-      showCartToast("Current location is not available in this browser");
-      return;
-    }
-    navigator.geolocation.getCurrentPosition(
+    void currentDevicePosition({enableHighAccuracy:true,timeout:10000}).then(
       (position) => {
         const latitude = Number(position.coords.latitude.toFixed(6));
         const longitude = Number(position.coords.longitude.toFixed(6));
@@ -846,10 +847,7 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
           }
         }));
         showCartToast(isPurchase ? "Supplier pickup location saved" : "Shop delivery location saved");
-      },
-      () => showCartToast("Could not capture current location"),
-      { enableHighAccuracy: true, timeout: 10000 }
-    );
+      }).catch(() => showCartToast("Could not capture current location"));
   }
 
   function validateCartStep() {
@@ -1126,19 +1124,14 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
         <Panel title={title} eyebrow={eyebrow}>
           {props.salesControlsToken ? <p className={reservation.error?"message error":"message"} role="status">{reservation.error||reservation.status||"Stock will be reserved when you add products to your cart."}</p> : null}
           <div className={`${cartLines.length > 0 ? "catalog-shell checkout-visible" : "catalog-shell"} enterprise-catalog ${isPurchase ? "purchase-catalog" : "sales-catalog"}`}>
-            {flowStep !== "catalog" ? <div ref={flowCardRef} className="flow-card">
+            {flowStep !== "catalog" ? <div ref={flowCardRef} className={`flow-card${!isPurchase ? " sales-flow-card" : ""}`}>
+              {!isPurchase ? <div className="sales-flow-progress" aria-label="Order progress">{["Sales type","Customer","Products"].map((label,index)=><span key={label} className={(index===0&&flowStep==="landing")||(index===1&&flowStep!=="landing")?"is-current":""}><b>{String(index+1).padStart(2,"0")}</b>{label}</span>)}</div> : null}
               {flowStep === "landing" ? <>
-                <span className="eyebrow">Start</span>
-                <h3>{isPurchase ? "Choose supplier first" : "Select sales path"}</h3>
-                <p>{isPurchase ? "Ask the purchaser to select an existing supplier or create a new supplier before opening categories." : "Choose B2B for a GST-registered customer or B2C for a consumer sale."}</p>
-                {!isPurchase ? <div className="flow-action-row">
-                  <button className={billingType === "B2B" ? "primary-button" : "ghost-button"} type="button" onClick={() => chooseBillingType("B2B")}>B2B</button>
-                  <button className={billingType === "B2C" ? "primary-button" : "ghost-button"} type="button" onClick={() => chooseBillingType("B2C")}>B2C</button>
-                </div> : null}
-                {(isPurchase || billingType) ? <div className="flow-action-row">
-                  <button className="primary-button" type="button" onClick={() => setFlowStep("existing")}>Existing {isPurchase ? "Supplier" : "Customer"}</button>
-                  <button className="ghost-button" type="button" onClick={() => setFlowStep("new")}>New {isPurchase ? "Supplier" : "Customer"}</button>
-                </div> : null}
+                {isPurchase ? <><span className="eyebrow">Start</span><h3>Choose supplier first</h3><p>Choose a saved supplier or create a new supplier to continue.</p><div className="flow-action-row"><button className="primary-button" type="button" onClick={()=>setFlowStep("existing")}>Existing Supplier</button><button className="ghost-button" type="button" onClick={()=>setFlowStep("new")}>New Supplier</button></div></> : <>
+                  <div className="sales-path-heading"><div><span className="sales-path-kicker">A NEW SALE STARTS HERE</span><h3>Good business.<br/><em>One order at a time.</em></h3><p>Choose your sales type, then find your customer.</p></div><span className="sales-path-seal" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none"><path d="M10 17h28l-3 23H13l-3-23Z" stroke="currentColor" strokeWidth="2.5" strokeLinejoin="round"/><path d="M17 18v-6a7 7 0 0 1 14 0v6M18 28l4 4 8-8" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/></svg></span></div>
+                  <div className="sales-path-options" role="group" aria-label="Sales type">{([{id:"B2B",title:"Business to business",description:"For GST-registered customers",detail:"GSTIN required"},{id:"B2C",title:"Business to consumer",description:"For individual & consumer sales",detail:"GSTIN optional"}] as const).map(option=><button key={option.id} type="button" className={`sales-path-option${billingType===option.id?" is-selected":""}`} aria-pressed={billingType===option.id} onClick={()=>chooseBillingType(option.id)}><span className="sales-path-option-top"><span className="sales-path-code">{option.id}</span><span className="sales-path-radio" aria-hidden="true">{billingType===option.id?"✓":""}</span></span><strong>{option.title}</strong><span className="sales-path-description">{option.description}</span><small>{option.detail}</small></button>)}</div>
+                  {billingType ? <div className="sales-customer-step"><div><span className="sales-path-kicker">NEXT UP</span><h4>Who are we selling to?</h4><p>{billingType} sale / Choose a customer to continue</p></div><div className="sales-customer-actions"><button className="sales-customer-existing" type="button" onClick={()=>setFlowStep("existing")}><span>Existing customer<small>Find a saved customer</small></span><span aria-hidden="true">&rarr;</span></button><button className="sales-customer-new" type="button" onClick={()=>setFlowStep("new")}><span aria-hidden="true">+</span><span>New customer<small>Create a customer profile</small></span></button></div></div> : null}
+                </>}
               </> : null}
               {flowStep === "existing" ? <>
                 <span className="eyebrow">Selection</span>
@@ -1385,8 +1378,9 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
               {catalogProducts.map((item) => {
                 const product = resolveCatalogProduct(item);
                 const selected = item.variants.some((variant) => cartLines.some((line) => line.productSku === variant.sku));
-                const availableStock = item.variants.reduce((sum, variant) => sum + getAvailableStock(variant.sku), 0);
-                const warehouseStock = item.variants.reduce((sum, variant) => sum + getWarehouseStock(variant.sku, orderForm.warehouseId || ""), 0);
+                const availableStock = getAvailableStock(product.sku);
+                const warehouseStock = getWarehouseStock(product.sku, orderForm.warehouseId || "");
+                const outOfStock=!isPurchase&&(orderForm.warehouseId?warehouseStock:availableStock)<=0;
                 const stockedWarehouses = Array.from(
                   stockSummary
                     .filter((stock) => item.variants.some((variant) => variant.sku === stock.productSku) && stock.availableQuantity > 0)
@@ -1443,11 +1437,12 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
                       <span>{Number(product.mrp || 0) > 0 ? `MRP ${Number(product.mrp).toFixed(2)}` : "MRP pending"}</span>
                     </div>
                     <div className="product-footer stacked">
+                      {outOfStock?<span className="stock-out-badge" role="status">Out of stock</span>:null}
                       {!isPurchase && orderForm.warehouseId ? <span className="product-inline-stock">{`${getWarehouseLabel(orderForm.warehouseId)} stock ${warehouseStock}`}</span> : <span className="product-inline-stock">{`Total stock ${availableStock}`}</span>}
                       <div className="product-stock-chips">
                         {stockedWarehouses.length > 0
                           ? stockedWarehouses.map((item) => <span key={`${product.sku}-${item.warehouseId}`} className={orderForm.warehouseId === item.warehouseId ? "stock-chip active" : "stock-chip"}>{`${getWarehouseLabel(item.warehouseId)} ${item.availableQuantity}`}</span>)
-                          : <span className="stock-chip empty">No stock</span>}
+                          : <span className="stock-chip empty">Out of stock</span>}
                       </div>
                       <span>{isPurchase ? `MRP ${product.mrp ?? 0}` : `Stock ${availableStock} · MRP ${product.mrp ?? 0}`}</span>
                     </div>
@@ -1475,7 +1470,7 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
             {ratePopup && typeof document !== "undefined" ? createPortal(<div className="cart-overlay rate-popup-overlay" onClick={() => setRatePopup(null)}>
               <div ref={ratePopupSheetRef} className="cart-sheet rate-popup-sheet" onClick={(e) => e.stopPropagation()}>
                 {ratePopup.specialPriceId?<p className="message success">SM Special Price - {specialPrices.find(offer=>offer.id===ratePopup.specialPriceId)?.title}. Fixed unit rate; no extra CD/TOD discount.</p>:null}
-                {props.salesControlsToken?<div className="payment-card-actions"><button type="button" className="ghost-button" disabled={reservation.busy} onClick={()=>void askSmStock()}>Ask SM for stock approval</button><button type="button" className="ghost-button" onClick={()=>void askSmStock(true)}>Book mode - notify when available</button>{reservation.error?<p className="message error" role="alert">{reservation.error}</p>:null}</div>:null}
+                {props.salesControlsToken?<div className="payment-card-actions"><button type="button" className="ghost-button" disabled={reservation.busy||reservation.strictStock} onClick={()=>void askSmStock()}>{reservation.strictStock?"Strict stock: wait for receipt":"Ask SM for stock approval"}</button><button type="button" className="ghost-button" onClick={()=>void askSmStock(true)}>Book mode - notify when available</button>{reservation.error?<p className="message error" role="alert">{reservation.error}</p>:null}</div>:null}
                 {(() => {
                   const taxPreview = calculateLineTotals(ratePopup.quantity, ratePopup.rate, ratePopup.gstRate, ratePopup.taxMode);
                   const subsidyPreview = isPurchase ? { cdAmount: "0.00", todAmount: "0.00" } : calculateCdTodBreakdown(ratePopup.quantity, ratePopup.rate, ratePopup.cdTodRate);
@@ -1854,6 +1849,7 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
                     <strong>{orderForm.warehouseId ? getWarehouseLabel(orderForm.warehouseId) : "-"}</strong>
                   </div>
                 </div>
+                {!isPurchase?<label className="wide-field">Tag payment collection person<select value={collectorUsername} onChange={e=>setCollectorUsername(e.target.value)}><option value="">Choose collection person</option>{collectionPeople.map(u=><option key={u.id} value={u.username}>{u.fullName} ({u.username})</option>)}</select><small>The selected person receives this SO. SM can transfer collection later.</small></label>:null}
                 <div className="payment-meta-grid cart-summary-grid">
                   <div><span className="small-label">Products</span><strong>{cartLines.length}</strong></div>
                   {!isPurchase ? <div><span className="small-label">Sales type</span><strong>{billingType || "Not selected"}</strong></div> : null}
@@ -1887,6 +1883,7 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
                     disabled={submittingCart}
                     onClick={async () => {
                       if (submittingCart) return;
+                      if(!isPurchase&&!collectorUsername&&cartTotal>Number(advancePayment.enabled?advancePayment.amount||0:0)){notify("Choose a payment collection person before finalizing.","error");return;}
                       setSubmittingCart(true);
                       const probationaryLines = !isPurchase ? cartLines
                         .map((line) => ({ line, probationaryQuantity: getProbationaryQuantity(line) }))
@@ -1899,7 +1896,7 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
                         return;
                       }
                       if(props.salesControlsToken){try{await reservation.reserve(cartLines);}catch(error){notify(error instanceof Error?error.message:"Reserve stock first","error");setSubmittingCart(false);return;}}
-                      const success = await onSubmit(buildAdvancePaymentPayload(), checkoutDate || undefined, cartLines, { allowProbationarySale,reservationId:props.salesControlsToken?reservation.id:undefined });
+                      const success = await onSubmit(buildAdvancePaymentPayload(), checkoutDate || undefined, cartLines, { allowProbationarySale,collectorUsername:!isPurchase?collectorUsername:undefined,reservationId:props.salesControlsToken?reservation.id:undefined });
                       if (success === false) {
                         setSubmittingCart(false);
                         return;
@@ -1908,6 +1905,7 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
                         setCompletedOrder({ orderId: success.orderId, kind: success.kind });
                       }
                       if(props.salesControlsToken)reservation.reset();
+                      setCollectorUsername('');
                       resetCurrentOrder();
                     }}
                   >

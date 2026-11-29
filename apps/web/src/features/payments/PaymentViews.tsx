@@ -1,3 +1,8 @@
+import {WorkspaceTabs} from "../../components/ui";
+import {PendingAge,usePendingClock} from "../../components/PendingAge";
+import {oldestFirst} from "../../utils/pendingAge";
+import { PaginatedTable } from "../../components/PaginatedTable";
+import { PaginatedList } from "../../components/PaginatedList";
 import { useFeedbackState } from "../../app/feedback";
 import type {
 AppSnapshot,
@@ -82,16 +87,17 @@ export function PurchaserPaymentsView({
     verificationNote: string;
   }) => Promise<boolean | void>;
 }) {
+  const now=usePendingClock();
   const myOrders = snapshot.purchaseOrders.filter((item) => item.purchaserId === currentUser.id || item.purchaserName === currentUser.fullName);
   const myOrderIds = new Set(myOrders.flatMap((item) => [item.id, orderPublicId(item)]));
-  const myGroups = groupPurchaseOrders(myOrders);
+  const myGroups = groupPurchaseOrders(myOrders).sort((a,b)=>Number((purchaseLedgerByOrder(snapshot,b.id)?.pendingAmount??purchaseOrderPublicTotal(snapshot.purchaseOrders,b.id))>0)-Number((purchaseLedgerByOrder(snapshot,a.id)?.pendingAmount??purchaseOrderPublicTotal(snapshot.purchaseOrders,a.id))>0)||oldestFirst(a.lines.map(o=>o.createdAt).sort(oldestFirst)[0],b.lines.map(o=>o.createdAt).sort(oldestFirst)[0]));
   const mySupplierIds = new Set(myOrders.map((item) => item.supplierId).filter(Boolean));
   const payments = snapshot.payments
     .filter((item) => item.side === "Purchase" && item.paymentKind !== "Advance" && myOrderIds.has(item.linkedOrderId))
-    .sort((left, right) => new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime());
+    .sort((left, right) => oldestFirst(left.createdAt,right.createdAt));
   const purchaseAdvances = snapshot.payments
     .filter((item) => item.side === "Purchase" && item.paymentKind === "Advance" && item.counterpartyId && mySupplierIds.has(item.counterpartyId))
-    .sort((left, right) => new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime());
+    .sort((left, right) => oldestFirst(left.createdAt,right.createdAt));
   const [uploadingId, setUploadingId] = useState("");
   const [advanceSearch, setAdvanceSearch] = useState("");
   const [createDrafts, setCreateDrafts] = useState<Record<string, {
@@ -207,13 +213,13 @@ export function PurchaserPaymentsView({
   });
 
   return (
-    <section className="dashboard-grid">
+    <WorkspaceTabs>
       <Panel title="Supplier Advances" eyebrow="Advance paid by accounts">
         <div className="form-grid">
           <label className="wide-field">Search advance<input value={advanceSearch} onChange={(e) => setAdvanceSearch(e.target.value)} placeholder="Supplier, amount, reference, UTR" /></label>
         </div>
         <div className="stack-list payment-update-list top-gap">
-          {filteredPurchaseAdvances.length === 0 ? <div className="empty-card">No supplier advances visible yet.</div> : filteredPurchaseAdvances.map((payment) => {
+          {filteredPurchaseAdvances.length === 0 ? <div className="empty-card">No supplier advances visible yet.</div> : <PaginatedList items={filteredPurchaseAdvances} getKey={item=>String(item.id)} searchable={false} resetKey={advanceSearch} renderItem={(payment) => {
             const proofUrl = payment.proofName ? `${API_BASE}/uploads/payment-proofs/${payment.proofName}` : "";
             const whatsappText = encodeURIComponent(
               `Aapoorti supplier advance\nAdvance: ${payment.id}\nSupplier: ${payment.counterpartyName || "Supplier"}\nAmount: ${payment.amount}\nMode: ${payment.mode}${payment.referenceNumber ? `\nReference: ${payment.referenceNumber}` : ""}${payment.utrNumber ? `\nUTR: ${payment.utrNumber}` : ""}${proofUrl ? `\nProof: ${proofUrl}` : ""}`
@@ -239,7 +245,7 @@ export function PurchaserPaymentsView({
                 {proofUrl ? <a className="ghost-button" href={`https://wa.me/?text=${whatsappText}`} target="_blank" rel="noreferrer">Share via WhatsApp</a> : null}
               </div>
             </article>;
-          })}
+          }}/>}
         </div>
       </Panel>
       <Panel title="Purchase Payment Tracker" eyebrow="Order-wise balance and proof">
@@ -342,7 +348,7 @@ export function PurchaserPaymentsView({
               <article className="list-card payment-update-card" key={payment.id}>
                 <div className="payment-update-head">
                   <div>
-                    <strong>{payment.id}</strong>
+                    <strong>{payment.id}</strong>{!["Verified","Resolved"].includes(payment.verificationStatus)?<PendingAge since={payment.createdAt} now={now}/>:null}
                     <p>{payment.linkedOrderId} · {order?.supplierName || "Supplier pending"} · {payment.mode}</p>
                   </div>
                 <span className={`status-pill ${displayStatus.className}`}>{payment.amount < purchaseOrderPublicTotal(snapshot.purchaseOrders, payment.linkedOrderId) ? "Partial given" : "Given"} / {displayStatus.label}</span>
@@ -405,7 +411,7 @@ export function PurchaserPaymentsView({
           })}
         </div>
       </Panel>
-    </section>
+    </WorkspaceTabs>
   );
 }
 
@@ -445,6 +451,7 @@ export function SalesPaymentsView({
   }) => Promise<boolean | void>;
   scope: "mine" | "all";
 }) {
+  const now=usePendingClock();
   const today = new Date().toISOString().slice(0, 10);
   const allVisibleOrders = scope === "all"
     ? snapshot.salesOrders
@@ -454,9 +461,9 @@ export function SalesPaymentsView({
     .flatMap((group) => group.lines);
   const visibleOrderIds = new Set(visibleOrders.flatMap((item) => [item.id, orderPublicId(item)]));
   const underPriceOrders = visibleOrders.filter((item) => item.status === "Draft" || item.note.toLowerCase().includes("rate below last purchase price"));
-  const undeliveredOrders = visibleOrders.filter((item) => item.status !== "Delivered" && item.status !== "Closed");
+  const undeliveredOrders = visibleOrders.filter((item) => !["Delivered","Closed","Cancelled"].includes(item.status)).sort((a,b)=>oldestFirst(a.createdAt,b.createdAt));
   const pendingCollections = snapshot.ledgerEntries.filter((item) => item.side === "Sales" && visibleOrderIds.has(item.linkedOrderId) && item.pendingAmount > 0);
-  const payments = snapshot.payments.filter((item) => item.side === "Sales" && visibleOrderIds.has(item.linkedOrderId)).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  const payments = snapshot.payments.filter((item) => item.side === "Sales" && visibleOrderIds.has(item.linkedOrderId)).sort((a, b) => oldestFirst(a.createdAt,b.createdAt));
   const collectionGroups = groupSalesOrders(visibleOrders)
     .map((group) => {
       const first = group.lines[0];
@@ -476,7 +483,7 @@ export function SalesPaymentsView({
         latestPayment: latestSalesPayment(snapshot, group.id)
       };
     })
-    .filter((group) => group.pendingAmount > 0 && collectionVisibleToUser(snapshot, group, currentUser));
+    .filter((group) => group.pendingAmount > 0 && collectionVisibleToUser(snapshot, group, currentUser)).sort((a,b)=>oldestFirst(a.lines.map(o=>o.createdAt).sort(oldestFirst)[0],b.lines.map(o=>o.createdAt).sort(oldestFirst)[0]));
   const [drafts, setDrafts] = useState<Record<string, { amount: string; referenceNumber: string; voucherNumber: string; utrNumber: string; proofName: string; verificationStatus: "Pending" | "Submitted" | "Verified" | "Rejected" | "Disputed" | "Resolved"; verificationNote: string }>>({});
   const [collectionDrafts, setCollectionDrafts] = useState<Record<string, { amount: string; mode: PaymentMode; cashTiming: string; referenceNumber: string; voucherNumber: string; utrNumber: string; proofName: string; verificationNote: string; operationDate: string }>>({});
   const [searchText, setSearchText] = useState("");
@@ -520,13 +527,13 @@ export function SalesPaymentsView({
   const filteredGroups = collectionGroups.filter((group) => group.searchText.includes(searchText.trim().toLowerCase()));
 
   return (
-    <section className="dashboard-grid">
+    <WorkspaceTabs>
       <Panel title={scope === "all" ? "Customer Collections" : "My Customer Collections"} eyebrow="Search and settle unpaid SOs">
         <div className="form-grid">
           <label className="wide-field">Search SO / customer<input value={searchText} onChange={(e) => setSearchText(e.target.value)} placeholder="SO number or customer name" /></label>
         </div>
         <div className="stack-list payment-update-list top-gap">
-          {filteredGroups.length === 0 ? <div className="empty-card">No unsettled sales orders found.</div> : filteredGroups.map((group) => {
+          {filteredGroups.length === 0 ? <div className="empty-card">No unsettled sales orders found.</div> : <PaginatedList items={filteredGroups} getKey={item=>String(item.id)} searchable={false} resetKey={searchText} renderItem={(group) => {
             const draft = getCollectionDraft(group.id);
             const proofUrl = draft.proofName ? `${API_BASE}/uploads/payment-proofs/${draft.proofName}` : group.latestPayment?.proofName ? `${API_BASE}/uploads/payment-proofs/${group.latestPayment.proofName}` : "";
             const expanded = expandedOrderId === group.id;
@@ -536,7 +543,7 @@ export function SalesPaymentsView({
                   <strong>{group.id}</strong>
                   <p>{group.shopName} · {group.lines.length} line(s) · {group.deliveryMode}</p>
                 </div>
-                <span className="status-pill status-pending">{group.pendingAmount.toFixed(2)} pending</span>
+                <span className="status-pill status-pending">{group.pendingAmount.toFixed(2)} pending</span><PendingAge since={group.lines.map(o=>o.createdAt).sort(oldestFirst)[0]} now={now}/>
               </div>
               <div className="payment-meta-grid">
                 <div><span className="small-label">Total</span><strong>{group.totalAmount.toFixed(2)}</strong></div>
@@ -584,17 +591,17 @@ export function SalesPaymentsView({
                 {Number(draft.amount || 0) > 0 && Number(draft.amount || 0) < group.pendingAmount ? <p className="message success wide-field">This will settle the order partially. Remaining amount stays pending.</p> : null}
               </form> : null}
             </article>;
-          })}
+          }}/>}
         </div>
       </Panel>
       <Panel title="Pending Orders" eyebrow="Undelivered and flagged">
         <div className="stack-list payment-update-list">
-          {[...undeliveredOrders, ...underPriceOrders.filter((order) => !undeliveredOrders.some((item) => item.id === order.id))].slice(0, 12).map((order) => {
+          {<PaginatedList items={[...undeliveredOrders, ...underPriceOrders.filter((order) => !undeliveredOrders.some((item) => item.id === order.id))].sort((a,b)=>oldestFirst(a.createdAt,b.createdAt))} getKey={order=>order.id} empty="No pending orders." renderItem={(order) => {
             const ledger = snapshot.ledgerEntries.find((item) => item.side === "Sales" && item.linkedOrderId === orderPublicId(order));
             return <article className="list-card payment-update-card" key={order.id}>
               <div className="payment-update-head">
                 <div>
-                  <strong>{orderPublicId(order)}</strong>
+                  <strong>{orderPublicId(order)}</strong><PendingAge since={order.createdAt} now={now}/>
                   <p>{order.shopName} · {productNameBySku(snapshot.products, order.productSku)} · {order.deliveryMode}</p>
                 </div>
                 <span className={`status-pill ${order.status === "Draft" ? "status-rejected" : "status-pending"}`}>{order.status === "Draft" ? "Draft" : order.status}</span>
@@ -606,8 +613,7 @@ export function SalesPaymentsView({
                 <div><span className="small-label">Note</span><strong>{displayOrderNote(order.note) || "No note"}</strong></div>
               </div>
             </article>;
-          })}
-          {undeliveredOrders.length === 0 && underPriceOrders.length === 0 ? <div className="empty-card">No pending sales orders.</div> : null}
+          }}/>}
         </div>
       </Panel>
       <Panel title="Payment Proof Updates" eyebrow="Show to customer or share">
@@ -621,7 +627,7 @@ export function SalesPaymentsView({
             return <article className="list-card payment-update-card" key={payment.id}>
               <div className="payment-update-head">
                 <div>
-                  <strong>{payment.id}</strong>
+                  <strong>{payment.id}</strong>{!["Verified","Resolved"].includes(payment.verificationStatus)?<PendingAge since={payment.createdAt} now={now}/>:null}
                   <p>{payment.linkedOrderId} · {order?.shopName || "Shop"} · {payment.mode}</p>
                 </div>
                 <span className={`status-pill ${payment.verificationStatus === "Verified" ? "status-verified" : payment.verificationStatus === "Rejected" ? "status-rejected" : "status-pending"}`}>{payment.amount < salesOrderPublicTotal(snapshot.salesOrders, payment.linkedOrderId) ? "Partial taken" : "Taken"} / {payment.verificationStatus === "Verified" ? "Completed" : payment.verificationStatus === "Rejected" ? "Flagged" : "Pending"}</span>
@@ -657,7 +663,7 @@ export function SalesPaymentsView({
           })}
         </div>
       </Panel>
-    </section>
+    </WorkspaceTabs>
   );
 }
 
@@ -703,12 +709,13 @@ export function AccountsPaymentsView({
   onVerify: (paymentId: string, verificationStatus: "Verified" | "Rejected" | "Resolved", verificationNote: string) => Promise<boolean | void>;
   onOpenSupplierUpdate: (supplierId: string) => void;
 }) {
+  const now=usePendingClock();
   const today = new Date().toISOString().slice(0, 10);
   const suppliers = snapshot.counterparties.filter((item) => item.type === "Supplier").sort((left, right) => left.name.localeCompare(right.name));
   const purchaseAdvancePayments = snapshot.payments
     .filter((item) => item.side === "Purchase" && item.paymentKind === "Advance")
-    .sort((left, right) => new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime());
-  const pending = snapshot.payments.filter((item) => item.verificationStatus !== "Verified" && item.verificationStatus !== "Resolved");
+    .sort((left, right) => oldestFirst(left.createdAt,right.createdAt));
+  const pending = snapshot.payments.filter((item) => item.verificationStatus !== "Verified" && item.verificationStatus !== "Resolved").sort((a,b)=>oldestFirst(a.createdAt,b.createdAt));
   const completed = snapshot.payments.filter((item) => item.verificationStatus === "Verified" || item.verificationStatus === "Resolved");
   const dayCash = snapshot.payments.filter((item) => item.mode === "Cash" && item.createdAt.slice(0, 10) === today).reduce((sum, item) => sum + item.amount, 0);
   const deliveryUsers = snapshot.users.filter(isInboundDeliveryUser);
@@ -720,6 +727,7 @@ export function AccountsPaymentsView({
       return {
         id: group.id,
         side: "Purchase" as const,
+        createdAt: group.lines.map(o=>o.createdAt).sort(oldestFirst)[0],
         party: group.lines[0]?.supplierName || "Supplier",
         pendingAmount: ledger?.pendingAmount ?? totalAmount,
         paidAmount: ledger?.paidAmount ?? 0,
@@ -730,7 +738,7 @@ export function AccountsPaymentsView({
         latestPayment: latestPurchasePayment(snapshot, group.id)
       };
     })
-    .sort((left, right) => Number(right.pendingAmount > 0) - Number(left.pendingAmount > 0) || right.id.localeCompare(left.id));
+    .sort((left, right) => Number(right.pendingAmount > 0) - Number(left.pendingAmount > 0) || oldestFirst(left.createdAt,right.createdAt));
   const salesOrderRows = groupSalesOrders(snapshot.salesOrders)
     .map((group) => {
       const totalAmount = salesOrderPublicTotal(snapshot.salesOrders, group.id);
@@ -738,6 +746,7 @@ export function AccountsPaymentsView({
       return {
         id: group.id,
         side: "Sales" as const,
+        createdAt: group.lines.map(o=>o.createdAt).sort(oldestFirst)[0],
         party: group.lines[0]?.shopName || "Customer",
         pendingAmount: ledger?.pendingAmount ?? totalAmount,
         paidAmount: ledger?.paidAmount ?? 0,
@@ -748,8 +757,8 @@ export function AccountsPaymentsView({
         latestPayment: latestSalesPayment(snapshot, group.id)
       };
     })
-    .sort((left, right) => Number(right.pendingAmount > 0) - Number(left.pendingAmount > 0) || right.id.localeCompare(left.id));
-  const accountOrderOptions = [...purchaseOrderRows, ...salesOrderRows].filter((item) => item.pendingAmount > 0);
+    .sort((left, right) => Number(right.pendingAmount > 0) - Number(left.pendingAmount > 0) || oldestFirst(left.createdAt,right.createdAt));
+  const accountOrderOptions = [...purchaseOrderRows, ...salesOrderRows].filter((item) => item.pendingAmount > 0).sort((a,b)=>oldestFirst(a.createdAt,b.createdAt));
   const purchaseOrderPendingOptions = accountOrderOptions.filter((item) => item.side === "Purchase");
   const salesOrderPendingOptions = accountOrderOptions.filter((item) => item.side === "Sales");
   const [createForm, setCreateForm] = useState({
@@ -1332,10 +1341,10 @@ function sanitizeExcelPayeeName(value: string) {
           <div className="wide-field"><span className="small-label">Narration</span><strong>{paymentPreview.narration}</strong></div>
         </div>
         {paymentPreview.outputMode === "Excel" ? <div className="table-wrap top-gap">
-          <table>
+          <PaginatedTable>
             <thead><tr>{paymentSheetHeaders.map((header) => <th key={header}>{header}</th>)}</tr></thead>
             <tbody><tr>{paymentPreview.row.map((value, index) => <td key={`${paymentSheetHeaders[index]}-${index}`}>{value}</td>)}</tr></tbody>
-          </table>
+          </PaginatedTable>
         </div> : <div className="payment-meta-grid top-gap">
           <div className="wide-field"><span className="small-label">Amount in words</span><strong>{formatChequeAmountWords(paymentPreview.amount)}</strong></div>
         </div>}
@@ -1348,7 +1357,7 @@ function sanitizeExcelPayeeName(value: string) {
   }
 
   return (
-    <section className="collapse-stack">
+    <WorkspaceTabs>
       <CollapsiblePanel title="Accounts Queue" eyebrow="Pending vs completed" open={openAccountsSections.queue} onToggle={() => toggleAccountsSection("queue")}>
         <div className="simple-summary payment-summary-grid">
           <div className="list-card"><div><strong>{purchaseOrderRows.filter((item) => item.pendingAmount > 0).length}</strong><p>Purchase pending</p></div></div>
@@ -1520,7 +1529,7 @@ function sanitizeExcelPayeeName(value: string) {
           <label className="wide-field">Search product<input value={productDeskSearch} onChange={(event) => setProductDeskSearch(event.target.value)} placeholder="Search by SKU, name, division, qty, or value" /></label>
         </div>
         <div className="table-wrap top-gap">
-          <table>
+          <PaginatedTable>
             <thead>
               <tr>
                 <th>SKU</th>
@@ -1553,7 +1562,7 @@ function sanitizeExcelPayeeName(value: string) {
                 <td>{item.totalStock}</td>
               </tr>)}
             </tbody>
-          </table>
+          </PaginatedTable>
         </div>
       </CollapsiblePanel>
       <CollapsiblePanel title="Order Visibility" eyebrow="Purchase and sales status" open={openAccountsSections.orders} onToggle={() => toggleAccountsSection("orders")}>
@@ -1567,7 +1576,7 @@ function sanitizeExcelPayeeName(value: string) {
                     <strong>{item.id}</strong>
                     <p>{item.party}</p>
                   </div>
-                  <span className={`status-pill ${item.pendingAmount > 0 ? "status-pending" : "status-completed"}`}>{item.pendingAmount > 0 ? "Payment Pending" : "Payment Completed"}</span>
+                  <span className={`status-pill ${item.pendingAmount > 0 ? "status-pending" : "status-completed"}`}>{item.pendingAmount > 0 ? "Payment Pending" : "Payment Completed"}</span>{item.pendingAmount>0?<PendingAge since={item.createdAt} now={now}/>:null}
                 </div>
                 <div className="payment-meta-grid">
                   <div><span className="small-label">Total</span><strong>{item.totalAmount.toFixed(2)}</strong></div>
@@ -1600,7 +1609,7 @@ function sanitizeExcelPayeeName(value: string) {
                     <strong>{item.id}</strong>
                     <p>{item.party}</p>
                   </div>
-                  <span className={`status-pill ${item.pendingAmount > 0 ? "status-pending" : "status-completed"}`}>{item.pendingAmount > 0 ? "Payment Pending" : "Payment Completed"}</span>
+                  <span className={`status-pill ${item.pendingAmount > 0 ? "status-pending" : "status-completed"}`}>{item.pendingAmount > 0 ? "Payment Pending" : "Payment Completed"}</span>{item.pendingAmount>0?<PendingAge since={item.createdAt} now={now}/>:null}
                 </div>
                 <div className="payment-meta-grid">
                   <div><span className="small-label">Total</span><strong>{item.totalAmount.toFixed(2)}</strong></div>
@@ -1683,7 +1692,7 @@ function sanitizeExcelPayeeName(value: string) {
             return <article className="list-card payment-update-card" key={payment.id}>
               <div className="payment-update-head">
                 <div>
-                  <strong>{payment.id}</strong>
+                  <strong>{payment.id}</strong>{!["Verified","Resolved"].includes(payment.verificationStatus)?<PendingAge since={payment.createdAt} now={now}/>:null}
                   <p>{payment.side} · {payment.linkedOrderId} · {orderName || "Party"}</p>
                 </div>
                 <span className={`status-pill ${payment.verificationStatus === "Rejected" || payment.verificationStatus === "Disputed" ? "status-rejected" : "status-pending"}`}>{payment.verificationStatus}</span>
@@ -1724,6 +1733,6 @@ function sanitizeExcelPayeeName(value: string) {
           })}
         </div>
       </CollapsiblePanel>
-    </section>
+    </WorkspaceTabs>
   );
 }

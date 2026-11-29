@@ -92,11 +92,11 @@ test("isolated PostgreSQL: atomic saves, retry, history, access, exports and com
     await assert.rejects(service.updateDraft(held.id,{version:held.version,lines:[{barcode:'001234',quantity:7}],remarks:''},actor),/Resume/);
     await assert.rejects(service.save({...input,requestKey:randomUUID(),destination:held.destination,lines:held.lines,remarks:held.remarks,draftId:held.id,draftVersion:held.version},actor),/on hold/);
     const text = await (await request(`/genesis-backup/dcos/${saved.id}/export/txt`, "operator")).text();
-    assert.equal(text, "A108298\t3\r\n001234\t2\r\n");
+    assert.equal(text, "A108298\t3\tKolar\r\n001234\t2\tKolar\r\n");
     const exported = await request(`/genesis-backup/dcos/${saved.id}/export/xlsx`, "operator");
     const workbook = XLSX.read(Buffer.from(await exported.arrayBuffer()), { type: "buffer" });
-    assert.deepEqual(XLSX.utils.sheet_to_json(workbook.Sheets.DCO, { header: 1 }), [["A108298", 3], ["001234", 2]]);
-    assert.equal(workbook.Sheets.DCO.A1.t, "s");
+    assert.deepEqual(XLSX.utils.sheet_to_json(workbook.Sheets.DCOs, { header: 1 }), [["A108298", 3, "Kolar"], ["001234", 2, "Kolar"]]);
+    assert.equal(workbook.Sheets.DCOs.A1.t, "s");
     const changed = await service.importDataset(file(40), "new-closing.xlsx", admin);
     assert.notEqual(changed.id, imported.id);
     assert.equal((await service.get(saved.id, actor, false)).lines.find(line=>line.barcode==="A108298")!.rsp, 38);
@@ -111,7 +111,7 @@ test("isolated PostgreSQL: atomic saves, retry, history, access, exports and com
     const exportBody={ids:[saved.id,finalized.id],profile:'ginesys',format:'txt',split:false,headers:false};
     const combined=await request('/genesis-backup/exports','operator',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(exportBody)});
     assert.equal(combined.status,200);
-    const combinedText=await combined.text();assert.ok(combinedText.includes(saved.number+'\tA108298\t3\r\n')&&combinedText.includes(finalized.number+'\t001234\t5\r\n'));
+    const combinedText=await combined.text();assert.ok(combinedText.includes(saved.number+'\tA108298\t3\tKolar\r\n')&&combinedText.includes(finalized.number+'\t001234\t5\tNew Market\r\n'));
     assert.ok(combinedText.trim().split('\r\n').every(row=>row.split('\t').length===4));
     assert.equal((await request('/genesis-backup/exports','other',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(exportBody)})).status,400);
     const separated=await request('/genesis-backup/exports','operator',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({...exportBody,split:true,format:'xlsx'})});

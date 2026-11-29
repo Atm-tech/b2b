@@ -1,4 +1,6 @@
-import { isManagedSalesAccount, isSalesTeamManager } from "@aapoorti-b2b/domain";
+import {isNativeApp,shareNativeFile} from "./nativeRuntime";
+import {installWorkflowChannels,selectWorkflowInApp as selectChannelInApp} from "./workflowChannel";
+import { isAssignedOperationsTask,isManagedSalesAccount, isSalesTeamManager } from "@aapoorti-b2b/domain";
 import { installApiFeedback, notify, useFeedbackState } from "./feedback";
 import type {
 AppSnapshot,
@@ -48,6 +50,8 @@ export const api = axios.create({
   baseURL: API_BASE
 });
 installApiFeedback(api);
+installWorkflowChannels(api);
+export const selectWorkflowInApp=(key:{kind:string;id:string})=>selectChannelInApp(api,key,window.localStorage.getItem(TOKEN_KEY)||'');
 
 export type GstRateInput = "NA" | "0" | "5" | "12" | "18" | "40";
 export type TaxModeInput = "NA" | "Exclusive" | "Inclusive";
@@ -72,6 +76,11 @@ export function writeStoredJson(key: string, value: unknown) {
 }
 
 export type ViewKey =
+  | "WarehouseDispatch"
+  | "ReturnReceiving"
+  | "ErrorLog"
+  | "WorkflowTracker"
+  | "UatTester"
   | "SalesStatus"
   | "SalesPromotions"
   | "SalesAnalytics"
@@ -104,35 +113,40 @@ export type ViewKey =
 
 export const roleViews: Record<UserRole, ViewKey[]> = {
   "Genesis Operator": ["GenesisBackup"],
-  Admin: ["Overview", "Users", "Warehouses", "Products", "Parties", "Purchase", "Sales", "WhatsApp", "Marketing", "Payments", "Receipts", "Ledger", "Stock", "Delivery", "VoiceTrainer", "Settings", "Notes"],
-  "Warehouse Manager": ["Overview", "Receipts", "Stock", "Ledger", "Notes"],
+  Admin: ["Overview", "WorkflowTracker", "UatTester", "ErrorLog", "Users", "Warehouses", "Products", "Parties", "Purchase", "Sales", "WhatsApp", "Marketing", "Payments", "Receipts", "Ledger", "Stock", "Delivery", "VoiceTrainer", "Settings", "Notes"],
+  "Warehouse Manager": ["Overview", "Receipts", "WarehouseDispatch", "Stock", "ReturnReceiving", "Ledger", "Notes"],
   "Delivery Manager": ["Overview", "Delivery", "Ledger", "Notes"],
   Purchaser: ["Overview", "Parties", "Purchase", "Purchases", "PurchaseReturns", "Ledger", "Notes"],
   Accounts: ["Overview", "Parties", "Purchases", "SalesOrders", "Payments", "ExcelMaker", "GoodsWarrants", "Ledger", "Stock", "Notes"],
   Sales: ["Overview", "Parties", "Sales", "SalesOrders", "WhatsApp", "SalesReturns", "Ledger", "Notes"],
-  "Collection Agent": ["Overview", "SalesOrders", "Payments", "Ledger", "Notes"],
+  "Collection Agent": ["Overview", "Payments", "SalesReturns", "Notes"],
   "Data Analyst": ["Overview", "Purchases", "SalesOrders", "Stock"],
   "In Delivery": ["Overview", "CurrentDelivery", "NewAssignment", "Notes"],
-  "Out Delivery": ["Overview", "CurrentDelivery", "NewAssignment", "Notes"],
-  Delivery: ["Overview", "CurrentDelivery", "NewAssignment", "Notes"]
+  "Out Delivery": ["Overview", "CurrentDelivery", "NewAssignment", "Payments", "SalesReturns", "Notes"],
+  Delivery: ["Overview", "CurrentDelivery", "NewAssignment", "Payments", "SalesReturns", "Notes"]
 };
 
 export const simpleRoleViews: Record<UserRole, ViewKey[]> = {
   "Genesis Operator": ["GenesisBackup"],
-  Admin: ["Overview", "Users", "Warehouses", "Products", "Purchase", "Sales", "WhatsApp", "Marketing", "Payments", "Receipts", "Ledger", "Stock", "Delivery", "VoiceTrainer", "Settings", "Notes"],
-  "Warehouse Manager": ["Overview", "Receipts", "Stock"],
+  Admin: ["Overview", "WorkflowTracker", "UatTester", "ErrorLog", "Users", "Warehouses", "Products", "Purchase", "Sales", "WhatsApp", "Marketing", "Payments", "Receipts", "Ledger", "Stock", "Delivery", "VoiceTrainer", "Settings", "Notes"],
+  "Warehouse Manager": ["Overview", "Receipts", "WarehouseDispatch", "Stock", "ReturnReceiving"],
   "Delivery Manager": ["Overview", "Delivery"],
   Purchaser: ["Overview", "Parties", "Purchase", "Purchases", "PurchaseReturns"],
   Accounts: ["Overview", "Parties", "Purchases", "SalesOrders", "Payments", "ExcelMaker", "GoodsWarrants", "Ledger"],
   Sales: ["Overview", "Parties", "Sales", "SalesOrders", "WhatsApp", "SalesReturns"],
-  "Collection Agent": ["Overview", "SalesOrders", "Payments", "Ledger"],
+  "Collection Agent": ["Overview", "Payments", "SalesReturns"],
   "Data Analyst": ["Overview", "Purchases", "SalesOrders", "Stock"],
   "In Delivery": ["Overview", "CurrentDelivery", "NewAssignment"],
-  "Out Delivery": ["Overview", "CurrentDelivery", "NewAssignment"],
-  Delivery: ["Overview", "CurrentDelivery", "NewAssignment"]
+  "Out Delivery": ["Overview", "CurrentDelivery", "NewAssignment", "Payments", "SalesReturns"],
+  Delivery: ["Overview", "CurrentDelivery", "NewAssignment", "Payments", "SalesReturns"]
 };
 
 export const labels: Record<ViewKey, string> = {
+  WarehouseDispatch:"Dispatch",
+  ReturnReceiving:"Returns",
+  ErrorLog:"Error Log Book",
+  WorkflowTracker:"Workflow Tracker",
+  UatTester:"UAT Workflow Tester",
   SalesAnalytics:"Analytics",
   SalesStatus:"Pending & Status",
   SalesPromotions:"Special Prices",
@@ -298,7 +312,7 @@ export function displayLabel(view: ViewKey, user?: AppUser | null) {
 }
 
 export function getVisibleViews(user: AppUser) {
-  if(isManagedSalesAccount(user))return ["Overview","SalesAnalytics","SalesStatus",...(isSalesTeamManager(user)?["SalesPromotions" as ViewKey]:[]),"Parties","Sales","SalesOrders","SalesReturns","Stock","Notes"] as ViewKey[];
+  if(isManagedSalesAccount(user))return ["Overview","SalesAnalytics","SalesStatus",...(isSalesTeamManager(user)?["Payments" as ViewKey,"SalesPromotions" as ViewKey,"ErrorLog" as ViewKey]:[]),"Parties","Sales","SalesOrders","SalesReturns","Stock","Notes"] as ViewKey[];
   const roles = user.roles && user.roles.length > 0 ? user.roles : [user.role];
   return Array.from(new Set([...roles.flatMap((role) => roleViews[role] || []), ...(roles.includes("Admin") ? ["GenesisBackup" as ViewKey] : [])]));
 }
@@ -389,14 +403,7 @@ export function downloadCsvFile(fileName: string, headers: string[], rows: Array
   if (typeof window === "undefined" || typeof document === "undefined") return;
   const csv = [headers, ...rows].map((row) => row.map(toCsvValue).join(",")).join("\r\n");
   const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-  const url = window.URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = fileName;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  window.URL.revokeObjectURL(url);
+  downloadBlobFile(fileName,blob);
 }
 
 export function safeDateToken(value: string) {
@@ -944,6 +951,7 @@ export function invoiceTaxableRate(taxableAmount: number, quantity: number) {
 }
 
 export function downloadBlobFile(fileName: string, blob: Blob) {
+  if(isNativeApp()){void shareNativeFile(fileName,blob).catch(error=>notify(error instanceof Error?error.message:"Unable to save the report.","error"));return;}
   if (typeof window === "undefined" || typeof document === "undefined") return;
   const url = window.URL.createObjectURL(blob);
   const link = document.createElement("a");
@@ -2457,7 +2465,8 @@ export async function buildStatusWorkbook(headers: string[], rows: Array<Array<s
 export async function downloadStatusWorkbook(filePrefix: string, headers: string[], rows: Array<Array<string | number>>, fromDate: string, toDate: string) {
   const XLSX = await import("xlsx");
   const workbook = await buildStatusWorkbook(headers, rows);
-  XLSX.writeFile(workbook, `${filePrefix}-${dateRangeFileToken(fromDate, toDate)}.xlsx`);
+  const bytes=XLSX.write(workbook,{type:"array",bookType:"xlsx"});
+  downloadBlobFile(`${filePrefix}-${dateRangeFileToken(fromDate, toDate)}.xlsx`,new Blob([bytes],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));
 }
 
 export async function downloadReportPdf(title: string, filePrefix: string, headers: string[], rows: Array<Array<string | number>>, fromDate: string, toDate: string, extraSubtitle: string[] = []) {
@@ -2565,7 +2574,7 @@ export function isUserAssignedToDelivery(value: string, user: AppUser) {
 
 export function deliveryTasksForUser(snapshot: AppSnapshot, user: AppUser) {
   const side = deliverySideForUser(user);
-  return snapshot.deliveryTasks.filter((task) => isUserAssignedToDelivery(task.assignedTo, user) && (!side || task.side === side));
+  return snapshot.deliveryTasks.filter((task) => isAssignedOperationsTask(task.assignedTo,user,snapshot.users) && (!side || task.side === side));
 }
 
 export function userRoleList(user: AppUser) {

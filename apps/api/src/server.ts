@@ -1,9 +1,16 @@
+import {createUatRouter,uatBoundary} from "./uat-routes.js";
+import {createWorkflowChannelRouter,workflowMutationBoundary} from "./workflow-channel-routes.js";
+import {assignCollection,collectionDesk,reportCollectionVisit,decideCollectionVisit} from "./collection-operations.js";
+import {createSystemErrorLogRouter} from "./system-error-log-routes.js";
+import {createSystemErrorCapture} from "./system-error-capture.js";
+import {recordSystemError} from "./system-error-log.js";
+import { createReturnTransfersRouter } from "./sales-return-transfers-routes.js";
 import { createSalesControlsRouter, salesTeamResponseBoundary } from "./sales-controls-routes.js";
 import { bootstrapGenesisSnapshot } from "./genesis-bootstrap.js";
 import {createRetailerFinanceService} from './retailer-finance.js';
 import { createGenesisRouter, genesisBoundary } from "./genesis-routes.js";
 import {createOpenCaseService} from './whatsapp-open-cases.js';
-import {executeDatabaseTransaction} from './db.js';
+import {executeDatabaseTransaction,executeDatabaseReadTransaction} from './db.js';
 import { isWhatsAppWarehouseUser } from "./warehouse-order-visibility.js";
 import {royalRangersRouter} from './royal-rangers-routes.js';
 import cors from "cors";
@@ -122,6 +129,9 @@ import {
 } from "./whatsapp-integration.js";
 
 const app = express();
+const errorCapture=createSystemErrorCapture({getUser:getUserBySessionToken,write:(event,actor)=>recordSystemError({query:executeDatabaseQuery} as any,event,actor)});
+errorCapture.installProcessCapture();
+app.use(errorCapture.middleware);
 const isProduction = process.env.NODE_ENV === "production";
 const port = Number(process.env.PORT || 8080);
 const serverDir = path.dirname(fileURLToPath(import.meta.url));
@@ -253,8 +263,9 @@ app.use((_req, res, next) => {
 });
 app.use("/royal-rangers", royalRangersRouter);
 app.use(cors({
+  exposedHeaders:["X-Request-Id","X-Error-Id"],
   origin: (origin: string | undefined, callback: (error: Error | null, allow?: boolean) => void) => {
-    if (!origin || allowedOrigins.includes("*") || allowedOrigins.includes(origin) || isLocalDevelopmentOrigin(origin)) {
+    if (!origin || allowedOrigins.includes("*") || ["capacitor://localhost","https://localhost"].includes(origin) || allowedOrigins.includes(origin) || isLocalDevelopmentOrigin(origin)) {
       callback(null, true);
       return;
     }
@@ -341,8 +352,15 @@ app.get("/goods-warrants/logo", (_req, res) => {
 });
 
 // Restricted operators cannot reach existing B2B reads or mutations, even by URL.
+app.use("/system-error-log",createSystemErrorLogRouter({getUser:getUserBySessionToken,transaction:executeDatabaseTransaction}));
+app.use('/admin/workflow-tracker',createWorkflowTrackerRouter({getUser:getUserBySessionToken,transaction:executeDatabaseReadTransaction}));
+app.use("/uat",createUatRouter({getUser:getUserBySessionToken,transaction:executeDatabaseTransaction}));
+app.use(uatBoundary({getUser:getUserBySessionToken,transaction:executeDatabaseReadTransaction}));
 app.use(genesisBoundary(getUserBySessionToken));
 app.use(salesTeamResponseBoundary(getUserBySessionToken,executeDatabaseTransaction));
+app.use("/workflow-channel",createWorkflowChannelRouter({getUser:getUserBySessionToken,transaction:executeDatabaseTransaction}));
+app.use(workflowMutationBoundary({getUser:getUserBySessionToken,transaction:executeDatabaseTransaction}));
+app.use("/sales-return-transfers",createReturnTransfersRouter({getUser:getUserBySessionToken,transaction:executeDatabaseTransaction}));
 app.use("/sales-controls",createSalesControlsRouter({getUser:getUserBySessionToken,transaction:executeDatabaseTransaction}));
 app.use("/genesis-backup", createGenesisRouter({ getUserByToken: getUserBySessionToken, query: executeDatabaseQuery }));
 app.use("/guides", createGuideRouter({ isAdmin: isWhatsAppAdminUser, query: executeDatabaseQuery, getUserByToken: getUserBySessionToken }));
@@ -713,6 +731,7 @@ app.post("/sales-orders/cart", async (req, res) => wrap(res, async () => {
     note: optionalString(line?.note) || ""
   }));
   return createSalesCart({
+    collectorUsername: optionalString(req.body?.collectorUsername),
     reservationId: optionalString(req.body?.reservationId),
     allowProbationarySale: Boolean(req.body?.allowProbationarySale),
     shopId: requiredString(req.body?.shopId, "Shop"),
@@ -890,7 +909,7 @@ app.patch("/payments/:id", async (req, res) => wrap(res, async () => {
 }));
 
 app.post("/payments/upload-proof", proofUpload.single("proof"), async (req, res) => wrap(res, async () => {
-  await requireRole(req, ["Accounts", "Purchaser", "Sales", "Collection Agent"]);
+  await requireRole(req, ["Accounts", "Purchaser", "Sales", "Collection Agent", "Delivery", "Out Delivery"]);
   if (!req.file) {
     throw new Error("Proof file is required.");
   }
@@ -1263,6 +1282,12 @@ app.get("/whatsapp/catalog/images/:sku", async (req, res) => {
     res.status(404).json({ message: error instanceof Error ? error.message : "Catalogue image unavailable." });
   }
 });
+
+app.get('/collection-desk/staff',async(req,res)=>wrap(res,async()=>{await requireRole(req,['Admin','Sales']);return {staff:(await executeDatabaseQuery("SELECT id,username,full_name AS \"fullName\",role FROM users WHERE active AND (role=ANY($1::text[]) OR roles_json ?| $1::text[]) ORDER BY full_name",[['Collection Agent','Delivery','Out Delivery']])).rows};}));
+app.get('/collection-desk',async(req,res)=>wrap(res,async()=>{const u=await requireRole(req,['Admin','Sales','Delivery','Out Delivery','Collection Agent']);return executeDatabaseTransaction(db=>collectionDesk(db,u));}));
+app.post('/collection-desk/assign',async(req,res)=>wrap(res,async()=>{const u=await requireRole(req,['Admin','Sales']);await executeDatabaseTransaction(db=>assignCollection(db,u,requiredString(req.body?.orderId,'SO'),requiredString(req.body?.collector,'Collection person'),requiredString(req.body?.note,'Reason'),req.body?.version));return {ok:true};}));
+app.post('/collection-desk/reports',async(req,res)=>wrap(res,async()=>{const u=await requireRole(req,['Delivery','Out Delivery','Collection Agent']);return executeDatabaseTransaction(db=>reportCollectionVisit(db,u,req.body));}));
+app.post('/collection-desk/reports/:id/decision',async(req,res)=>wrap(res,async()=>{const u=await requireRole(req,['Admin','Sales']);return executeDatabaseTransaction(db=>decideCollectionVisit(db,u,String(req.params.id),req.body));}));
 
 const retailerFinance=createRetailerFinanceService({query:executeDatabaseQuery,transaction:executeDatabaseTransaction});
 const openCases=createOpenCaseService({query:executeDatabaseQuery,transaction:executeDatabaseTransaction});
@@ -2005,3 +2030,4 @@ function normalizeSlabs(value: unknown, fallbackRate = 0) {
     purchaseRate: requiredNumber(item?.purchaseRate, "Slab rate")
   }));
 }
+import {createWorkflowTrackerRouter} from './workflow-tracker-routes.js';

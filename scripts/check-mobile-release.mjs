@@ -1,0 +1,22 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
+const config=JSON.parse(fs.readFileSync(path.join(root,'mobile-release.json'),'utf8'));
+const checks=[],blocked=[];const exists=p=>fs.existsSync(path.join(root,p));
+function check(label,ready){(ready?checks:blocked).push(label);}
+check('Android project generated',exists('apps/web/android/app/build.gradle'));
+check('iOS project generated',exists('apps/web/ios/App/App.xcodeproj/project.pbxproj'));
+check('Web production build available',exists('apps/web/dist/index.html'));
+check('Bundle ID and public/internal distribution confirmed',config.appIdConfirmed&&config.distribution!=='unconfirmed');
+check('Published privacy and support URLs',config.privacyPolicyUrl?.startsWith('https://')&&config.supportUrl?.startsWith('https://'));
+check('Account lifecycle / deletion applicability reviewed',config.accountLifecycleReviewed);
+check('Android SDK installed',Boolean(process.env.ANDROID_HOME||process.env.ANDROID_SDK_ROOT)&&fs.existsSync(process.env.ANDROID_HOME||process.env.ANDROID_SDK_ROOT));
+check('Android release signing configured',config.androidSigningConfigured);
+check('Apple signing team configured',Boolean(config.iosTeamId));
+check('iOS build host available',process.platform==='darwin');
+check('Native push (FCM/APNs) configured',config.nativePushConfigured);
+check('Counted opening stock and historical pending orders reconciled',config.openingStockReconciled&&config.legacyPendingOrdersReconciled);
+check('Android and iPhone physical-device test flows passed',config.physicalAndroidTestPassed&&config.physicalIosTestPassed);
+console.log(JSON.stringify({status:blocked.length?'NOT_READY_FOR_STORE_SUBMISSION':'READY_FOR_SIGNED_BUILD_REVIEW',prepared:checks,remaining:blocked},null,2));
+process.exitCode=blocked.length?1:0;

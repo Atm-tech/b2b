@@ -16,6 +16,11 @@ type SidebarView =
 export function SidebarVectorIcon({ view }: { view: SidebarView }) {
   const common = { fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
   switch (view) {
+    case "UatTester":
+    case "WorkflowTracker":
+      return <span className="sidebar-vector-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path {...common} d="M5 4v6a3 3 0 0 0 3 3h8a3 3 0 0 1 3 3v4"/><circle {...common} cx="5" cy="4" r="2"/><circle {...common} cx="12" cy="13" r="2"/><circle {...common} cx="19" cy="20" r="2"/></svg></span>;
+    case "ErrorLog":
+      return <span className="sidebar-vector-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path {...common} d="M6 3h12v18H6zM9 7h6M9 11h6M9 15h3M15 15v2M15 19h.01" /></svg></span>;
     case "SalesAnalytics":
       return <span className="sidebar-vector-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path {...common} d="M4 4v16h17M8 15v-4M13 15V7M18 15V4" /></svg></span>;
     case "Overview":
@@ -25,9 +30,13 @@ export function SidebarVectorIcon({ view }: { view: SidebarView }) {
     case "Purchase":
     case "Purchases":
       return <span className="sidebar-vector-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path {...common} d="M4 7h16l-1.2 10.2A2 2 0 0 1 16.8 19H7.2a2 2 0 0 1-1.98-1.8L4 7Z" /><path {...common} d="M9 10h6" /><path {...common} d="M9 13h4" /><path {...common} d="M8 7V5.5A1.5 1.5 0 0 1 9.5 4h5A1.5 1.5 0 0 1 16 5.5V7" /></svg></span>;
+    case "WarehouseDispatch":
     case "Sales":
     case "SalesOrders":
       return <span className="sidebar-vector-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path {...common} d="M5 6.5h14v11H5z" /><path {...common} d="M8 10h8" /><path {...common} d="M8 13.5h5" /><path {...common} d="M15.5 4.5 19 8" /></svg></span>;
+    case "ReturnReceiving":
+    case "SalesReturns":
+      return <span className="sidebar-vector-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path {...common} d="M9 7H5V3M5 7a8 8 0 1 1-1 9M8 12h8M12 9l-3 3 3 3" /></svg></span>;
     case "Payments":
       return <span className="sidebar-vector-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect {...common} x="3.5" y="6" width="17" height="12" rx="2" /><path {...common} d="M3.5 10.5h17" /><path {...common} d="M8 15h2.5" /></svg></span>;
     case "WhatsApp":

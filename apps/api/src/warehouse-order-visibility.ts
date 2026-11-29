@@ -7,9 +7,9 @@ export function isWhatsAppWarehouseUser(user?: { role: string; roles: string[] }
 
 // The confirmation marker survives draft cleanup. A product's test SKU or a
 // payment/packing note mentioning WhatsApp does not establish order origin.
-export function whatsappWarehouseSnapshot<T extends Omit<AppSnapshot, "metrics">>(snapshot: T, draftCartIds: Set<string>): T {
+export function whatsappWarehouseSnapshot<T extends Omit<AppSnapshot, "metrics">>(snapshot: T, draftCartIds: Set<string>, managedSalesmanIds: Set<number> = new Set()): T {
   const salesOrders = snapshot.salesOrders.filter((order) =>
-    draftCartIds.has(order.cartId || order.id) || /^WhatsApp confirmed order WAD-\S+(?:\s|$)/.test(order.note));
+    managedSalesmanIds.has(order.salesmanId) || draftCartIds.has(order.cartId || order.id) || /^WhatsApp confirmed order WAD-\S+(?:\s|$)/.test(order.note));
   const allowed = new Set(salesOrders.flatMap((order) => [order.id, order.cartId || order.id]));
   const hidden = new Set(snapshot.salesOrders.filter((order) => !allowed.has(order.id)).flatMap((order) => [order.id, order.cartId || order.id]));
   const dockets = snapshot.deliveryDockets.filter((docket) => allowed.has(docket.salesOrderId));

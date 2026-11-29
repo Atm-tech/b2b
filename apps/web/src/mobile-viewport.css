@@ -1,0 +1,5 @@
+@media (any-pointer: coarse) {
+  html:root, html body { touch-action: pan-x pan-y !important; }
+  /* iOS otherwise zooms small controls on focus, including portal dialogs. */
+  html body :is(input, select, textarea) { font-size: max(16px, 1rem) !important; }
+}

@@ -6,7 +6,7 @@ type Db=Pick<PoolClient,'query'>;
 type Actor={id:number;username:string;fullName:string;role:string;roles:string[];warehouseIds?:string[]};
 type Receipt={lines:Array<{id:string;good:number;damaged:number}>;note:string;resolveMissing:boolean};
 type Hooks={load:(db:Db,id:string)=>Promise<{row:any;task:any}>;agent:(row:any,a:Actor,admin:boolean)=>void;version:(row:any,v:number)=>void;audit:(db:Db,id:string,action:string,a:Actor,note?:string)=>Promise<void>;notify:(db:Db,row:any)=>Promise<void>};
-const isWarehouse=(a:Actor,row:any)=>[a.role,...a.roles].includes('Warehouse Manager')&&(!a.warehouseIds?.length||a.warehouseIds.includes(row.warehouse_id))&&String(row.original_json[0]?.note).startsWith('WhatsApp confirmed order WAD-');
+const isWarehouse=(a:Actor,row:any)=>[a.role,...a.roles].includes('Warehouse Manager')&&(!a.warehouseIds?.length||a.warehouseIds.includes(row.warehouse_id))&&(String(row.original_json[0]?.note).startsWith('WhatsApp confirmed order WAD-')||row.managed_sales===true);
 export function canReceiveReturn(a:Actor,row:any){return isWarehouse(a,row);}
 export async function returnFinancialStatus(db:Db,row:any){
  const p=(await db.query("SELECT COALESCE(SUM(amount) FILTER (WHERE verification_status IN ('Verified','Resolved')),0) AS paid,COUNT(*) FILTER(WHERE verification_status NOT IN ('Verified','Resolved','Rejected'))::int AS unverified FROM payments WHERE side='Sales' AND linked_order_id=$1",[row.order_id])).rows[0];

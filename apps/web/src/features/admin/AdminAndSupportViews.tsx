@@ -1,3 +1,5 @@
+import {PaginatedList} from "../../components/PaginatedList";
+import { PaginatedTable } from "../../components/PaginatedTable";
 import { useFeedbackState } from "../../app/feedback";
 import type {
 AppSnapshot,
@@ -348,7 +350,7 @@ export function AnalystPurchaseView({ snapshot, orders, onLoadDateRange }: { sna
         <button className="ghost-button" type="button" onClick={() => { setPartySearch(""); setSettlementFilter("All"); setWorkflowFilter("All"); setFromDate(""); setToDate(""); }}>Reset filters</button>
       </div>
       <div className="report-accordion-list">
-        {filteredGroups.length === 0 ? <div className="empty-card">No purchase orders matched the selected filters.</div> : filteredGroups.map((item) => {
+        {filteredGroups.length === 0 ? <div className="empty-card">No purchase orders matched the selected filters.</div> : <PaginatedList items={filteredGroups} getKey={item=>String(item.id)} searchable={false} resetKey={JSON.stringify([partySearch,settlementFilter,workflowFilter,fromDate,toDate])} renderItem={(item) => {
           const cancelled = item.status === "Cancelled";
           const open = !cancelled && openId === item.id;
           return <article className={`list-card report-accordion-card${cancelled ? " order-is-cancelled" : ""}`} key={item.id}>
@@ -381,7 +383,7 @@ export function AnalystPurchaseView({ snapshot, orders, onLoadDateRange }: { sna
               <div className="wide-field"><span className="small-label">Address</span><strong>{item.address}</strong></div>
             </div> : null}
           </article>;
-        })}
+        }}/>}
       </div>
     </Panel>
   );
@@ -487,7 +489,7 @@ export function AnalystSalesView({ snapshot, orders, onLoadDateRange }: { snapsh
         {snapshot ? <button className="ghost-button" type="button" onClick={() => downloadDailySalesReportPdf(snapshot, orders)}>Daily PDF</button> : null}
       </div>
       <div className="report-accordion-list">
-        {filteredGroups.length === 0 ? <div className="empty-card">No sales orders matched the selected filters.</div> : filteredGroups.map((item) => {
+        {filteredGroups.length === 0 ? <div className="empty-card">No sales orders matched the selected filters.</div> : <PaginatedList items={filteredGroups} getKey={item=>String(item.id)} searchable={false} resetKey={JSON.stringify([partySearch,settlementFilter,workflowFilter,fromDate,toDate])} renderItem={(item) => {
           const cancelled = item.status === "Cancelled";
           const open = !cancelled && openId === item.id;
           return <article className={`list-card report-accordion-card${cancelled ? " order-is-cancelled" : ""}`} key={item.id}>
@@ -520,7 +522,7 @@ export function AnalystSalesView({ snapshot, orders, onLoadDateRange }: { snapsh
               <div className="wide-field"><span className="small-label">Address</span><strong>{item.address}</strong></div>
             </div> : null}
           </article>;
-        })}
+        }}/>}
       </div>
     </Panel>
   );
@@ -563,7 +565,7 @@ export function PartyVitalsList({ snapshot, parties, type }: { snapshot: AppSnap
 
   return (
     <div className="report-accordion-list">
-      {items.length === 0 ? <div className="empty-card">No parties yet.</div> : items.map((item) => {
+      {items.length === 0 ? <div className="empty-card">No parties yet.</div> : <PaginatedList items={items} getKey={item=>String(item.id)} searchable={false} resetKey={type} renderItem={(item) => {
         const open = openId === item.id;
         return <article className="list-card report-accordion-card" key={item.id}>
           <button className="report-accordion-toggle" type="button" onClick={() => setOpenId((current) => current === item.id ? "" : item.id)}>
@@ -588,7 +590,7 @@ export function PartyVitalsList({ snapshot, parties, type }: { snapshot: AppSnap
             <div className="wide-field"><span className="small-label">Address</span><strong>{item.address}</strong></div>
           </div> : null}
         </article>;
-      })}
+      }}/>}
     </div>
   );
 }
@@ -1370,14 +1372,14 @@ export function StandaloneExcelMaker() {
           ))}
         </div>
         {previewWorkbookRows.length > 0 ? <div className="table-wrap top-gap">
-          <table>
+          <PaginatedTable>
             <thead>
               <tr>{paymentSheetHeaders.map((header) => <th key={header}>{header}</th>)}</tr>
             </thead>
             <tbody>
               {previewWorkbookRows.map((row, index) => <tr key={`preview-row-${index}`}>{row.map((cell, cellIndex) => <td key={`${index}-${cellIndex}`}>{cell}</td>)}</tr>)}
             </tbody>
-          </table>
+          </PaginatedTable>
         </div> : <p className="small-label top-gap">Preview will appear after valid party details are entered.</p>}
       </Panel>}
     />

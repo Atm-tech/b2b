@@ -99,3 +99,8 @@ S1-S4 receive only their own sales orders, sales analytics, collections/ledger a
 The Pending & Status workspace reads all recorded team orders rather than the current analytics/snapshot period, so an old unpaid or undelivered SO remains visible. It groups multi-product SOs once, shows delivery/collection status, uses the canonical cart ledger when present, and reports pending approvals and live cart counts. SM sees a salesperson breakdown; individuals do not receive other members in their report. The page provides all-pending, delivery-pending, collection-pending, delivered/closed, cancelled and all-order filters.
 
 An isolated PostgreSQL fixture with same-named salespeople, old pending orders and overlapping cart/line ledger records verified ownership and correct balance/counting. Local mobile checks covered SM and all four Sales logins. Direct cross-user analytics/status requests were rejected. No production deployment or business-data mutation was performed.
+
+
+## Strict stock cutover
+
+`STOCK_STRICT_MODE=true` disables shortage approval overrides in cart reservation, booking and SO amendment. Previously approved shortage requests cannot bypass the current quantity check. Watch-availability and amendment approvals remain available. The mode is returned by `/sales-controls/policy` and shown in Sales approvals. Default remains false for a deliberate cutover after counted inventory and historical pending records are reconciled. This preparation does not turn it on in production.

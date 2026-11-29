@@ -1,3 +1,4 @@
+import {WorkspaceTabs} from "../../components/ui";
 import type {
 AppSnapshot,
 AppUser,
@@ -110,7 +111,7 @@ export function Overview({ snapshot, currentUser, simpleMode, onOpen, onOpenQrSc
 
   if (simpleMode) {
     return (
-      <section className="dashboard-grid operations-home">
+      <WorkspaceTabs>
         <Panel title="Start Here" eyebrow="Quick actions">
           <div className="simple-steps">
             {quickActions.slice(0, 6).map((action) => (
@@ -137,12 +138,12 @@ export function Overview({ snapshot, currentUser, simpleMode, onOpen, onOpenQrSc
             {taskCards.map((card, index) => <div className={`list-card operations-stat operations-stat-${index + 1}`} key={card.label}><div><strong>{card.value}</strong><p>{card.label}</p></div></div>)}
           </div>
         </Panel>
-      </section>
+      </WorkspaceTabs>
     );
   }
 
   return (
-    <section className="dashboard-grid">
+    <WorkspaceTabs>
       <Panel title="Task Summary" eyebrow="Home">
         <div className="simple-summary payment-summary-grid">
           {taskCards.map((card) => <div className="list-card" key={card.label}><div><strong>{card.value}</strong><p>{card.label}</p></div></div>)}
@@ -156,7 +157,7 @@ export function Overview({ snapshot, currentUser, simpleMode, onOpen, onOpenQrSc
       <Panel title="Sales Orders" eyebrow="Outbound"><DataTable headers={["SO","Shop","Product","Qty","Delivery","Status"]} rows={snapshot.salesOrders.map((s) => [s.id, s.shopName, productNameBySku(snapshot.products, s.productSku), s.quantity, s.deliveryMode, s.status])} /></Panel>
       <Panel title="Payment Verification" eyebrow="Accounts"><DataTable headers={["Payment","Side","Order","Mode","Status"]} rows={snapshot.payments.map((p) => [p.id, p.side, p.linkedOrderId, p.mode, p.verificationStatus])} /></Panel>
       <Panel title="Stock Snapshot" eyebrow="Warehouse"><DataTable headers={["Warehouse","Product","Avail","Reserved","Blocked"]} rows={snapshot.stockSummary.map((s) => [s.warehouseName, s.productName, s.availableQuantity, s.reservedQuantity, s.blockedQuantity])} /></Panel>
-    </section>
+    </WorkspaceTabs>
   );
 }
 
@@ -307,12 +308,12 @@ export function AccountsOverviewLegacy({ snapshot, onOpen }: { snapshot: AppSnap
   ];
 
   return (
-    <section className="dashboard-grid accounts-home-grid">
+    <WorkspaceTabs>
       <article className="panel accounts-hero-panel">
         <div className="accounts-hero-copy">
           <span className="eyebrow">Accounts Command</span>
           <h2>Cash, stock, and payment visibility in one pass.</h2>
-          <p>Track supplier payouts, customer collections, stock movement, and payment exceptions before they spill into operations.</p>
+
         </div>
         <div className="accounts-hero-actions">
           <button className="primary-button" type="button" onClick={() => onOpen("Payments")}>Open payment desk</button>
@@ -523,7 +524,7 @@ export function AccountsOverviewLegacy({ snapshot, onOpen }: { snapshot: AppSnap
           <strong>{snapshot.counterparties.filter((item) => item.type === "Supplier").length}</strong>
         </div>
       </article>
-    </section>
+    </WorkspaceTabs>
   );
 }
 
@@ -901,12 +902,12 @@ export function AccountsOverview({
   ];
 
   return (
-    <section className="dashboard-grid accounts-home-grid accounts-home-simple-grid">
+    <WorkspaceTabs>
       <article className="panel accounts-hero-panel accounts-home-hero">
         <div className="accounts-hero-copy">
           <span className="eyebrow">Accounts Command</span>
           <h2>Pending payouts and pending collections only.</h2>
-          <p>Use this screen as the working desk. Supplier dues stay on the left, customer collections stay on the right.</p>
+
         </div>
         <div className="accounts-hero-actions">
           <button className="primary-button" type="button" onClick={() => onOpen("Payments")}>Open payment desk</button>
@@ -1077,7 +1078,7 @@ export function AccountsOverview({
           ))}
         </div>
       </article>
-    </section>
+    </WorkspaceTabs>
   );
 }
 

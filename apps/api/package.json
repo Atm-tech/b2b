@@ -9,7 +9,8 @@
     "start": "node dist/server.js",
     "import:workbook": "tsx src/import-workbook.ts",
     "db:clean": "tsx src/clean-database.ts",
-    "gst:sync": "tsx src/sync-product-gst.ts"
+    "gst:sync": "tsx src/sync-product-gst.ts",
+    "dev:staff-design": "tsx watch src/staff-design-server.ts"
   },
   "dependencies": {
     "@aapoorti-b2b/domain": "0.1.0",
@@ -26,7 +27,7 @@
     "sharp": "^0.35.5",
     "tesseract.js": "^6.0.1",
     "web-push": "^3.6.7",
-    "xlsx": "^0.18.5"
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "devDependencies": {
     "@types/compression": "^1.8.1",

@@ -11,7 +11,9 @@ test('cart inputs reject duplicate products, non-finite and non-positive quantit
 });
 test('isolated PostgreSQL: holds, concurrent carts, expiry, approvals and rollback',{skip:!url},async()=>{
  const parsed=new URL(url!);assert.ok(['127.0.0.1','localhost'].includes(parsed.hostname)&&parsed.pathname.includes('_test'));
- const p=new Pool({connectionString:url,ssl:false});
+ const schema='qa_controls_'+randomUUID().replaceAll('-','');
+ const setup=new Pool({connectionString:url,ssl:false});await setup.query(`CREATE SCHEMA ${schema}`);
+ const p=new Pool({connectionString:url,ssl:false,options:`-c search_path=${schema}`});
  async function tx<T>(fn:(c:any)=>Promise<T>){const c=await p.connect();try{await c.query('BEGIN');const result=await fn(c);await c.query('COMMIT');return result;}catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}}
  const a=actor(1,'s1'),b=actor(2,'s2'),sm=actor(5,'sm');const line=(quantity:number)=>[{warehouseId:'W',productSku:'SKU',quantity}];
  try{
@@ -36,5 +38,5 @@ test('isolated PostgreSQL: holds, concurrent carts, expiry, approvals and rollba
   await assert.rejects(tx(async c=>{await assertSalesAmendmentApproval(c,a,'CART1');throw Error('simulate failed save');}),/failed save/);
   await tx(c=>assertSalesAmendmentApproval(c,a,'CART1'));
   await assert.rejects(tx(c=>assertSalesAmendmentApproval(c,a,'CART1')),/SM approval/);
- }finally{await p.end();}
+ }finally{await p.end();await setup.query(`DROP SCHEMA ${schema} CASCADE`);await setup.end();}
 });

@@ -1,3 +1,5 @@
+import {useFeedbackState} from "../../app/feedback";
+import { PaginatedTable } from "../../components/PaginatedTable";
 ﻿import { useEffect, useRef, useState } from "react";
 import { genesisDestinations, type GenesisDco } from "@aapoorti-b2b/domain";
 import { api, formatMoney } from "../../app/shared";
@@ -7,7 +9,7 @@ import { GenesisExportDialog } from "./GenesisExportDialog";
 function day(offset = 0) { const at = new Date(Date.now() + 330 * 60_000); at.setUTCDate(at.getUTCDate() + offset); return at.toISOString().slice(0,10); }
 export function GenesisRegister({ token, refresh, onOpen }: { token: string; refresh: number; onOpen: (dco: GenesisDco) => void }) {
   const [period,setPeriod] = useState("today"), [from,setFrom] = useState(day()), [to,setTo] = useState(day()), [market,setMarket] = useState("");
-  const [dcos,setDcos] = useState<GenesisDco[]>([]), [error,setError] = useState("");
+  const [dcos,setDcos] = useState<GenesisDco[]>([]), [error,setError] = useFeedbackState("error");
   const [loading,setLoading] = useState(false), [reload,setReload] = useState(0);
   const [selected,setSelected] = useState<Set<string>>(new Set());
   const [exporting,setExporting] = useState<GenesisDco[]|null>(null);
@@ -43,10 +45,10 @@ export function GenesisRegister({ token, refresh, onOpen }: { token: string; ref
       <button className="ghost-button" disabled={!dcos.length||loading} onClick={()=>print(()=>printGenesisSummary(dcos,label))}>Print filtered register & summary</button>
       <button className="ghost-button" disabled={!dcos.length||loading} onClick={()=>print(()=>printGenesisDcos(dcos))}>Print all filtered DCOs</button>
     </div>
-    <div className="genesis-table-scroll"><table><thead><tr><th><label className="genesis-checkbox"><input ref={allCheckbox} type="checkbox" aria-label="Select all filtered DCOs" disabled={!dcos.length||loading} checked={dcos.length>0&&chosen.length===dcos.length} onChange={event=>setSelected(event.target.checked?new Set(dcos.map(dco=>dco.id)):new Set())}/>All</label></th><th>Challan No.</th><th>Created at (IST)</th><th>Market</th><th>Created by / Login ID</th><th>Qty.</th><th>Amount</th><th>Actions</th></tr></thead>
+    <div className="genesis-table-scroll"><PaginatedTable><thead><tr><th><label className="genesis-checkbox"><input ref={allCheckbox} type="checkbox" aria-label="Select all filtered DCOs" disabled={!dcos.length||loading} checked={dcos.length>0&&chosen.length===dcos.length} onChange={event=>setSelected(event.target.checked?new Set(dcos.map(dco=>dco.id)):new Set())}/>All</label></th><th>Challan No.</th><th>Created at (IST)</th><th>Market</th><th>Created by / Login ID</th><th>Qty.</th><th>Amount</th><th>Actions</th></tr></thead>
       <tbody>{dcos.map(dco=><tr key={dco.id}><td><input type="checkbox" aria-label={"Select DCO "+dco.number} checked={selected.has(dco.id)} onChange={()=>toggle(dco.id)}/></td><td>{dco.number}</td><td>{genesisTimestamp(dco.createdAt)}</td><td>{dco.destination}</td><td>{genesisCreator(dco)}</td><td>{dco.totalQuantity}</td><td>{formatMoney(dco.totalAmount)}</td><td><div className="genesis-row-actions"><button className="ghost-button" onClick={()=>onOpen(dco)}>Open DCO</button><button className="primary-button" onClick={()=>setExporting([dco])}>Export</button></div></td></tr>)}</tbody>
-    </table></div>
-    {loading?<p role="status">Loading DCOs...</p>:!dcos.length?<p>No DCOs for this date range and market.</p>:<details><summary>{chosen.length?"Selected":"Filtered"} product quantity summary ({summary.length} products)</summary><div className="genesis-table-scroll"><table><thead><tr><th>Barcode</th><th>Article</th><th>Total quantity</th><th>Amount</th></tr></thead><tbody>{summary.map(item=><tr key={item.barcode}><td>{item.barcode}</td><td>{item.article}</td><td>{item.quantity}</td><td>{formatMoney(item.amount)}</td></tr>)}</tbody></table></div></details>}
+    </PaginatedTable></div>
+    {loading?<p role="status">Loading DCOs...</p>:!dcos.length?<p>No DCOs for this date range and market.</p>:<details><summary>{chosen.length?"Selected":"Filtered"} product quantity summary ({summary.length} products)</summary><div className="genesis-table-scroll"><PaginatedTable><thead><tr><th>Barcode</th><th>Article</th><th>Total quantity</th><th>Amount</th></tr></thead><tbody>{summary.map(item=><tr key={item.barcode}><td>{item.barcode}</td><td>{item.article}</td><td>{item.quantity}</td><td>{formatMoney(item.amount)}</td></tr>)}</tbody></PaginatedTable></div></details>}
     {exporting?<GenesisExportDialog dcos={exporting} token={token} label={label} onClose={()=>setExporting(null)}/>:null}
   </section>;
 }

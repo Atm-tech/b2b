@@ -1,0 +1,52 @@
+.staff-design { min-height:100vh; background:#f2f5f8; color:#183045; padding:24px clamp(16px,4vw,64px) 64px; font-family:Arial,sans-serif; }
+.staff-design * { box-sizing:border-box; }
+.staff-design h1 { font-size:clamp(26px,3vw,40px); letter-spacing:-1.4px; margin:10px 0; }
+.staff-design h2 { font-size:20px; margin:0 0 12px; }
+.staff-design h3 { margin:14px 0 6px; }
+.staff-design p { line-height:1.65; }
+.sd-local-banner { display:flex; gap:20px; align-items:center; padding:14px 20px; border:1px solid #e7c56a; border-radius:10px; background:#fff6da; font-size:13px; }
+.sd-local-banner strong { color:#8b6010; letter-spacing:1px; white-space:nowrap; }
+.sd-header { display:grid; grid-template-columns:1fr minmax(240px,380px); gap:32px; padding:34px 0; align-items:center; }
+.sd-eyebrow { color:#087c74; font-size:12px; letter-spacing:2px; font-weight:700; }
+.sd-muted,.sd-header p { color:#60768a; }
+.staff-design label { display:grid; gap:8px; font-size:13px; font-weight:600; color:#365067; }
+.staff-design input,.staff-design select,.staff-design textarea { width:100%; min-width:0; background:#fff; border:1px solid #cbd7e0; border-radius:8px; padding:12px; font-size:14px; color:#183045; box-shadow:none; }
+.staff-design small { font-size:11px; color:#678092; font-weight:400; line-height:1.6; }
+.staff-design button { border:0; background:#087c74; color:#fff; padding:12px 18px; border-radius:8px; font-weight:700; cursor:pointer; box-shadow:none; }
+.staff-design button:disabled { opacity:.5; cursor:wait; }
+.staff-design button.sd-secondary { background:#edf3f6; color:#24465d; }
+.sd-card { border:1px solid #dce5ec; border-radius:14px; background:#fff; padding:24px; min-width:0; }
+.sd-welcome { max-width:760px; margin:30px auto; }
+.sd-summary { display:grid; grid-template-columns:repeat(4,1fr); gap:16px; }
+.sd-summary>div { display:grid; gap:8px; background:#fff; border:1px solid #dce5ec; padding:20px; border-radius:12px; }
+.sd-summary strong { font-size:17px; }
+.sd-summary span { font-size:12px; color:#60768a; }
+.sd-tabs { display:flex; gap:8px; margin:24px 0; flex-wrap:wrap; }
+.sd-tabs button { background:transparent; color:#557084; }
+.sd-tabs button.active { background:#183b4c; color:#fff; }
+.sd-grid { display:grid; grid-template-columns:minmax(280px,360px) 1fr; gap:24px; align-items:start; }
+.sd-card form { display:grid; gap:16px; }
+.sd-two { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+.sd-actions { display:flex; gap:10px; flex-wrap:wrap; }
+.sd-section-head { display:flex; justify-content:space-between; gap:16px; align-items:center; flex-wrap:wrap; }
+.sd-section-head select { width:auto; max-width:280px; }
+.sd-entry { border-top:1px solid #e0e7ec; padding:22px 0; }
+.sd-tag { font-size:11px; color:#087c74; background:#e7f5f1; border-radius:20px; padding:5px 10px; }
+.sd-entry dl { display:grid; grid-template-columns:110px 1fr; gap:12px; font-size:12px; }
+.sd-entry dt { color:#708394; }
+.sd-entry dd { margin:0; overflow-wrap:anywhere; }
+.sd-entry dd small { display:block; }
+.sd-note { background:#f4f8fa; padding:12px; border-radius:8px; font-size:13px; white-space:pre-wrap; }
+.sd-empty { padding:50px 20px; color:#708394; text-align:center; font-size:14px; }
+.sd-table-wrap { overflow:auto; }
+.staff-design table { border-collapse:collapse; width:100%; font-size:12px; }
+.staff-design th,.staff-design td { padding:16px 12px; border-bottom:1px solid #e3eaf0; text-align:left; white-space:nowrap; }
+.staff-design th { background:#f6f9fb; color:#647a8c; font-size:11px; text-transform:uppercase; letter-spacing:.6px; }
+.sd-account { display:grid; padding:4px 0; }
+.sd-card form.sd-purchaser-plan { display:flex; align-items:end; margin-top:28px; flex-wrap:wrap; }
+.sd-purchaser-plan label { flex:1; min-width:220px; }
+.sd-audit { margin-top:24px; padding:20px; border:1px solid #dce5ec; border-left:4px solid #087c74; border-radius:8px; }
+.sd-audit time,.sd-audit p { font-size:12px; color:#678092; }
+.sd-changes>div { display:grid; grid-template-columns:100px 1fr 1fr; gap:12px; font-size:12px; padding:10px 0; border-top:1px solid #edf1f5; overflow-wrap:anywhere; }
+@media(max-width:850px) { .sd-grid,.sd-header { grid-template-columns:1fr; } .sd-summary { grid-template-columns:repeat(2,1fr); } .sd-local-banner { align-items:start; flex-direction:column; gap:8px; } }
+@media(max-width:480px) { .sd-summary { grid-template-columns:1fr; } .sd-card { padding:18px; } .sd-changes>div { grid-template-columns:1fr; gap:5px; } }

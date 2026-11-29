@@ -1,4 +1,5 @@
-import { useId, useMemo, useState } from "react";
+import { PaginatedTable } from "./PaginatedTable";
+import { Children, Fragment, cloneElement, isValidElement, useId, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 
 export function PendingBadge({ count }: { count: number }) {
@@ -59,10 +60,46 @@ export function CollapsiblePanel({ eyebrow, title, open, onToggle, children }: {
 }
 
 export function TwoCol({ left, right }: { left: ReactNode; right: ReactNode }) {
-  return <section className="dashboard-grid">{left}{right}</section>;
+  return <WorkspaceTabs>{left}{right}</WorkspaceTabs>;
 }
 
-export function DataTable({ headers, rows }: { headers: string[]; rows: Array<Array<string | number>> }) {
+/** Keep each workspace on one task, while retaining drafts in inactive sections. */
+export function WorkspaceTabs({ children }: { children: ReactNode }) {
+  const id=useId();
+  const flatten=(nodes:ReactNode,prefix=''):ReactNode[]=>Children.toArray(nodes).flatMap((node,index)=>{
+    if(!isValidElement<{children?:ReactNode}>(node))return [node];
+    const key=prefix+String(node.key??index);
+    return node.type===Fragment?flatten(node.props.children,key+'/'):[cloneElement(node,{key})];
+  });
+  const nodes=flatten(children);
+  type SectionProps={title?:ReactNode;eyebrow?:string;children?:ReactNode};
+  const sections=nodes.filter(node=>isValidElement<SectionProps>(node)&&typeof node.props.title==='string');
+  const keyFor=(node:ReactNode,index:number)=>isValidElement<SectionProps>(node)?String(node.key??node.props.title??index):String(index);
+  const [selected,setSelected]=useState<string|null>(null);
+  const [visited,setVisited]=useState<Set<string>>(()=>new Set());
+  const active=sections.findIndex((node,index)=>keyFor(node,index)===selected);
+  const current=active<0?0:active;
+  const choose=(index:number)=>{setVisited(old=>new Set([...old,keyFor(sections[current],current),keyFor(sections[index],index)]));setSelected(keyFor(sections[index],index));};
+  if(sections.length<2)return <section className="workspace-focus">{children}</section>;
+  return <section className="workspace-focus">
+    <div className="workspace-tabs" role="tablist" aria-label="Workspace sections">{sections.map((node,index)=>{
+      if(!isValidElement<SectionProps>(node))return null;
+      return <button key={keyFor(node,index)} type="button" role="tab" id={`${id}-tab-${index}`} aria-controls={`${id}-panel-${index}`} aria-selected={current===index} tabIndex={current===index?0:-1} className={current===index?'primary-button':'ghost-button'} onClick={()=>choose(index)} onKeyDown={event=>{
+        const next=event.key==='ArrowRight'?(index+1)%sections.length:event.key==='ArrowLeft'?(index+sections.length-1)%sections.length:event.key==='Home'?0:event.key==='End'?sections.length-1:-1;
+        if(next<0)return;event.preventDefault();choose(next);event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
+      }}>{node.props.title}</button>;
+    })}</div>
+    {nodes.map((node,index)=>{
+      const tab=sections.indexOf(node);
+      if(tab<0)return <Fragment key={index}>{node}</Fragment>;
+      if(!isValidElement<SectionProps>(node))return null;
+      const content=node.type===CollapsiblePanel?<Panel title={String(node.props.title)} eyebrow={node.props.eyebrow||''}>{node.props.children}</Panel>:node;
+      return <div className="workspace-tab-panel" key={keyFor(node,tab)} id={`${id}-panel-${tab}`} role="tabpanel" aria-labelledby={`${id}-tab-${tab}`} hidden={current!==tab}>{current===tab||visited.has(keyFor(node,tab))?content:null}</div>;
+    })}
+  </section>;
+}
+
+export function DataTable({ headers, rows, rowClassName }: { headers: string[]; rows: Array<Array<string | number>>; rowClassName?: (row: Array<string | number>) => string | undefined }) {
   const [query, setQuery] = useState("");
   const id = useId();
   const filtered = useMemo(() => {
@@ -77,16 +114,16 @@ export function DataTable({ headers, rows }: { headers: string[]; rows: Array<Ar
         {query ? <button type="button" className="ghost-button" onClick={() => setQuery("")}>Clear search</button> : null}
       </div>
     <div className="table-wrap" role="region" aria-label={`${headers[0] || "Records"} table`} tabIndex={0}>
-      <table>
+      <PaginatedTable resetKey={query}>
         <thead>
           <tr>{headers.map((header) => <th key={header} scope="col">{header}</th>)}</tr>
         </thead>
         <tbody>
           {filtered.length === 0
             ? <tr><td className="bconnect-empty-state" colSpan={headers.length}>{query ? "No matching records. Try another search." : "No records yet."}</td></tr>
-            : filtered.map((row, index) => <tr key={`${row[0]}-${index}`}>{row.map((cell, cellIndex) => <td key={`${index}-${cellIndex}`}>{cell}</td>)}</tr>)}
+            : filtered.map((row, index) => <tr key={`${row[0]}-${index}`} className={rowClassName?.(row)}>{row.map((cell, cellIndex) => <td key={`${index}-${cellIndex}`}>{cell}</td>)}</tr>)}
         </tbody>
-      </table>
+      </PaginatedTable>
     </div>
     </div>
   );

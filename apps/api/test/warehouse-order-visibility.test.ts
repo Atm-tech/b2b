@@ -38,3 +38,8 @@ test("applies to warehouse accounts, including legacy roles, while preserving ad
   assert.equal(isWhatsAppWarehouseUser({ role: "Sales", roles: ["Sales"] }), false);
   assert.equal(isWhatsAppWarehouseUser(), false);
 });
+
+test('new managed-sales orders join the warehouse queue without exposing unrelated historical orders',()=>{
+ const snapshot={salesOrders:[{id:'new',cartId:'C1',salesmanId:34,note:'B2B sales'},{id:'old',cartId:'C2',salesmanId:1,note:'Old history'}],deliveryDockets:[{id:'D1',salesOrderId:'new'},{id:'D2',salesOrderId:'old'}],deliveryConsignments:[],deliveryTasks:[],payments:[],ledgerEntries:[],salesReturns:[],probationarySales:[],notes:[]} as any;
+ const visible=whatsappWarehouseSnapshot(snapshot,new Set(),new Set([34]));assert.deepEqual(visible.salesOrders.map((o:any)=>o.id),['new']);assert.deepEqual(visible.deliveryDockets.map((d:any)=>d.id),['D1']);assert.equal(snapshot.salesOrders.length,2);
+});

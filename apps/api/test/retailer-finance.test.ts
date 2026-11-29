@@ -1,3 +1,4 @@
+import {initializeCollectionOperations} from '../src/collection-operations.js';
 import {createWhatsAppOutbox} from '../src/whatsapp-outbox.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -11,7 +12,7 @@ import {createOpenCaseService} from '../src/whatsapp-open-cases.js';
 import {createOrderClosureService} from '../src/whatsapp-order-closure.js';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../../..');
 test('retailer credit, refund, collection and all-age queue integration',{skip:process.env.SHORTAGE_TEST_LOCAL!=='1'},async t=>{
- const env=dotenv.parse(fs.readFileSync(path.join(root,'.env')));const config={host:'127.0.0.1',port:5432,user:env.POSTGRES_USER||'aapoorti_app',password:env.POSTGRES_PASSWORD||'aapoorti123',database:env.POSTGRES_DB||'aapoorti_b2b'};
+ const env=dotenv.parse(fs.readFileSync(path.join(root,'.env')));const config=process.env.OPERATIONS_TEST_DATABASE_URL?{connectionString:process.env.OPERATIONS_TEST_DATABASE_URL}:{host:'127.0.0.1',port:5432,user:env.POSTGRES_USER||'aapoorti_app',password:env.POSTGRES_PASSWORD||'aapoorti123',database:env.POSTGRES_DB||'aapoorti_b2b'};
  const setup=new pg.Client(config);await setup.connect();const schema=`finance_test_${Date.now()}`;assert.match(schema,/^finance_test_\d+$/);await setup.query(`CREATE SCHEMA ${schema}`);const pool=new pg.Pool({...config,options:`-c search_path=${schema}`});
  const deps={query:(sql:string,args?:unknown[])=>pool.query(sql,args),transaction:async<T>(run:(db:pg.PoolClient)=>Promise<T>)=>{const c=await pool.connect();try{await c.query('BEGIN');const r=await run(c);await c.query('COMMIT');return r;}catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}}};
  const finance=createRetailerFinanceService(deps),queue=createOpenCaseService(deps),closure=createOrderClosureService(deps);
@@ -21,7 +22,7 @@ test('retailer credit, refund, collection and all-age queue integration',{skip:p
  async function pay(order:string,amount:number,status='Verified'){await pool.query("INSERT INTO payments(id,side,linked_order_id,amount,mode,reference_number,verification_status,created_by) VALUES($1,'Sales',$2,$3,'Cash',$1,$4,'Test')",['PAY-'+(++seq),order,amount,status]);}
  async function reconcile(order:string){return deps.transaction(db=>reconcileRetailerFinance(db,order));}
  async function balance(order:string){return settlement(pool,order);}
- try{await pool.query(fs.readFileSync(path.join(root,'postgres/init/001-schema.sql'),'utf8'));await pool.query("INSERT INTO users(id,username,full_name,role,password) VALUES(1,'sales','Seller','Sales','unused'),(2,'accounts','Accounts','Accounts','unused'),(3,'other','Other seller','Sales','unused')");
+ try{await pool.query(fs.readFileSync(path.join(root,'postgres/init/001-schema.sql'),'utf8'));await initializeCollectionOperations(pool);await pool.query("INSERT INTO users(id,username,full_name,role,password) VALUES(1,'sales','Seller','Sales','unused'),(2,'accounts','Accounts','Accounts','unused'),(3,'other','Other seller','Sales','unused')");
   await t.test('verified excess stays in the original ledger and is allocated once, oldest delivered bill first',async()=>{
    const s=await shop();const source=await order(s,700);await pay(source,1000);await reconcile(source);assert.equal(Number((await balance(source)).credit),300);assert.equal(Number((await balance(source)).pending),-300);
    const old=await order(s,100);const next=await order(s,500,'Out for Delivery');const pending=await order(s,900,'Booked');await Promise.all([reconcile(source),reconcile(next),reconcile(old)]);

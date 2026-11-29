@@ -1,3 +1,6 @@
+import {lockSalesStock} from '../src/sales-controls.js';
+import {validateLinkedSalesReturn} from '../src/sales-return-validation.js';
+import {initializeCollectionOperations,assertCollectionActor} from '../src/collection-operations.js';
 import {reconcileRetailerFinance,settlement} from '../src/retailer-finance.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -13,18 +16,18 @@ import {randomUUID} from 'node:crypto';
 import {createDeliveryExceptionService,assertDeliveryExceptionUpdate} from '../src/delivery-exceptions.js';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../../..');
 test('delivery exception transactions and WhatsApp flow on isolated PostgreSQL',{skip:process.env.SHORTAGE_TEST_LOCAL!=='1'},async t=>{
- const env=dotenv.parse(fs.readFileSync(path.join(root,'.env')));const config={host:'127.0.0.1',port:5432,user:env.POSTGRES_USER||'aapoorti_app',password:env.POSTGRES_PASSWORD||'aapoorti123',database:env.POSTGRES_DB||'aapoorti_b2b'};
+ const env=dotenv.parse(fs.readFileSync(path.join(root,'.env')));const config=process.env.OPERATIONS_TEST_DATABASE_URL?{connectionString:process.env.OPERATIONS_TEST_DATABASE_URL}:{host:'127.0.0.1',port:5432,user:env.POSTGRES_USER||'aapoorti_app',password:env.POSTGRES_PASSWORD||'aapoorti123',database:env.POSTGRES_DB||'aapoorti_b2b'};
  const setup=new pg.Client(config);await setup.connect();const schema=`delivery_exception_test_${Date.now()}`;await setup.query(`CREATE SCHEMA ${schema}`);const pool=new pg.Pool({...config,options:`-c search_path=${schema}`});
  const deps={query:(sql:string,args?:unknown[])=>pool.query(sql,args),transaction:async<T>(run:(db:pg.PoolClient)=>Promise<T>)=>{const db=await pool.connect();try{await db.query('BEGIN');const result=await run(db);await db.query('COMMIT');return result;}catch(e){await db.query('ROLLBACK');throw e;}finally{db.release();}}};const svc=createDeliveryExceptionService(deps);
  const driver={id:2,username:'driver',fullName:'Driver',role:'Out Delivery',roles:['Out Delivery']};const sales={id:1,username:'sales',fullName:'Seller',role:'Sales',roles:['Sales']};
  try{
-  await pool.query(fs.readFileSync(path.join(root,'postgres/init/001-schema.sql'),'utf8'));
+  await pool.query(fs.readFileSync(path.join(root,'postgres/init/001-schema.sql'),'utf8'));await initializeCollectionOperations(pool);
   await pool.query(`ALTER TABLE delivery_tasks ADD COLUMN route_json JSONB NOT NULL DEFAULT '[]';INSERT INTO users(id,username,full_name,role,password) VALUES(1,'sales','Seller','Sales','unused'),(2,'driver','Driver','Out Delivery','unused'),(3,'warehouse','Warehouse Manager','Warehouse Manager','unused');INSERT INTO counterparties(id,type,name,created_by) VALUES('SHOP','Shop','Test shop','test');INSERT INTO products(sku,name,category,unit,default_weight_kg,tolerance_kg,tolerance_percent,allowed_warehouse_ids_json,slabs_json,created_by) VALUES('SOAP','Soap','Test','Piece',1,0,0,'["WH"]','[]','test');`);
   let n=0;async function trip(){const id=`TASK-${++n}`,order=`SO-${n}`;await pool.query("INSERT INTO sales_orders(id,cart_id,shop_id,product_sku,salesman_id,warehouse_id,quantity,rate,taxable_amount,total_amount,payment_mode,delivery_mode,status) VALUES($1,$2,'SHOP','SOAP',1,'WH',10,20,200,200,'Cash','Delivery','Out for Delivery')",[order+'-L',order]);const stops=[{orderId:order,supplierId:'SHOP',supplierName:'Test shop',warehouseId:'WH',delivered:false,picked:false,paid:false},{orderId:'OTHER',delivered:false,picked:false}];await pool.query("INSERT INTO delivery_tasks(id,side,linked_order_id,mode,source_location,destination_location,assigned_to,status,route_json) VALUES($1,'Sales',$2,'Delivery','WH','Shop','driver','Handed Over',$3::jsonb)",[id,order,JSON.stringify(stops)]);return {id,order,stops};}
 
   const dbSource=ts.createSourceFile('db.ts',fs.readFileSync(path.join(root,'apps/api/src/db.ts'),'utf8'),ts.ScriptTarget.Latest,true);
   const dbCode=ts.transpileModule(dbSource.statements.filter(node=>ts.isFunctionDeclaration(node)&&['createPayment','createSalesReturn','recalculateLedger','upsertLedger'].includes(node.name?.text||'')).map(node=>node.getText(dbSource).replace(/^export /,'')).join('\n'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.None}}).outputText;
-  const paymentDeps={reconcileRetailerFinance,settlement,ready:Promise.resolve(),withTransaction:deps.transaction,query:(sql:string,args:unknown[],client:any)=>(client||pool).query(sql,args),one:async(sql:string,args:unknown[],client:any)=>(await (client||pool).query(sql,args)).rows[0],operationalDate:()=>new Date().toISOString(),now:()=>new Date().toISOString(),isoValue:(v:any)=>v?new Date(v).toISOString():'',numberValue:(v:any)=>Number(v||0),stringValue:(v:any)=>String(v??''),makeId:(p:string)=>`${p}-${randomUUID()}`,getSnapshot:async()=>({}),invalidateSnapshotCacheForSql:()=>{},prepareDeliveryExceptionPayment,syncDeliveryExceptionPayment};
+  const paymentDeps={assertCollectionActor,lockSalesStock,validateLinkedSalesReturn,isManagedSalesAccount:()=>false,reconcileRetailerFinance,settlement,ready:Promise.resolve(),withTransaction:deps.transaction,query:(sql:string,args:unknown[],client:any)=>(client||pool).query(sql,args),one:async(sql:string,args:unknown[],client:any)=>(await (client||pool).query(sql,args)).rows[0],operationalDate:()=>new Date().toISOString(),now:()=>new Date().toISOString(),isoValue:(v:any)=>v?new Date(v).toISOString():'',numberValue:(v:any)=>Number(v||0),stringValue:(v:any)=>String(v??''),makeId:(p:string)=>`${p}-${randomUUID()}`,getSnapshot:async()=>({}),invalidateSnapshotCacheForSql:()=>{},prepareDeliveryExceptionPayment,syncDeliveryExceptionPayment};
   const pay=new Function(...Object.keys(paymentDeps),dbCode+';return createPayment;')(...Object.values(paymentDeps));
   const genericReturn=new Function(...Object.keys(paymentDeps),dbCode+';return createSalesReturn;')(...Object.values(paymentDeps));
   const payment=(order:string,amount:number,reference:string)=>({side:'Sales',linkedOrderId:order,amount,mode:'Cash',referenceNumber:reference,verificationStatus:'Submitted'});
@@ -114,7 +117,7 @@ test('delivery exception transactions and WhatsApp flow on isolated PostgreSQL',
    await deps.transaction(async db=>{await db.query("UPDATE payments SET verification_status='Verified' WHERE linked_order_id=$1",[f.order]);await syncDeliveryExceptionPayment(db,(await db.query('SELECT * FROM delivery_exceptions WHERE id=$1',[r.id])).rows[0]);});assert.equal((await svc.get(r.id,warehouse)).status,'Closed');
   });
   await t.test('generic linked return cannot duplicate approved return stock or credit, including line-only references',async()=>{
-   const {f}=await approvedReturn();for(const linkedOrderId of [f.order,undefined])await assert.rejects(()=>genericReturn({mode:'Adhoc',linkedOrderId,shopId:'SHOP',warehouseId:'WH',lines:[{linkedOrderLineId:f.order+'-L',productSku:'SOAP',quantity:1,rate:20,reason:'Damage'}]},warehouse),/linked delivery exception warehouse receipt/);
+   const {f}=await approvedReturn();for(const linkedOrderId of [f.order,undefined])await assert.rejects(()=>genericReturn({mode:'Adhoc',linkedOrderId,shopId:'SHOP',warehouseId:'WH',lines:[{linkedOrderLineId:f.order+'-L',productSku:'SOAP',quantity:1,rate:20,reason:'Damage'}]},warehouse),linkedOrderId?/linked delivery exception warehouse receipt/:/Choose a sales order/);
   });
   await t.test('missing quantity requires an explicit manager decision and never restores absent units',async()=>{
    const {f,r}=await approvedReturn();const presented=await handover(f,r);const input={lines:[{id:f.order+'-L',good:1,damaged:1}],note:'One missing unit investigated; manager accepts shortage against agent handover record',resolveMissing:false};
@@ -138,6 +141,15 @@ test('delivery exception transactions and WhatsApp flow on isolated PostgreSQL',
    const rows=await svc.returnRemaining(taskId,'Shop refused remaining goods',driver);assert.equal(rows.length,1);assert.equal(rows[0].report_json.lines[0].quantity,10);
    const again=await svc.returnRemaining(taskId,'Retry click',driver);assert.equal(again[0].id,rows[0].id);assert.equal(again[0].report_json.reason,'Shop refused remaining goods');
    const after=(await pool.query('SELECT * FROM sales_orders WHERE cart_id=$1',[f.order])).rows;assert.equal(after[0].quantity,10);assert.equal(after[0].status,'Out for Delivery');
+  });
+  await t.test('managed app delivery returns require SM and reach the scoped warehouse',async()=>{
+   await pool.query("UPDATE users SET username='s1' WHERE id=1");await pool.query("INSERT INTO users(id,username,full_name,role,password) VALUES(999,'sm','Sales Manager','Sales','unused')");
+   const manager={id:999,username:'sm',fullName:'Sales Manager',role:'Sales',roles:['Sales']};const f=await trip();const r=await returned(f);
+   await assert.rejects(()=>svc.decide(r.id,{decision:'Return',note:'Owner approves',revision:r.revision},sales),/Only the assigned seller/);
+   assert.ok((await svc.list(manager)).cases.find(c=>c.id===r.id)?.canDecide);
+   assert.ok((await svc.list(warehouse)).cases.find(c=>c.id===r.id)?.canReceive);
+   await svc.decide(r.id,{decision:'Return',note:'SM approves return',revision:r.revision},manager);
+   assert.equal((await svc.get(r.id,manager)).decision_note,'SM approves return');
   });
  }finally{await pool.end();await setup.query(`DROP SCHEMA ${schema} CASCADE`);await setup.end();}
 });

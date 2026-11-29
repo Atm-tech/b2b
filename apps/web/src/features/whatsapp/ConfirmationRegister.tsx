@@ -63,7 +63,7 @@ export function ConfirmationRegister({sessionToken}:{sessionToken:string}) {
   const visible=items.filter(item=>`${item.retailer_name} ${item.salesman_name} ${item.draft_id}`.toLowerCase().includes(filter.toLowerCase()));
   return <div className="shortage-register"><Panel title="Retailer confirmation follow-up" eyebrow="Sales ownership / WhatsApp Admin oversight">
     <div className="section-heading"><p><strong>{awaiting.length} awaiting confirmation</strong> / {awaiting.filter(item=>!item.due_at).length} need a date / {awaiting.filter(item=>item.due_at&&Date.parse(item.due_at)<Date.now()).length} overdue</p><button className="ghost-button" disabled={busy} onClick={()=>void refresh()}>Refresh confirmations</button></div>
-    <p className="helper-text">All unconfirmed orders stay visible here regardless of age. Sales sets the next follow-up; overdue alerts go to Sales and WhatsApp Admin. Cancellation requires a reason and never cancels an existing sales order.</p>
+    
     {error?<p role="alert">{error}</p>:null}
     {loading?<p role="status">Loading confirmations...</p>:null}
     <div className="form-grid"><label className="wide-field">Find a confirmation<input value={filter} onChange={event=>setFilter(event.target.value)} placeholder="Retailer, Sales owner or order reference" /></label></div>

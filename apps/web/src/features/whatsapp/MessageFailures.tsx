@@ -15,5 +15,5 @@ export function MessageFailures({sessionToken}:{sessionToken:string}){
  useEffect(()=>{void refresh();const timer=setInterval(()=>void refresh(),10000);return()=>{clearInterval(timer);seq.current++;};},[refresh]);
  async function act(id:string,action:string,note:string){if(active.current)return;active.current=true;setBusy(true);seq.current++;try{const {data}=await api.post<{items:Failure[]}>(`/whatsapp/message-failures/${encodeURIComponent(id)}/${action}`,{note},{headers:{authorization:`Bearer ${sessionToken}`}});setItems(data.items);setError('');}catch(e){setError(failure(e));}finally{active.current=false;setBusy(false);}}
  if(!items.length&&!error)return null;
- return <Panel title="WhatsApp delivery failures" eyebrow="Retry / Manual follow-up">{error?<p role="alert">{error}</p>:null}<p>Only failed messages appear here. Saving a note keeps follow-up open; it does not mark the message delivered or the order completed.</p><div className="stacked-sections">{items.map(item=><FailureCard key={item.id} item={item} busy={busy} act={act}/>)}</div></Panel>;
+ return <Panel title="WhatsApp delivery failures" eyebrow="Retry / Manual follow-up">{error?<p role="alert">{error}</p>:null}<div className="stacked-sections">{items.map(item=><FailureCard key={item.id} item={item} busy={busy} act={act}/>)}</div></Panel>;
 }

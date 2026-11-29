@@ -1,0 +1,16 @@
+{
+  "appName": "B CONNECT",
+  "appId": "com.aapoorti.bconnect",
+  "appIdConfirmed": false,
+  "distribution": "unconfirmed",
+  "privacyPolicyUrl": null,
+  "supportUrl": null,
+  "accountLifecycleReviewed": false,
+  "androidSigningConfigured": false,
+  "iosTeamId": null,
+  "nativePushConfigured": false,
+  "openingStockReconciled": false,
+  "legacyPendingOrdersReconciled": false,
+  "physicalAndroidTestPassed": false,
+  "physicalIosTestPassed": false
+}

@@ -2,11 +2,12 @@ import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } 
 import type { AxiosInstance } from "axios";
 
 export type FeedbackKind = "success" | "error" | "info";
-export type Feedback = { id: number; kind: FeedbackKind; message: string; target?: HTMLElement; generic?: boolean };
+export type Feedback = { id: number; kind: FeedbackKind; message: string; target?: HTMLElement; generic?: boolean; errorId?:string };
 type Scope = { root: HTMLElement; trigger: HTMLElement; at: number };
 const eventName = "aapoorti:feedback";
 let sequence = 0;
 let action: Scope | undefined;
+const recentApiErrors=new Map<string,{id:string;at:number}>();
 const controls = "input:not([type=hidden]),select,textarea";
 const aliases: Record<string, string[]> = {
   quantity: ["qty", "quantity", "stock", "available", "shortage"],
@@ -39,7 +40,7 @@ function fieldNames(element: Element): string[] {
   return [input.name, input.id, input.getAttribute("aria-label") || "", input.placeholder, label, input.closest("[data-error-key]")?.getAttribute("data-error-key") || ""].filter(Boolean);
 }
 
-export function highlightFeedback(message: string, scope = feedbackScope(), fields: string[] = []): HTMLElement | undefined {
+export function highlightFeedback(message: string, scope: Scope | null | undefined = feedbackScope(), fields: string[] = []): HTMLElement | undefined {
   if (!scope?.root.isConnected) return undefined;
   const candidates = Array.from(scope.root.querySelectorAll<HTMLElement>(controls)).filter((element) => element.getClientRects().length && !(element as HTMLInputElement).disabled);
   const keys = fields.map((field) => field.replace(/.*\./, ""));
@@ -72,23 +73,28 @@ export function highlightFeedback(message: string, scope = feedbackScope(), fiel
   return matches[0];
 }
 
-export function notify(message: string, kind: FeedbackKind = "info", options: { scope?: Scope; fields?: string[]; generic?: boolean } = {}) {
+export function notify(message: string, kind: FeedbackKind = "info", options: { scope?: Scope | null; fields?: string[]; generic?: boolean; audit?:boolean; auditMessage?:string; auditContext?:{category?:string;path?:string;method?:string;status?:number;requestId?:string} } = {}) {
   if (!message.trim() || typeof window === "undefined") return;
+  const previous=recentApiErrors.get(message);
+  const recent=previous&&Date.now()-previous.at<5000?previous:undefined;
+  const errorId=kind==='error'?(options.auditContext?.requestId||recent?.id||window.crypto.randomUUID()):undefined;
+  if(kind==='error'&&options.audit!==false&&!recent){window.dispatchEvent(new window.CustomEvent('aapoorti:error-audit',{detail:{id:errorId,message:options.auditMessage||message,occurredAt:new Date().toISOString(),category:options.auditContext?.category||'Validation',path:options.auditContext?.path||'',method:options.auditContext?.method||'',status:options.auditContext?.status}}));}
   const target = kind === "error" ? highlightFeedback(message, options.scope, options.fields) : undefined;
-  window.dispatchEvent(new CustomEvent<Feedback>(eventName, { detail: { id: ++sequence, message, kind, target, generic: options.generic } }));
+  window.dispatchEvent(new window.CustomEvent<Feedback>(eventName, { detail: { id: ++sequence, message, kind, target, errorId, generic: options.generic } }));
 }
 
 // Keep existing inline validation where useful, and also announce it above every modal.
-export function useFeedbackState(kind: FeedbackKind): [string, Dispatch<SetStateAction<string>>] {
-  const [state, setState] = useState({ value: "", revision: 0, scope: undefined as Scope | undefined });
+export function useFeedbackState(kind: FeedbackKind, options: {highlight?:boolean} = {}): [string, Dispatch<SetStateAction<string>>] {
+  const highlight = options.highlight !== false;
+  const [state, setState] = useState({ value: "", revision: 0, scope: null as Scope | null });
   const setValue: Dispatch<SetStateAction<string>> = useCallback((value) => {
-    const scope = feedbackScope();
+    const scope = highlight ? feedbackScope() || null : null;
     setState((current) => {
       const next = typeof value === "function" ? value(current.value) : value;
       if (typeof value === "function" && next === current.value) return current;
       return { value: next, revision: current.revision + 1, scope };
     });
-  }, []);
+  }, [highlight]);
   useEffect(() => { if (state.value) notify(state.value, kind, { scope: state.scope }); }, [state.revision, kind]);
   return [state.value, setValue];
 }
@@ -144,25 +150,39 @@ export function installValidationFeedback() {
 export function installApiFeedback(api: AxiosInstance) {
   const scopes = new WeakMap<object, Scope>();
   api.interceptors.request.use((config) => {
-    const scope = feedbackScope();
+    const scope = /^(post|patch|put|delete)$/i.test(config.method || "") ? feedbackScope() : undefined;
     if (scope) scopes.set(config, scope);
     return config;
   });
   api.interceptors.response.use((response) => {
-    const scope = scopes.get(response.config);
-    if (scope && /^(post|patch|put|delete)$/i.test(response.config.method || "") && !/\/auth\//.test(response.config.url || "")) {
+    if (/^(post|patch|put|delete)$/i.test(response.config.method || "") && !/\/auth\//.test(response.config.url || "")) {
       const message = response.config.method === "delete" ? "Deleted successfully." : "Changes saved successfully.";
       notify(message, "success", { generic: true });
     }
     return response;
   }, (error) => {
     const scope = error.config ? scopes.get(error.config) : undefined;
-    if (scope && error.code !== "ERR_CANCELED") {
+    if (error.code !== "ERR_CANCELED") {
       const data = error.response?.data;
       const message = String(data?.message || error.message || "Request failed. Please try again.");
       const fields = data?.fieldErrors && typeof data.fieldErrors === "object" ? Object.keys(data.fieldErrors) : [];
-      notify(message, "error", { scope, fields });
+      const recorded=error.response?.headers?.['x-error-id'];
+      if(recorded){recentApiErrors.set(message,{id:String(recorded),at:Date.now()});if(recentApiErrors.size>100)recentApiErrors.delete(recentApiErrors.keys().next().value!);}
+      notify(message, "error", { scope: scope || null, fields, audit:!recorded,auditContext:{category:error.response?'Error':'Network',path:error.config?.url,method:error.config?.method?.toUpperCase(),status:error.response?.status,requestId:recorded} });
     }
     return Promise.reject(error);
   });
+}
+
+// Surface unexpected failures without exposing stack traces or blaming a form.
+export function installRuntimeFeedback() {
+  const runtimeError = (event:ErrorEvent) => notify("Something went wrong. Please refresh and try again.", "error", {scope:null,auditMessage:event.error?.message||event.message,auditContext:{category:"Runtime"}});
+  const rejected = (event: PromiseRejectionEvent) => {
+    if (event.reason?.code === "ERR_CANCELED") return;
+    const message = event.reason instanceof Error ? event.reason.message : "An action could not finish. Please try again.";
+    notify(message.slice(0,500), "error", {scope:null,auditContext:{category:"Runtime"}});
+  };
+  window.addEventListener("error", runtimeError);
+  window.addEventListener("unhandledrejection", rejected);
+  return () => { window.removeEventListener("error", runtimeError); window.removeEventListener("unhandledrejection", rejected); };
 }

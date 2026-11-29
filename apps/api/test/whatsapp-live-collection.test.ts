@@ -5,7 +5,7 @@ import ts from "typescript";
 import { WHATSAPP_COLLECTION_TOLERANCE } from "../src/whatsapp-collection-utils.js";
 
 const source = ts.createSourceFile("integration.ts", readFileSync(new URL("../src/whatsapp-integration.ts", import.meta.url), "utf8"), ts.ScriptTarget.Latest, true);
-const names = ["handleStaffWhatsAppMessage", "collectionRemaining", "notifyDeliveryAllDone", "getCollectionRetailer"];
+const names = ["handleStaffWhatsAppRoutine", "collectionRemaining", "notifyDeliveryAllDone", "getCollectionRetailer"];
 const code = ts.transpileModule(source.statements.filter((statement) => ts.isFunctionDeclaration(statement) && names.includes(statement.name?.text || "")).map((node) => node.getText(source)).join("\n"), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None } }).outputText;
 
 function fixture(privileged = true) {
@@ -27,7 +27,7 @@ function fixture(privileged = true) {
     executeDatabaseQuery: async (sql: string, params: unknown[]) => ({rows: sql.includes("FROM counterparties") && params[0] === "SHOP-1" ? [{mobile_number: "919999999999", allow_later_collection: privileged, allow_partial_collection: privileged, allow_cheque_collection: privileged, collection_tolerance: 5}] : []}), id: () => "note",
     readWhatsAppPaymentProof: async () => ({visible:true,amount:100,payeeName:"Aapoorti",transactionDate:""})
   };
-  const handler = new Function(...Object.keys(dependencies), `${code}; return handleStaffWhatsAppMessage;`)(...Object.values(dependencies));
+  const handler = new Function(...Object.keys(dependencies), `${code}; return handleStaffWhatsAppRoutine;`)(...Object.values(dependencies));
   const run = (message: any) => handler(message, "919999999999", {id:2,username:"driver",fullName:"Driver",roles:["Delivery","Collection Agent"]});
   return { action: (id:string) => run({type:"interactive",interactive:{button_reply:{id}}}), text: (body:string) => run({type:"text",text:{body}}), photo: () => run({type:"image",image:{id:"proof"}}), replies, payments, task: () => task };
 }

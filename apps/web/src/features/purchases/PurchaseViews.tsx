@@ -1,3 +1,5 @@
+import {PaginatedList} from "../../components/PaginatedList";
+import {CopyOrderReference} from "../../components/CopyOrderReference";
 import type {
 AppSnapshot,
 AppUser,
@@ -194,7 +196,7 @@ export function PurchaserPurchaseSummary({ snapshot, currentUser, orders, onUpda
         <div>
           <span className="eyebrow">Procurement operations</span>
           <h2>Purchase control center</h2>
-          <p>Monitor supplier orders, inbound receipts and payment readiness in one view.</p>
+
         </div>
         <div className="order-command-kpis">
           <div><span>Orders</span><strong>{filteredGroups.length}</strong></div>
@@ -238,7 +240,7 @@ export function PurchaserPurchaseSummary({ snapshot, currentUser, orders, onUpda
       </article> : null}
       {filteredGroups.length === 0 ? <Panel title="Purchases" eyebrow="Your purchase orders"><div className="empty-card">No purchase orders matched the selected filters. Choose All dates to include older POs.</div></Panel> : <Panel title="Purchases" eyebrow="Your purchase orders">
         <div className="stack-list purchase-summary-scroll">
-          {filteredGroups.map((group) => {
+          {<PaginatedList items={filteredGroups} resetKey={JSON.stringify([searchText,activeRange.fromDate,activeRange.toDate])} getKey={item=>String(item.id)} searchable={false} renderItem={(group) => {
             const first = group.lines[0];
             const editState = currentUser ? purchaseCartEditState(snapshot, group.id, currentUser) : { editable: false, reason: "Open PO to update." };
             const cancelled = group.lines.every((line) => line.status === "Cancelled");
@@ -249,7 +251,7 @@ export function PurchaserPurchaseSummary({ snapshot, currentUser, orders, onUpda
                   <div className="payment-update-head">
                     <div>
                       <strong>{first?.supplierName || "Supplier"}{group.lines.length > 1 ? ` +${group.lines.length - 1}` : ""}</strong>
-                      <p>{group.id} {cancelled ? <span className="cancelled-order-label">CANCELLED</span> : null}</p>
+                      <p><CopyOrderReference value={group.id} showButton={false}/> {cancelled ? <span className="cancelled-order-label">CANCELLED</span> : null}</p>
                     </div>
                     {!cancelled ? <span className="order-detail-action">{expanded ? "Hide details" : "View details"}<b aria-hidden="true">{expanded ? "↑" : "↓"}</b></span> : null}
                   </div>
@@ -264,7 +266,7 @@ export function PurchaserPurchaseSummary({ snapshot, currentUser, orders, onUpda
                     <span className={`status-pill ${statusPillClass(`Payment ${purchasePaymentStatus(snapshot, group.id)}`)}`}>{purchasePaymentStatus(snapshot, group.id)}</span>
                   </div>}
                 </button>
-                {expanded ? <div className="payment-meta-grid top-gap">
+                {expanded ? <div className="payment-meta-grid top-gap"><div className="wide-field"><CopyOrderReference value={group.id}/></div>
                   <div><span className="small-label">Supplier</span><strong>{first?.supplierName || "Supplier"}</strong></div>
                   <div><span className="small-label">Products</span><strong>{productNamesSummary(snapshot.products, group.lines.map((line) => line.productSku))}</strong></div>
                   <div><span className="small-label">Mode</span><strong>{first?.deliveryMode || "-"}</strong></div>
@@ -284,12 +286,12 @@ export function PurchaserPurchaseSummary({ snapshot, currentUser, orders, onUpda
                 </div> : null}
               </article>
             );
-          })}
+          }}/>}
         </div>
       </Panel>}
       </> : <Panel title="Settled Payments" eyebrow="Purchase proofs">
         <div className="stack-list payment-update-list">
-          {filteredCompletedPayments.length === 0 ? <div className="empty-card">No settled purchase payments matched the selected filters.</div> : filteredCompletedPayments.map((payment) => {
+          {filteredCompletedPayments.length === 0 ? <div className="empty-card">No settled purchase payments matched the selected filters.</div> : <PaginatedList items={filteredCompletedPayments} getKey={item=>String(item.id)} searchable={false} renderItem={(payment) => {
             const order = findPurchaseOrderByPublicId(snapshot.purchaseOrders, payment.linkedOrderId);
             const invoiceGroup = groupPurchaseOrders(snapshot.purchaseOrders).find((group) => group.id === payment.linkedOrderId);
             const proofUrl = payment.proofName ? `${API_BASE}/uploads/payment-proofs/${payment.proofName}` : "";
@@ -305,7 +307,7 @@ export function PurchaserPurchaseSummary({ snapshot, currentUser, orders, onUpda
               <div className="payment-card-actions top-gap">
                 <button className="ghost-button" type="button" onClick={() => setOpenPaymentId((current) => current === payment.id ? "" : payment.id)}>{expanded ? "Hide details" : "Expand"}</button>
               </div>
-              {expanded ? <div className="payment-meta-grid top-gap">
+              {expanded ? <div className="payment-meta-grid top-gap"><div className="wide-field"><CopyOrderReference value={payment.linkedOrderId}/></div>
                 <div><span className="small-label">Payment</span><strong>{payment.verificationStatus}</strong></div>
                 <div><span className="small-label">Reference</span><strong>{payment.referenceNumber || "Pending"}</strong></div>
                 <div><span className="small-label">UTR</span><strong>{payment.utrNumber || "-"}</strong></div>
@@ -318,7 +320,7 @@ export function PurchaserPurchaseSummary({ snapshot, currentUser, orders, onUpda
                 </div>
               </div> : null}
             </article>;
-          })}
+          }}/>}
         </div>
       </Panel>}
       {customDateOpen ? <div className="cart-overlay" onClick={() => setCustomDateOpen(false)}>
@@ -326,7 +328,7 @@ export function PurchaserPurchaseSummary({ snapshot, currentUser, orders, onUpda
           <div className="cart-head">
             <div>
               <h3>Select date range</h3>
-              <p>Choose purchase from and to dates, then click done.</p>
+
             </div>
             <button type="button" className="ghost-button" onClick={() => setCustomDateOpen(false)}>Close</button>
           </div>

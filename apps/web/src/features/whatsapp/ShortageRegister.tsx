@@ -1,3 +1,4 @@
+import { PaginatedTable } from "../../components/PaginatedTable";
 import { useFeedbackState } from "../../app/feedback";
 import { useCallback, useEffect, useRef, useState } from "react";
 import axios from "axios";
@@ -27,10 +28,10 @@ function ShortageCard({ item, register, snapshot, busy, onAction }: { item: Shor
     <p className="helper-text">Original order: {item.draft_id}<br />Draft PO reference: {item.id}{item.purchase_order_id ? `  /  Approved PO: ${item.purchase_order_id}` : ""}</p>
     <p><strong>Retailer choice:</strong> {item.retailer_choice}  /  <strong>Purchase:</strong> {item.purchase_status}</p>
     <p className={overdue ? "error-text" : "helper-text"}>{item.next_action_at ? `${overdue ? "Action due: " : "Next action: "}${formatDateTimeIst(item.next_action_at)}` : "Follow-up date required"}{item.expected_at ? `  /  Expected stock: ${formatDateTimeIst(item.expected_at)}` : ""}</p>
-    <div className="table-wrap"><table><thead><tr><th>Product</th><th>Requested</th><th>Available portion</th><th>Pending balance</th><th>Released balance</th><th>Cancelled</th></tr></thead><tbody>{item.lines.map(line => <tr key={line.sku}><td><strong>{line.name}</strong><small>{line.sku}</small></td><td>{line.requested}</td><td>{line.available}</td><td>{line.pending}</td><td>{line.released}</td><td>{line.cancelled}</td></tr>)}</tbody></table></div>
+    <div className="table-wrap"><PaginatedTable><thead><tr><th>Product</th><th>Requested</th><th>Available portion</th><th>Pending balance</th><th>Released balance</th><th>Cancelled</th></tr></thead><tbody>{item.lines.map(line => <tr key={line.sku}><td><strong>{line.name}</strong><small>{line.sku}</small></td><td>{line.requested}</td><td>{line.available}</td><td>{line.pending}</td><td>{line.released}</td><td>{line.cancelled}</td></tr>)}</tbody></PaginatedTable></div>
     {item.available_sales_cart_id || item.balance_draft_id ? <p className="helper-text">Available SO: {item.available_sales_cart_id || "Awaiting confirmation"}  /  Balance: {item.balance_sales_cart_id || item.balance_draft_id || "Pending replenishment"}</p> : null}
     {item.receipts?.length ? <details open={item.supply_review_required}><summary>Supplier delivery: {item.supply_status || "Awaiting receipt"}</summary>
-      <div className="table-wrap"><table><thead><tr><th>Product</th><th>PO quantity</th><th>Received</th><th>Supplier balance</th><th>Receipt status</th></tr></thead><tbody>{item.receipts.map(receipt => <tr key={receipt.sku}><td>{receipt.sku}</td><td>{receipt.ordered}</td><td>{receipt.received}</td><td>{receipt.outstanding}</td><td>{receipt.status}</td></tr>)}</tbody></table></div>
+      <div className="table-wrap"><PaginatedTable><thead><tr><th>Product</th><th>PO quantity</th><th>Received</th><th>Supplier balance</th><th>Receipt status</th></tr></thead><tbody>{item.receipts.map(receipt => <tr key={receipt.sku}><td>{receipt.sku}</td><td>{receipt.ordered}</td><td>{receipt.received}</td><td>{receipt.outstanding}</td><td>{receipt.status}</td></tr>)}</tbody></PaginatedTable></div>
       <p className="helper-text">Received stock must pass warehouse review before it can be released. Supplier balance and retailer pending balance are tracked separately.</p>
     </details> : null}
     {item.portions?.length ? <details><summary>Replenishment portions ({item.portions.length})</summary><ul>{item.portions.map(portion => <li key={portion.draftId}>{portion.draftId} / {portion.status} / {portion.salesCartId || "Retailer confirmation pending"}</li>)}</ul></details> : null}
