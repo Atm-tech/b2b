@@ -695,7 +695,7 @@ function App() {
   }
 
   async function subscribeToPushNotifications() {
-    if (isNativeApp() || isGenesisOperator(currentUser) || !sessionToken || typeof Notification === "undefined" || Notification.permission !== "granted" || !("serviceWorker" in navigator)) return;
+    if (isNativeApp() || isOwnerAccount(currentUser) || isGenesisOperator(currentUser) || !sessionToken || typeof Notification === "undefined" || Notification.permission !== "granted" || !("serviceWorker" in navigator)) return;
     const { data } = await api.get<{ publicKey: string }>("/push/config", { headers: { authorization: `Bearer ${sessionToken}` } });
     if (!data.publicKey) return;
     const registration = await navigator.serviceWorker.ready;
