@@ -50,7 +50,7 @@ export async function requestWorkflowKeys(db:Db,path:string,body:any,u:Actor):Pr
  if(parts[0]==='sales-orders'&&parts.length===2&&!['cart','reset-operational'].includes(parts[1]))add('warehouse-so',parts[1]);
  if(path==='/delivery-dockets')for(const id of body.linkedOrderIds||[])add('warehouse-so',id);
  if(path==='/delivery-consignments'){const ids=(await db.query('SELECT DISTINCT s.cart_id,s.id FROM delivery_dockets d JOIN sales_orders s ON s.id=d.sales_order_id WHERE d.id=ANY($1::text[])',[body.docketIds||[]])).rows;for(const r of ids)add('warehouse-so',r.cart_id||r.id);}
- if(parts[0]==='delivery-tasks'&&parts[1]&&parts[1]!=='merge')add(warehouse?'warehouse-dco':'delivery-dco',parts[1]);
+ if(parts[0]==='delivery-tasks'&&parts.length===2&&!['merge','upload-proof'].includes(parts[1]))add(warehouse?'warehouse-dco':'delivery-dco',parts[1]);
  if(path==='/delivery-tasks'&&body.side==='Sales')for(const id of body.linkedOrderIds||[body.linkedOrderId])add('warehouse-so',id);
  if(path==='/delivery-tasks/merge')for(const id of body.taskIds||[])add(warehouse?'warehouse-dco':'delivery-dco',id);
  if(parts[0]==='delivery-dcos'&&parts[1])add('delivery-dco',parts[1]);
