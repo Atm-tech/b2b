@@ -1,3 +1,4 @@
+import {claimUserTerminal,userTerminalStatus} from './db.js';
 import {ownerBoundary,createOwnerRouter} from "./owner-dashboard.js";
 import {createUatRouter,uatBoundary} from "./uat-routes.js";
 import {createWorkflowChannelRouter,workflowMutationBoundary} from "./workflow-channel-routes.js";
@@ -356,6 +357,8 @@ app.get("/goods-warrants/logo", (_req, res) => {
   res.sendFile(goodsWarrantLogoPath);
 });
 
+app.get('/auth/session',async(req,res)=>{const token=getBearerToken(req);if(!token){res.status(401).json({code:'SESSION_EXPIRED',message:'Sign in again.'});return;}try{const status=await userTerminalStatus(token);res.setHeader('Cache-Control','no-store');res.status(status.active?200:401).json(status);}catch{res.status(503).json({message:'Unable to verify terminal session.'});}});
+
 // Restricted operators cannot reach existing B2B reads or mutations, even by URL.
 app.use("/owner",createOwnerRouter({getUser:getUserBySessionToken,read:executeDatabaseReadTransaction}));
 app.use("/system-error-log",createSystemErrorLogRouter({getUser:getUserBySessionToken,transaction:executeDatabaseTransaction}));
@@ -377,7 +380,9 @@ app.post("/auth/login", async (req, res) => {
     res.status(401).json({ message: "Invalid credentials." });
     return;
   }
-  const token = await createSessionForUser(user.id);
+  const claimed=await claimUserTerminal(user.id,{terminalId:String(req.body?.terminalId||''),terminalLabel:String(req.body?.terminalLabel||''),useHereFor:typeof req.body?.useHereFor==='string'?req.body.useHereFor:undefined});
+  if(claimed.conflict){res.status(409).json({code:'SESSION_IN_USE',message:'This ID is already open on '+claimed.terminalLabel+'.',...claimed});return;}
+  const token=claimed.token;
   res.json({ user, token, snapshot: await getSnapshot(user) });
 });
 

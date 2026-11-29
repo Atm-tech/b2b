@@ -1,3 +1,5 @@
+import {browserTerminal,useTerminalSession,type SessionConflict} from './app/terminalSession';
+import {TerminalLoginDialog} from './components/TerminalLoginDialog';
 import {SMApprovalNotifications,type SMApproval} from './features/sales/SMApprovalNotifications';
 import {OwnerDashboard} from "./features/owner/OwnerDashboard";
 import {isOwnerAccount,emptyGenesisB2bSnapshot} from "@aapoorti-b2b/domain";
@@ -209,6 +211,8 @@ function App() {
   const [deliveryManagerScreen, setDeliveryManagerScreen] = useState<"home" | "in" | "out">("home");
   const [deliveryManagerWarehouseId, setDeliveryManagerWarehouseId] = useState("");
   const [login, setLogin] = useState({ username: "", password: "" });
+  const [sessionConflict,setSessionConflict]=useState<SessionConflict|null>(null);
+  const [movedTerminal,setMovedTerminal]=useState<{label:string;username:string}|null>(null);
   const snapshotOrderRange = useRef<{ fromDate: string; toDate: string } | undefined>(undefined);
   const snapshotFetch=useRef<AbortController|null>(null);
   const snapshotRetryAfter=useRef(0);
@@ -699,12 +703,21 @@ function App() {
     setReceiptForm((current) => current.warehouseId === operatingWarehouseId ? current : { ...current, warehouseId: operatingWarehouseId });
   }, [snapshot]);
 
-  async function doLogin(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  useTerminalSession(api,sessionToken,label=>{
+    const stored=window.localStorage.getItem(TOKEN_KEY);
+    if(stored&&stored!==sessionToken){window.location.reload();return;}
+    setMovedTerminal({label,username:currentUser?.username||login.username});setSessionConflict(null);
+    snapshotFetch.current?.abort();clearWorkflowSelections();clearSessionState(setCurrentUser,setSessionToken,setSnapshot);
+  });
+
+  async function doLogin(event?: React.FormEvent<HTMLFormElement>,useHereFor?:string) {
+    event?.preventDefault();
     setLoading(true);
     setError("");
     try {
-      const { data } = await api.post<{ user: AppUser; token: string; snapshot: AppSnapshot }>("/auth/login", login);
+      const { data,status } = await api.post<{ user: AppUser; token: string; snapshot: AppSnapshot;code?:string;sessionId?:string;terminalLabel?:string;lastSeenAt?:string }>("/auth/login",{...login,...browserTerminal(),useHereFor},{validateStatus:status=>status>=200&&status<300||status===409});
+      if(status===409&&data.code==='SESSION_IN_USE'){setSessionConflict({sessionId:data.sessionId||'',terminalLabel:data.terminalLabel||'another terminal',lastSeenAt:data.lastSeenAt||''});return;}
+      setSessionConflict(null);setMovedTerminal(null);setLogin({username:data.user.username,password:''});
       setCurrentUser(data.user as AppUser);
       setSessionToken(String(data.token || ""));
       setSnapshot(data.snapshot as AppSnapshot);
@@ -921,6 +934,7 @@ function App() {
               <button className="primary-button" type="submit" disabled={loading}>{loading ? "Signing in..." : "Login"}</button>
             </form>
           </section>
+          {sessionConflict?<TerminalLoginDialog conflict={sessionConflict} busy={loading} onContinueThere={()=>{setSessionConflict(null);setLogin(current=>({...current,password:''}));setMessage('Continue on '+sessionConflict.terminalLabel+'. This terminal has not signed in.');}} onUseHere={()=>void doLogin(undefined,sessionConflict.sessionId)}/>:movedTerminal?<TerminalLoginDialog takenOver conflict={{sessionId:'',terminalLabel:movedTerminal.label,lastSeenAt:''}} busy={false} onContinueThere={()=>{setMovedTerminal(null);setLogin({username:'',password:''});}} onUseHere={()=>{setLogin({username:movedTerminal.username,password:''});setMovedTerminal(null);setMessage('Enter your password to use this terminal.');window.setTimeout(()=>document.querySelector<HTMLInputElement>('.login-card input[type="password"]')?.focus(),0);}}/>:null}
           <WorkflowBlockedDialog/>
       {isOffline ? <div className="offline-pill" role="status">Offline mode</div> : null}
           {showIosInstallGuide ? <IosInstallGuide browserName={iosBrowser} onClose={() => setShowIosInstallGuide(false)} /> : null}

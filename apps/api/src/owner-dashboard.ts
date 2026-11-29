@@ -6,7 +6,7 @@ type Deps={getUser:(token:string)=>Promise<AppUser|null>;read:<T>(run:(db:Db)=>P
 export function ownerBoundary(getUser:Deps['getUser']):express.RequestHandler{return async(req,res,next)=>{
  const token=req.headers.authorization?.replace(/^Bearer /,'');if(!token){next();return;}
  try{const user=await getUser(token);if(!isOwnerAccount(user)){next();return;}
-  if((req.method==='GET'&&req.path==='/owner/dashboard')||(req.method==='POST'&&req.path==='/auth/logout')){next();return;}
+  if((req.method==='GET'&&['/owner/dashboard','/auth/session'].includes(req.path))||(req.method==='POST'&&req.path==='/auth/logout')){next();return;}
   res.status(403).json({message:'MASTER has read-only owner dashboard access.'});
  }catch{res.status(503).json({message:'Unable to verify owner access.'});}
 };}

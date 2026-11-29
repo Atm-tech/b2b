@@ -1,3 +1,4 @@
+import {initializeTerminalSessions,claimTerminalSession,terminalSessionStatus} from './terminal-sessions.js';
 import {waitForSnapshotRefresh} from "./snapshot-refresh.js";
 import {isOwnerAccount} from "@aapoorti-b2b/domain";
 import {initializeUatReset} from "./uat-reset.js";
@@ -113,6 +114,7 @@ const ready = initializeDatabase().then(()=>{databaseState='ready';},error=>{dat
 
 async function initializeDatabase() {
   await pool.query(schemaSql);
+  await initializeTerminalSessions(pool);
   await pool.query(salesOrderHistorySql);
   await ensureCompatibilityColumns();
   await initializeSalesControls(pool);
@@ -1940,6 +1942,11 @@ export async function authenticate(username: string, password: string) {
     createdAt: isoValue(row.created_at)
   } satisfies AppUser;
 }
+
+export async function claimUserTerminal(userId:number,input:{terminalId?:string;terminalLabel?:string;useHereFor?:string}){
+ await ready;return withTransaction(async db=>{const result=await claimTerminalSession(db,userId,input);if(!result.conflict)await db.query('DELETE FROM web_push_subscriptions WHERE user_id=$1',[userId]);return result;});
+}
+export async function userTerminalStatus(token:string){await ready;return terminalSessionStatus(pool,token);}
 
 export async function createSessionForUser(userId: number) {
   await ready;
