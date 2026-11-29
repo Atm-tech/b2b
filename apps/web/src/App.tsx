@@ -187,6 +187,20 @@ function vapidKeyBytes(value: string) {
   return Uint8Array.from(raw, (character) => character.charCodeAt(0));
 }
 
+// Keep sticky navigation below the header, including when its actions wrap.
+function observeTopbarHeight(header: HTMLElement | null) {
+  if (!header) return;
+  const shell = header.parentElement;
+  const updateHeight = () => shell?.style.setProperty("--app-topbar-height", `${header.getBoundingClientRect().height}px`);
+  updateHeight();
+  const observer = new ResizeObserver(updateHeight);
+  observer.observe(header);
+  return () => {
+    observer.disconnect();
+    shell?.style.removeProperty("--app-topbar-height");
+  };
+}
+
 function App() {
   const [currentUser, setCurrentUser] = useState<AppUser | null>(null);
   const [sessionToken, setSessionToken] = useState("");
@@ -1518,7 +1532,7 @@ function App() {
 
   return (
     <main className={`${effectiveSimpleMode ? "app-shell simple-shell" : "app-shell"}${isWhatsAppWorkspaceUser ? " whatsapp-admin-app" : ""}${isOperationsHomeUser?" operations-app":""}`}>
-      <header className="app-topbar">
+      <header className="app-topbar" ref={observeTopbarHeight}>
         <div className="app-topbar-copy">
           <span className="small-label">{isWhatsAppWorkspaceUser ? "AAPOORTI WHOLESALE" : "B CONNECT"}</span>
           <strong>{isWhatsAppWorkspaceUser ? "WhatsApp Control" : displayLabel(activeView, currentUser)}</strong>

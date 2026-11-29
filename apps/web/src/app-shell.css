@@ -4,7 +4,7 @@
 .app-shell .hero-top-actions { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:10px; min-width:0; }
 .app-shell .topbar-home { min-height:40px; padding:8px 14px; width:auto; }
 .app-shell .content-shell, .app-shell .workspace-shell { min-width:0; }
-.app-shell .sidebar { position:sticky; top:16px; max-height:calc(100dvh - 260px); overflow-y:auto; overscroll-behavior:contain; }
+.app-shell .sidebar { position:sticky; top:calc(var(--app-topbar-height, 110px) + env(safe-area-inset-top, 0px) + 16px); max-height:calc(100dvh - var(--app-topbar-height, 110px) - env(safe-area-inset-top, 0px) - 116px); overflow-y:auto; overscroll-behavior:contain; }
 .app-shell .side-nav .tab-button { min-height:44px; height:auto; justify-content:flex-start; }
 .compact-module-menu { display:none; position:relative; }
 .compact-module-menu summary { cursor:pointer; padding:10px 12px; border:1px solid #c9dce6; border-radius:12px; font-size:13px; font-weight:700; }
