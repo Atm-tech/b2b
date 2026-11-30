@@ -1944,7 +1944,7 @@ export async function authenticate(username: string, password: string) {
 }
 
 export async function claimUserTerminal(userId:number,input:{terminalId?:string;terminalLabel?:string;useHereFor?:string}){
- await ready;return withTransaction(async db=>{const result=await claimTerminalSession(db,userId,input);if(!result.conflict)await db.query('DELETE FROM web_push_subscriptions WHERE user_id=$1',[userId]);return result;});
+ await ready;return withTransaction(async db=>{const result=await claimTerminalSession(db,userId,input);if(!result.conflict&&!result.multiDevice)await db.query('DELETE FROM web_push_subscriptions WHERE user_id=$1',[userId]);return result;});
 }
 export async function userTerminalStatus(token:string){await ready;return terminalSessionStatus(pool,token);}
 
