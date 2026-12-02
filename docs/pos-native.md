@@ -57,3 +57,7 @@ Validation: API TypeScript build; `pos-connection.test.ts` (DB separation);
 idempotency and persisted sessions); existing API/domain suites; native compilation
 and APK signature verification. The complete UI and actual native print transport
 must additionally be checked on the intended tablet/printer.
+
+## POS error log book
+
+More ? Report error lets any signed-in operator record an issue note. More ? Error log is POS Admin-only and supports reference/message/cashier/terminal search, open/all filters, and a resolution note. API errors receive a reference ID; frontend runtime, rejected promises and caught printer failures are reported best-effort while signed in. Logs live in the POS database, retain the newest 2,000 entries, and show up to 100 matches at a time. Passwords/PINs/tokens and mobile numbers are redacted from recorded messages. Request bodies and authorization headers are never copied into entries. If the database is unavailable, the server prints a reference to infrastructure logs; it cannot promise a durable database entry during that outage. Client reporting does not retry or create a recursive error loop.
