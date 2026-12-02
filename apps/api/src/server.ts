@@ -1,3 +1,4 @@
+import {createPosRouter} from './pos-routes.js';
 import {claimUserTerminal,userTerminalStatus} from './db.js';
 import {ownerBoundary,createOwnerRouter} from "./owner-dashboard.js";
 import {createUatRouter,uatBoundary} from "./uat-routes.js";
@@ -263,6 +264,7 @@ app.use((_req, res, next) => {
   }
   next();
 });
+app.use("/pos",createPosRouter(authenticate));
 app.use(ownerBoundary(getUserBySessionToken));
 app.use("/royal-rangers", royalRangersRouter);
 app.use(cors({
