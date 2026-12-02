@@ -5,6 +5,7 @@ import {createRequire} from 'node:module';
 import {readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {randomBytes,randomUUID,scryptSync} from 'node:crypto';
+import {offlineRoute,offlineGuard} from './pos-offline.js';
 import {posConnectionUrl} from './pos-connection.js';
 import {appendPosError,posErrorRoute,posLogActor} from './pos-error-log.js';
 const require=createRequire(import.meta.url);
@@ -28,7 +29,7 @@ export function createPosRouter(authenticate:AdminAuthenticator,testing?:{pool:P
   }
   function ensure(){return ready??=(initialize().catch(e=>{ready=undefined;throw e}))}
   router.use((_req,res,next)=>{res.setHeader('Cache-Control','no-store');res.setHeader('Permissions-Policy','camera=(self), microphone=(), geolocation=()');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'none'");next()});
-  router.get('/release',(_req,res)=>res.json({app:'Aapoorti POS',apiVersion:1,nativeMinVersion:1,backend:'B CONNECT',dataScope:'separate-pos-database',stockPoints:1}));
+  router.get('/release',(_req,res)=>res.json({app:'Aapoorti POS',apiVersion:1,nativeMinVersion:1,offlineNativeVersion:2,offlineDomainVersion:1,backend:'B CONNECT',dataScope:'separate-pos-database',stockPoints:1}));
   router.use('/api',express.json({limit:'2mb'}));
   router.use('/api',async(req,res)=>{
     let client:any,actor:any=null;
@@ -36,8 +37,11 @@ export function createPosRouter(authenticate:AdminAuthenticator,testing?:{pool:P
       await ensure();client=await pool!.connect();await client.query('BEGIN');await client.query("SET LOCAL lock_timeout='8s'");
       const row=await client.query('SELECT payload,revision FROM pos_state WHERE id=1 FOR UPDATE');const db=row.rows[0].payload;actor=posLogActor(db,String(req.headers.authorization||''));
       let status=200,headers:Record<string,string>={'Content-Type':'application/json'},body='';
-      const logResult=posErrorRoute(db,req.path,req.method,req.body||{},String(req.headers.authorization||''),req.query);
-      if(logResult!==undefined){body=JSON.stringify(logResult)}
+      const offlineResult=offlineRoute(db,req.path,req.method,req.body||{},String(req.headers.authorization||''),productRows());
+      if(offlineResult===undefined)offlineGuard(db,req.path,req.body||{},String(req.headers.authorization||''));
+      const logResult=offlineResult===undefined?posErrorRoute(db,req.path,req.method,req.body||{},String(req.headers.authorization||''),req.query):undefined;
+      if(offlineResult!==undefined){body=JSON.stringify(offlineResult)}
+      else if(logResult!==undefined){body=JSON.stringify(logResult)}
       else if(req.path==='/bootstrap'&&req.method==='POST'){
         if(db.users.length){status=409;body=JSON.stringify({error:'POS is already set up. Sign in with a POS account.'})}
         else{

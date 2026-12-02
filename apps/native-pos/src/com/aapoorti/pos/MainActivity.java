@@ -31,6 +31,17 @@ import android.webkit.*;
 import android.widget.EditText;
 import android.widget.Toast;
 import org.json.JSONObject;
+import android.database.sqlite.SQLiteDatabase;
+import android.database.Cursor;
+import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyProperties;
+import java.security.*;
+import java.security.spec.ECGenParameterSpec;
+import java.io.*;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.HashMap;
+
 
 
 public class MainActivity extends Activity {
@@ -47,6 +58,8 @@ public class MainActivity extends Activity {
   private WebView web;
   private String server="https://b2b-v8kb.onrender.com/pos/",nativeRequestId;
   private PermissionRequest cameraRequest;
+  private volatile boolean trustedPage=false;
+  private SQLiteDatabase offlineDb;
   @Override public void onCreate(Bundle saved){
     super.onCreate(saved);server=getPreferences(0).getString("server",server);
     LinearLayout frame=new LinearLayout(this);frame.setOrientation(1);frame.setBackgroundColor(Color.rgb(243,247,241));
@@ -57,11 +70,14 @@ public class MainActivity extends Activity {
     selector=new Spinner(this);print=new Button(this);test=new Button(this);
     BluetoothManager manager=(BluetoothManager)getSystemService(BLUETOOTH_SERVICE);adapter=manager==null?null:manager.getAdapter();
     web=new WebView(this);frame.addView(web,new LinearLayout.LayoutParams(-1,0,1));setContentView(frame);
-    WebSettings ws=web.getSettings();ws.setJavaScriptEnabled(true);ws.setDomStorageEnabled(true);ws.setAllowFileAccess(false);ws.setAllowContentAccess(false);ws.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);ws.setSupportMultipleWindows(false);ws.setCacheMode(WebSettings.LOAD_NO_CACHE);
+    WebSettings ws=web.getSettings();ws.setJavaScriptEnabled(true);ws.setDomStorageEnabled(true);ws.setAllowFileAccess(false);ws.setAllowContentAccess(false);ws.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);ws.setSupportMultipleWindows(false);ws.setCacheMode(WebSettings.LOAD_DEFAULT);
     CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);web.addJavascriptInterface(new NativeBridge(),"AapoortiNative");
     web.setWebViewClient(new WebViewClient(){
+      @Override public void onPageStarted(WebView view,String url,android.graphics.Bitmap icon){trustedPage=trusted(url);}
+      @Override public WebResourceResponse shouldInterceptRequest(WebView view,WebResourceRequest request){return cachedAsset(request);}
+
       @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest request){if(!request.isForMainFrame())return false;return !trusted(request.getUrl().toString());}
-      @Override public void onPageFinished(WebView view,String url){message("Connected to shared POS backend");}
+      @Override public void onPageFinished(WebView view,String url){message("POS ready - online sync / prepared offline counter");}
       @Override public void onReceivedError(WebView view,WebResourceRequest request,WebResourceError error){if(request.isForMainFrame())message("Cannot reach POS server. Check internet, then tap Aapoorti POS to refresh.");}
     });
     web.setWebChromeClient(new WebChromeClient(){
@@ -75,11 +91,28 @@ public class MainActivity extends Activity {
   private void configureServer(){EditText input=new EditText(this);input.setText(server);new AlertDialog.Builder(this).setTitle("Trusted POS server").setMessage("Only enter your Aapoorti HTTPS server. UI and backend updates load from here without reinstalling this app.").setView(input).setNegativeButton("Cancel",null).setPositiveButton("Connect",(d,w)->{Uri u=Uri.parse(input.getText().toString().trim());if(!"https".equals(u.getScheme())||u.getHost()==null||u.getUserInfo()!=null||u.getQuery()!=null||u.getFragment()!=null){message("Enter a trusted HTTPS POS URL.");return;}server=u.toString();if(!server.endsWith("/"))server+="/";getPreferences(0).edit().putString("server",server).apply();CookieManager.getInstance().removeAllCookies(null);web.loadUrl(server);}).show();}
   private void choosePrinter(){loadDevices();if(devices.isEmpty())return;String[] names=new String[devices.size()];for(int i=0;i<devices.size();i++)names[i]=devices.get(i).getName();new AlertDialog.Builder(this).setTitle("Paired receipt printer").setSingleChoiceItems(names,selector.getSelectedItemPosition(),(d,index)->{selector.setSelection(index);getPreferences(0).edit().putString("printer",devices.get(index).getAddress()).apply();}).setPositiveButton("Done",null).setNeutralButton("Test print",(d,w)->confirmPrint(true)).show();}
   public class NativeBridge{
-    @JavascriptInterface public String capabilities(){return "{\"apiVersion\":1,\"inAppPrint\":true,\"protocol\":\"escpos-raster-384\"}";}
+    @JavascriptInterface public synchronized String deviceIdentity(){try{checkPage();String id=getPreferences(0).getString("offlineDeviceId",null);if(id==null){id=UUID.randomUUID().toString();getPreferences(0).edit().putString("offlineDeviceId",id).commit();}KeyStore ks=deviceKeys();return new JSONObject().put("deviceId",id).put("publicKey",Base64.encodeToString(ks.getCertificate("pos-device-v1").getPublicKey().getEncoded(),Base64.NO_WRAP)).put("format","der").toString();}catch(Exception e){throw new IllegalStateException("Device identity unavailable",e);}}
+    @JavascriptInterface public synchronized String signPayload(String encoded){try{checkPage();if(encoded.length()>1500000)throw new Exception("Batch too large");KeyStore ks=deviceKeys();Signature signature=Signature.getInstance("SHA256withECDSA");signature.initSign((PrivateKey)ks.getKey("pos-device-v1",null));signature.update(Base64.decode(encoded,Base64.DEFAULT));return Base64.encodeToString(signature.sign(),Base64.NO_WRAP);}catch(Exception e){throw new IllegalStateException("Device signing failed",e);}}
+    @JavascriptInterface public synchronized String readWorkspace(){try{checkPage();try(Cursor c=store().rawQuery("SELECT revision,payload FROM workspaces WHERE origin=?",new String[]{server})){if(!c.moveToFirst())return "{\"revision\":0,\"payload\":null}";return new JSONObject().put("revision",c.getLong(0)).put("payload",new JSONObject(c.getString(1))).toString();}}catch(Exception e){throw new IllegalStateException("Offline storage read failed",e);}}
+    @JavascriptInterface public synchronized String commitWorkspace(String revision,String payload){checkPage();if(payload==null||payload.length()>16000000)throw new IllegalStateException("Offline storage is full; sync before continuing");SQLiteDatabase db=store();db.beginTransaction();try{long expected=Long.parseLong(revision),actual=0;try(Cursor c=db.rawQuery("SELECT revision FROM workspaces WHERE origin=?",new String[]{server})){if(c.moveToFirst())actual=c.getLong(0);}if(actual!=expected)return "conflict";db.execSQL("INSERT OR REPLACE INTO workspaces(origin,revision,payload) VALUES(?,?,?)",new Object[]{server,actual+1,payload});db.setTransactionSuccessful();return String.valueOf(actual+1);}finally{db.endTransaction();}}
+
+    @JavascriptInterface public String capabilities(){return "{\"apiVersion\":2,\"inAppPrint\":true,\"durableOfflineStore\":true,\"deviceSigning\":true,\"protocol\":\"escpos-raster-384\"}";}
     @JavascriptInterface public void printReceipt(String data,String number,String requestId){runOnUiThread(()->{try{if(!trusted(web.getUrl()))throw new Exception("Untrusted POS page");if(busy)throw new Exception("Printer is busy");if(data==null||data.length()>350000)throw new Exception("Receipt too large");byte[] payload=Base64.decode(data,Base64.URL_SAFE|Base64.NO_WRAP);validate(payload);receipt=payload;billNumber=number;nativeRequestId=requestId;loadDevices();if(permitted())confirmPrint(false);}catch(Exception e){nativeRequestId=requestId;notifyWeb("failed",e.getMessage());}});}
   }
   private void notifyWeb(String state,String text){if(nativeRequestId==null)return;try{JSONObject data=new JSONObject();data.put("requestId",nativeRequestId);data.put("status",state);data.put("message",text);String script="window.dispatchEvent(new CustomEvent('aapoorti-native-print',{detail:"+data.toString()+"}));";runOnUiThread(()->web.evaluateJavascript(script,null));if(!"progress".equals(state))nativeRequestId=null;}catch(Exception ignored){}}
   @Override public void onBackPressed(){if(web.canGoBack())web.goBack();else new AlertDialog.Builder(this).setMessage("Close Aapoorti POS? Save or hold the current bill first.").setPositiveButton("Close",(d,w)->finish()).setNegativeButton("Stay",null).show();}
+
+  private void checkPage(){if(!trustedPage)throw new SecurityException("Untrusted POS page");}
+  private synchronized SQLiteDatabase store(){if(offlineDb==null){File file=getDatabasePath("pos-offline.db");file.getParentFile().mkdirs();offlineDb=SQLiteDatabase.openOrCreateDatabase(file,null);offlineDb.enableWriteAheadLogging();offlineDb.execSQL("PRAGMA synchronous=FULL");offlineDb.execSQL("CREATE TABLE IF NOT EXISTS workspaces(origin TEXT PRIMARY KEY,revision INTEGER NOT NULL,payload TEXT NOT NULL)");}return offlineDb;}
+  private KeyStore deviceKeys()throws Exception{KeyStore ks=KeyStore.getInstance("AndroidKeyStore");ks.load(null);if(!ks.containsAlias("pos-device-v1")){KeyPairGenerator generator=KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC,"AndroidKeyStore");generator.initialize(new KeyGenParameterSpec.Builder("pos-device-v1",KeyProperties.PURPOSE_SIGN|KeyProperties.PURPOSE_VERIFY).setAlgorithmParameterSpec(new ECGenParameterSpec("secp256r1")).setDigests(KeyProperties.DIGEST_SHA256).build());generator.generateKeyPair();}return ks;}
+  private WebResourceResponse cachedAsset(WebResourceRequest request){
+    String address=request.getUrl().toString(),path=request.getUrl().getPath();if(!"GET".equals(request.getMethod())||!trusted(address)||path==null||path.contains("/api/")||!(path.endsWith("/")||path.endsWith(".html")||path.endsWith(".js")||path.endsWith(".css")))return null;
+    String type=path.endsWith(".js")?"text/javascript":path.endsWith(".css")?"text/css":"text/html";
+    try{String key=Base64.encodeToString(MessageDigest.getInstance("SHA-256").digest(address.getBytes(StandardCharsets.UTF_8)),Base64.NO_WRAP|Base64.URL_SAFE);File directory=new File(getFilesDir(),"pos-shell-cache");directory.mkdirs();File cached=new File(directory,key);
+      try{HttpURLConnection connection=(HttpURLConnection)new URL(address).openConnection();connection.setConnectTimeout(3500);connection.setReadTimeout(5000);connection.setInstanceFollowRedirects(false);connection.setRequestProperty("Accept-Encoding","identity");try{int code=connection.getResponseCode();if(code==200){ByteArrayOutputStream bytes=new ByteArrayOutputStream();try(InputStream input=connection.getInputStream()){byte[] chunk=new byte[8192];int n;while((n=input.read(chunk))!=-1){if(bytes.size()+n>3000000)throw new IOException("Asset too large");bytes.write(chunk,0,n);}}byte[] data=bytes.toByteArray();File temporary=new File(directory,key+".tmp");try(FileOutputStream output=new FileOutputStream(temporary)){output.write(data);output.getFD().sync();}temporary.renameTo(cached);return new WebResourceResponse(type,"UTF-8",new ByteArrayInputStream(data));}if(code<500)return null;}finally{connection.disconnect();}}catch(Exception ignored){}
+      if(cached.exists())return new WebResourceResponse(type,"UTF-8",new FileInputStream(cached));
+    }catch(Exception ignored){}return null;
+  }
   private Button button(LinearLayout parent,String label){Button b=new Button(this);b.setText(label);b.setAllCaps(false);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,64*getResources().getDisplayMetrics().densityDpi/160);p.topMargin=14;parent.addView(b,p);return b;}
   // Accept only our image-only ESC/POS format. No arbitrary cash-drawer or cutter commands.
   private void validate(byte[] b)throws Exception{

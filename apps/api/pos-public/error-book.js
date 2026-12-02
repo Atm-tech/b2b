@@ -2,7 +2,7 @@
  let sending=false,lastReport='',lastAt=0;
  async function report(message,source='Frontend',category='Runtime'){
   if(!token||sending||!message)return;const now=Date.now();if(message===lastReport&&now-lastAt<15000)return;lastReport=message;lastAt=now;sending=true;
-  try{await fetch('/pos/api/error-log',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({message:String(message).slice(0,1500),source,category,path:location.pathname})})}catch{}finally{sending=false}
+  try{await api('error-log',{message:String(message).slice(0,1500),source,category,path:location.pathname})}catch{}finally{sending=false}
  }
  window.addEventListener('error',event=>report(event.message));
  window.addEventListener('unhandledrejection',event=>report(event.reason?.message||String(event.reason)));

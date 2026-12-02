@@ -1,0 +1,21 @@
+﻿import test from 'node:test';
+import assert from 'node:assert/strict';
+import {generateKeyPairSync,sign,createHash,randomUUID} from 'node:crypto';
+import {createRequire} from 'node:module';
+import {offlineRoute} from '../src/pos-offline.js';
+const require=createRequire(import.meta.url),D=require('../src/pos/offline-domain.cjs');
+test('signed offline stock allocation, ACK loss, durable replay and cross-device isolation',()=>{
+ const user={id:'cashier',name:'Cashier',role:'cashier'},token='test-token',terminal='EXH-01';
+ const db:any={users:[user],authSessions:{[createHash('sha256').update(token).digest('hex')]:{user,terminal,last:Date.now()}},terminals:[{id:terminal}],points:[{id:'MAIN'}],stock:{'MAIN|sku':2},promotions:[],customers:[],bills:[],audit:[],drawers:[{id:'drawer',terminal,status:'open',opening:100}],shifts:[{id:'shift',drawerId:'drawer',terminal,cashierId:user.id,cashier:user.name,status:'open',opening:100}],holds:[],pettyCash:[],returns:[],settlements:[]};
+ const products=[{id:'sku',name:'Product',price:49,barcode:'123'}],keys=generateKeyPairSync('ec',{namedCurve:'prime256v1'}),deviceId=randomUUID();const signature=(text:string)=>sign('sha256',Buffer.from(text),keys.privateKey).toString('base64');const proof=(kind:string,extra={})=>{const text=D.canonical({deviceId,kind,at:Date.now(),...extra});return {deviceId,proof:text,signature:signature(text)}};
+ const call=(path:string,body:any)=>offlineRoute(db,'/offline/'+path,'POST',body,'Bearer '+token,products);
+ const device:any=call('enroll',{...proof('enroll'),publicKey:keys.publicKey.export({type:'spki',format:'der'}).toString('base64'),format:'der'});
+ const prepared:any=call('prepare',proof('prepare',{unitsPerProduct:1}));assert.equal(db.stock['MAIN|sku'],1);assert.equal(prepared.lease.remaining.sku,1);
+ const id=randomUUID(),quote=D.quote(products,[],[{id:'sku',qty:1}],{'MAIN|sku':1},'MAIN');const event={id,sequence:1,leaseId:prepared.lease.id,domainVersion:1,at:new Date().toISOString(),kind:'bill',payload:{id,requestId:randomUUID(),number:'EXH/'+device.code+'/00000001',items:[{id:'sku',qty:1}],...quote,payments:[{method:'CASH',amount:49}]}};
+ const batch=(events:any[])=>{const payload=D.canonical({deviceId,events});return call('batch',{deviceId,payload,signature:signature(payload)}) as any};
+ assert.equal(batch([event]).accepted.length,1);assert.equal(batch([event]).accepted.length,1);assert.equal(db.bills.length,1);assert.equal(db.offlineLeases[prepared.lease.id].remaining.sku,0);assert.equal(db.stock['MAIN|sku'],1);
+ assert(batch([{...event,payload:{...event.payload,total:1}}]).blocked);assert.equal(db.bills.length,1);
+ const oversell={...event,id:randomUUID(),sequence:2,payload:{...event.payload,id:randomUUID(),requestId:randomUUID(),number:'EXH/'+device.code+'/00000002'}};assert(batch([oversell]).blocked);assert.equal(db.offlineDevices[deviceId].lastSequence,1);
+ const payload=D.canonical({deviceId:'another-device',events:[]});assert.throws(()=>call('batch',{deviceId,payload,signature:signature(payload)}));assert.throws(()=>call('batch',{deviceId,payload,signature:'invalid'}));
+ const close={id:randomUUID(),sequence:2,leaseId:prepared.lease.id,domainVersion:1,at:new Date().toISOString(),kind:'session-close',payload:{counted:149}};assert.equal(batch([close]).accepted.length,1);assert.equal(db.offlineLeases[prepared.lease.id].status,'closed');assert.equal(batch([close]).accepted.length,1);
+});
