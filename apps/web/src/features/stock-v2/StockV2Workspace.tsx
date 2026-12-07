@@ -1,5 +1,5 @@
 import {SidebarVectorIcon} from '../../components/navigation';
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useRef,useState,type CSSProperties} from 'react';
 import {isSalesTeamManager,stockRateReference,stockRateSpread,type AppUser} from '@aapoorti-b2b/domain';
 import {stockFirstCatalog,cartStockRequest,reconcileStockRequests} from './stockCatalog';
 import * as XLSX from 'xlsx';
@@ -113,6 +113,6 @@ export function StockV2Workspace({user,token,editor,setEditor,warehouse,setWareh
  {['Sales','Purchases'].includes(editor.module)&&can(editor.module)&&<details><summary>Cancel a pending quantity</summary><form inert={busy} className="v2-editor" onSubmit={e=>{e.preventDefault();void post('cancel',v);}}>{orderSelect(editor.module==='Sales'?'Sales':'Purchase')}<label>Pending line<select value={v.lineId||''} required onChange={e=>set('lineId',e.target.value)}><option value="">Choose line</option>{o?.lines.filter(l=>l.quantity>l.fulfilled+l.cancelled).map(l=><option key={l.id} value={l.id}>{variantLabel(l.variantId)}</option>)}</select></label>{field('quantity','Quantity to cancel','number')}<button disabled={busy}>Cancel pending quantity</button></form></details>}
  </>}
  </section></div>
- <nav className="mobile-tab-bar app-dock four-tab-bar v2-dock" aria-label="Primary navigation">{dock.map(m=><button key={m} type="button" disabled={busy} className={editor.module===m?'tab-button active':'tab-button'} aria-current={editor.module===m?'page':undefined} onClick={()=>open(m)}><span className="dock-icon"><SidebarVectorIcon view={icon(m)}/></span><span className="dock-label">{m==='Catalog'?'SO':label(m)}</span></button>)}</nav>
+ <nav className="mobile-tab-bar app-dock four-tab-bar v2-dock" style={{'--dock-columns':dock.length} as CSSProperties} aria-label="Primary navigation">{dock.map(m=><button key={m} type="button" disabled={busy} className={editor.module===m?'tab-button active':'tab-button'} aria-current={editor.module===m?'page':undefined} onClick={()=>open(m)}><span className="dock-icon"><SidebarVectorIcon view={icon(m)}/></span><span className="dock-label">{m==='Catalog'?'SO':label(m)}</span></button>)}</nav>
  </section>;
 }
