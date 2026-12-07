@@ -1,3 +1,4 @@
+import {initializeStockV2} from './stock-v2-routes.js';
 import {initializeTerminalSessions,claimTerminalSession,terminalSessionStatus} from './terminal-sessions.js';
 import {waitForSnapshotRefresh} from "./snapshot-refresh.js";
 import {isOwnerAccount} from "@aapoorti-b2b/domain";
@@ -114,6 +115,7 @@ const ready = initializeDatabase().then(()=>{databaseState='ready';},error=>{dat
 
 async function initializeDatabase() {
   await pool.query(schemaSql);
+  await initializeStockV2(pool);
   await initializeTerminalSessions(pool);
   await pool.query(salesOrderHistorySql);
   await ensureCompatibilityColumns();

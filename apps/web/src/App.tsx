@@ -1,3 +1,5 @@
+import {VersionWorkspace} from "./features/stock-v2/VersionWorkspace";
+import {useLegacyVersionDraft} from "./features/stock-v2/useLegacyVersionDraft";
 import {browserTerminal,useTerminalSession,type SessionConflict} from './app/terminalSession';
 import {TerminalLoginDialog} from './components/TerminalLoginDialog';
 import {SMApprovalNotifications,type SMApproval} from './features/sales/SMApprovalNotifications';
@@ -288,6 +290,46 @@ function App() {
   });
   const emptyPartyCreateForm = { type: "Supplier" as "Supplier" | "Shop", name: "", gstNumber: "", bankName: "", bankAccountNumber: "", ifscCode: "", mobileNumber: "", address: "", city: "Bhopal", contactPerson: "" };
   const emptyPartyEditForm = { id: "", type: "Supplier" as "Supplier" | "Shop", name: "", gstNumber: "", bankName: "", bankAccountNumber: "", ifscCode: "", mobileNumber: "", address: "", city: "Bhopal", contactPerson: "", allowLaterCollection: false, allowPartialCollection: false, allowChequeCollection: false, collectionTolerance: "5" };
+
+  useLegacyVersionDraft(currentUser&&!isOwnerAccount(currentUser)&&!isGenesisOperator(currentUser)?currentUser.id:undefined, sessionToken, {
+    activeView: { value: activeView, set: setActiveView, initial: "Overview" },
+    userForm: { value: userForm, set: setUserForm, initial: { username: "", fullName: "", mobileNumber: "", roles: ["Purchaser"] as UserRole[], warehouseIds: [] as string[], password: "1234" } },
+    warehouseForm: { value: warehouseForm, set: setWarehouseForm, initial: { id: "", name: "", city: "Bhopal", address: "", type: "Warehouse" as "Warehouse" | "Yard" } },
+    productForm: { value: productForm, set: setProductForm, initial: { sku: "", name: "", brand: "", division: "", department: "", section: "", category: "", subCategory: "", unit: "", rsp: "0", mrp: "0", isSeasonal: false, offerLabel: "", offerPrice: "", defaultGstRate: "0" as GstRateInput, defaultTaxMode: "Exclusive" as TaxModeInput, defaultWeightKg: "0", toleranceKg: "0", tolerancePercent: "1", allowedWarehouseIds: [] as string[] } },
+    bulkCsv: { value: bulkCsv, set: setBulkCsv, initial: "sku,name,brand,division,department,section,category,subCategory,unit,rsp,mrp,isSeasonal,offerLabel,offerPrice,defaultGstRate,defaultTaxMode,defaultWeightKg,toleranceKg,tolerancePercent,allowedWarehouseIds" },
+    partyForm: { value: partyForm, set: setPartyForm, initial: { type: "Supplier" as "Supplier" | "Shop", name: "", gstNumber: "", bankName: "", bankAccountNumber: "", ifscCode: "", mobileNumber: "", address: "", city: "Bhopal", contactPerson: "" } },
+    purchaseForm: { value: purchaseForm, set: setPurchaseForm, initial: { supplierId: "", productSku: "", warehouseId: "", quantityOrdered: "0", rate: "0", previousRate: "0", taxableAmount: "0", gstRate: "0" as GstRateInput, gstAmount: "0", taxMode: "Exclusive" as TaxModeInput, deliveryMode: "" as "Dealer Delivery" | "Self Collection" | "", paymentMode: "" as PaymentMode | "", cashTiming: "", note: "", locationAddress: "", locationCity: "", location: null as null | { latitude: number; longitude: number; label?: string; address?: string; city?: string } } },
+    purchaseEditForm: { value: purchaseEditForm, set: setPurchaseEditForm, initial: { id: "", rate: "0", paymentMode: "Cash" as PaymentMode, cashTiming: "", deliveryMode: "Dealer Delivery" as "Dealer Delivery" | "Self Collection", note: "", status: "Order Placed - Pending Delivery" } },
+    salesForm: { value: salesForm, set: setSalesForm, initial: { shopId: "", billingType: "B2C" as "" | "B2B" | "B2C", productSku: "", warehouseId: "", quantity: "0", rate: "0", taxableAmount: "0", gstRate: "0" as GstRateInput, gstAmount: "0", taxMode: "Exclusive" as TaxModeInput, paymentMode: "" as PaymentMode | "", cashTiming: "", deliveryMode: "" as "Self Collection" | "Delivery" | "", note: "", priceApprovalRequested: false, minimumAllowedRate: "0", stockApprovalRequested: false, availableStockAtOrder: "0", locationAddress: "", locationCity: "", location: null as null | { latitude: number; longitude: number; label?: string; address?: string; city?: string } } },
+    salesEditForm: { value: salesEditForm, set: setSalesEditForm, initial: { id: "", rate: "0", paymentMode: "Cash" as PaymentMode, cashTiming: "", deliveryMode: "Delivery" as "Self Collection" | "Delivery", note: "", status: "Booked" } },
+    paymentForm: { value: paymentForm, set: setPaymentForm, initial: { side: "Purchase" as "Purchase" | "Sales", linkedOrderId: "", amount: "0", mode: "NEFT" as PaymentMode, cashTiming: "", referenceNumber: "", voucherNumber: "", utrNumber: "", proofName: "", verificationStatus: "Submitted" as "Pending" | "Submitted" | "Verified" | "Rejected" | "Disputed" | "Resolved", verificationNote: "" } },
+    paymentEditForm: { value: paymentEditForm, set: setPaymentEditForm, initial: { id: "", amount: "0", referenceNumber: "", voucherNumber: "", utrNumber: "", proofName: "", verificationStatus: "Submitted" as "Pending" | "Submitted" | "Verified" | "Rejected" | "Disputed" | "Resolved", verificationNote: "" } },
+    receiptForm: { value: receiptForm, set: setReceiptForm, initial: { purchaseOrderId: "", warehouseId: "", receivedQuantity: "0", actualWeightKg: "0", note: "", confirmPartial: false } },
+    receiptEditForm: { value: receiptEditForm, set: setReceiptEditForm, initial: { grcNumber: "", note: "", flagged: false } },
+    deliveryForm: { value: deliveryForm, set: setDeliveryForm, initial: { side: "Purchase" as DeliveryTask["side"], linkedOrderIdsText: "", mode: "Dealer Delivery" as DeliveryTask["mode"], transportType: "Internal" as DeliveryTask["transportType"], vehicleNumber: "", freightAmount: "0", from: "", to: "", assignedTo: "", pickupAt: "", dropAt: "", routeHint: "", paymentAction: "None" as DeliveryTask["paymentAction"], cashCollectionRequired: false, cashHandoverMarked: false, weightProofName: "", cashProofName: "", status: "Planned" as DeliveryTask["status"] } },
+    deliveryEditForm: { value: deliveryEditForm, set: setDeliveryEditForm, initial: { id: "", linkedOrderIdsText: "", assignedTo: "", transportType: "Internal" as DeliveryTask["transportType"], vehicleNumber: "", freightAmount: "0", pickupAt: "", dropAt: "", routeHint: "", paymentAction: "None" as DeliveryTask["paymentAction"], cashCollectionRequired: false, cashHandoverMarked: false, weightProofName: "", cashProofName: "", status: "Planned" as DeliveryTask["status"] } },
+    partyEditForm: { value: partyEditForm, set: setPartyEditForm, initial: { id: "", type: "Supplier" as "Supplier" | "Shop", name: "", gstNumber: "", bankName: "", bankAccountNumber: "", ifscCode: "", mobileNumber: "", address: "", city: "Bhopal", contactPerson: "", allowLaterCollection: false, allowPartialCollection: false, allowChequeCollection: false, collectionTolerance: "5" } },
+    noteForm: { value: noteForm, set: setNoteForm, initial: { entityType: "Purchase Order" as NoteRecord["entityType"], entityId: "", note: "", visibility: "Operational" as NoteRecord["visibility"] } },
+    openPartyPanel: { value: openPartyPanel, set: setOpenPartyPanel, initial: "register" },
+    accountsPartyUpdateId: { value: accountsPartyUpdateId, set: setAccountsPartyUpdateId, initial: "" },
+    accountsPartyPaymentId: { value: accountsPartyPaymentId, set: setAccountsPartyPaymentId, initial: "" },
+    accountsPartyPaymentForm: { value: accountsPartyPaymentForm, set: setAccountsPartyPaymentForm, initial: {
+    partyId: "",
+    linkedOrderId: "",
+    amount: "0",
+    mode: "NEFT" as PaymentMode,
+    cashTiming: "In Hand",
+    referenceNumber: "",
+    voucherNumber: "",
+    utrNumber: "",
+    verificationNote: "Supplier payment recorded by accounts",
+    operationDate: indiaDateKey()
+  } },
+    purchaseUpdateOrderId: { value: purchaseUpdateOrderId, set: setPurchaseUpdateOrderId, initial: "" },
+    salesUpdateOrderId: { value: salesUpdateOrderId, set: setSalesUpdateOrderId, initial: "" }
+  });
+
+  useEffect(()=>{const discard=()=>{setBulkCsvFile(null);setPaymentProofFile(null);setPurchaseEditorDirty(false);setSalesEditorDirty(false);};window.addEventListener('bconnect-version-discard',discard);return()=>window.removeEventListener('bconnect-version-discard',discard);},[]);
 
   useEffect(() => {
     const shouldLockLogin = !currentUser || !snapshot;
@@ -1531,6 +1573,7 @@ function App() {
   );
 
   return (
+    <VersionWorkspace user={currentUser} token={sessionToken} busy={loading}>
     <main className={`${effectiveSimpleMode ? "app-shell simple-shell" : "app-shell"}${isWhatsAppWorkspaceUser ? " whatsapp-admin-app" : ""}${isOperationsHomeUser?" operations-app":""}`}>
       <header className="app-topbar" ref={observeTopbarHeight}>
         <div className="app-topbar-copy">
@@ -1943,6 +1986,7 @@ function App() {
         </button>;
       })}</nav>}
     </main>
+    </VersionWorkspace>
   );
 }
 

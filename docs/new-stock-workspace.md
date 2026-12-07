@@ -1,0 +1,58 @@
+# Old and New operational workspaces
+
+Old remains the default on login and reload. Existing operational records and business rules continue there. New has its own PostgreSQL records per warehouse; it does not copy or update Old inventory, orders, bills or payments. Staff logins and warehouse assignments are shared. Existing unassigned warehouse access is preserved; explicit assignments limit the New warehouse selector and API.
+
+## Switching and drafts
+
+The switch appears above the operational app. In either direction choose **Save as draft and switch**, **Discard unfinished work and switch**, or **Stay here**. New opens on an empty Overview editor each time; an existing New draft is resumed only by clicking **Resume saved draft**. Switching never submits an order, bill, receipt or payment.
+
+Old forms remain mounted while hidden, preserving their current in-memory work. Saving also records the main app forms, existing catalog draft storage and visible form fields locally and in the user's draft record. Main forms and catalog drafts hydrate through their normal state/storage; other field values are available under **Saved draft details** for recovery after a reload. Unknown legacy controls are never replayed automatically, because some status selectors immediately post a transaction. Passwords and file contents are excluded. A selected, unuploaded file prevents a save-and-switch: upload it first, stay, or explicitly discard. Saving failures leave the current workspace open. Discard resets unfinished forms and catalog drafts; it never deletes posted transactions. Sales cart holds are released when leaving Old and renewed when returning. Switching is blocked while a tracked mutation is posting.
+
+New keeps separate draft editors for each module. Change warehouses with an empty editor, or save the New draft by switching out first. Drafts are private to the user and version. Staff payment submissions and shortage reports are not treated as verified financial events.
+
+## New go-live sequence
+
+1. Open **Catalog** and import article variants, or add individual variants. The unique identity is exact text barcode plus numeric MRP. Multiple MRPs for one barcode are allowed. A duplicate identity rejects the entire catalog batch.
+2. Open **Stock**, select the cutoff and closing-stock basis, and import or enter opening quantities. With **Physical warehouse count**, already dispatched goods are already excluded. With **ERP balance including unbilled dispatch**, enter `unbilledQuantity` to subtract those goods once. Opening can be posted only once and before any New order or stock movement. A zero opening is allowed.
+3. Keep pre-cutoff Old orders and unbilled dispatch billing in Old. Do not recreate an already-dispatched Old order as a New dispatch. Opening New stock is an independently reconciled balance, not a live synchronization with Old. If both workspaces operate on the same physical goods, a warehouse/business cutover is required to avoid counting the same stock twice.
+
+The closing-stock workbook columns `ARTICLE NAME`, `BARCODE`, `MRP`, `PUR RATE`, `CLOS QTY` are recognized. For catalog import, an optional `sellingRate` overrides the purchase-plus-3% starting rate. Stock import also accepts `quantity` or `closingQuantity`; its optional `unbilledQuantity` defaults to zero. Imports are reviewed before posting. Preserve barcodes as text in source spreadsheets to retain leading zeros. Purchase rates retain their original decimal precision; the advisory +3% reference rounds upward to two decimal places. The catalog shows MRP, on-hand/available quantities, purchase rate, reference, selling rate and per-unit spread. Sales drafts prefill the selected variant's rate and show unit/percentage/line spread as the entered rate changes. There is no purchase-price or +3% blocker.
+
+## Local C21 closing initialization
+
+Run `npm run dev:stock-local` to use the local PostgreSQL database and open `http://localhost:5173`, then choose **New → C21**. The ordinary `.env` files are also linked to a remote database; this dedicated runner overrides the database target and disables external messaging/storage credentials. It does not edit those environment files.
+
+`scripts/initialize-local-closing.ts --file <closing.xlsx>` stages a copy and validated dataset under `.local/stock-v2-intake/<sha256>/`. With `--warehouse C21 --apply`, it initializes only that warehouse in one transaction. It refuses remote database targets and refuses replacing an existing different opening or operational transactions. Repeating the same source is a no-op. A before-state backup and source provenance are retained. `STOCK_LOCAL_DATABASE_URL`, if supplied, must point to localhost. The Excel file itself is never edited.
+
+Initialization summaries and exact source quantities are retained in the local intake archive. The original closing workbook, warehouse balances and source financial values are not committed to Git. Distinct MRPs for the same barcode remain separate entries.
+
+## New operational rules
+
+- The B2B salesman catalog shows ten articles per page, with stocked articles first and out-of-stock articles further down and still searchable. It does not change the public retailer storefront or WhatsApp catalog pricing.
+- Sales orders commit available stock. Quantities above available stock require a purchase request to the exact `sm` login. With 100 available and 1,000 wanted, the server records a 900-unit request and the cart remains at 100 while pending or declined. Approval puts 1,000 into that matching cart line. An approval is specific to the requesting user, warehouse, cart, line, variant and total quantity, and is consumed once when booking. Other cart lines are retained.
+- Approved orders may have demand awaiting stock; this is shown separately and available stock is clamped at zero. Approval never adds physical stock or permits a dispatch beyond physical stock. New orders cannot reuse an approval or bypass aggregate quantity checks. If available stock changes before booking, the server revalidates; the salesman can resubmit for the updated shortage.
+- SM has a purchase-request inbox in New and a pending-request count on the New switch while working in Old. Purchasers see approved/used requests and can link POs to them. Linked POs cannot exceed the approved procurement quantity in aggregate; creating the PO still does not receive stock.
+- Discarding an active New cart cancels its unused requests. Booking only the stocked quantity cancels pending/unused requests for that cart; saving a draft keeps its requests available for later resume.
+- Purchase orders record intended quantities and rates without increasing stock.
+- Actual dispatch deducts stock, releases the matching reservation and leaves any undispatched quantity pending. Pending quantities can be cancelled separately.
+- Receipts post actual received quantity and purchase rate. A changed MRP uses or creates the matching barcode/MRP variant. Original PO quantities and agreed rates remain visible.
+- ERP receipts can be loaded from Excel or CSV against a selected PO. Use **Download ERP template** for `lineId`, `barcode`, `mrp`, `quantity`, `rate`. `lineId` is required when the same barcode occurs on multiple PO lines. A unique document reference and transaction revision prevent repeated imports or stale posting. The physical confirmation checkbox is required in the UI. A receipt may include a supplier invoice, or remain unbilled until Accounts bills it.
+- Bills select confirmed, unbilled movements. Each partial dispatch can have its own bill. A movement cannot be billed twice, and billing never changes stock. Rates are entered before GST; order-line GST is included in bills and credits. These are operational bill records, not a replacement for ERP statutory invoice generation.
+- Verified payments are applied to their linked order. Excess over net billed value stays as an advance for later bills on that order. Staff submissions need Accounts verification. Accounts records refunds, bounded by the order's available advance/credit.
+- Physical returns reference billed movements, adjust actual stock and create the corresponding credit. Purchase returns cannot consume reserved stock.
+- A post-dispatch shortage is reported separately, then approved or rejected by Accounts or warehouse management with a note. An approved shortage creates a credit once its original movement is billed; it never adds phantom stock. Shortages and returns cannot together exceed the original dispatched quantity. Pending balances before dispatch remain on the original SO and can be dispatched later.
+- Ledger and reports read only New records. Reports include stock movements and an actor/time/action audit trail.
+
+## Access and storage
+
+Every mutation is checked for role, warehouse access and current revision. A PostgreSQL row lock serializes changes within a warehouse. Salespeople see their own orders, SM sees sales orders, and collection agents see explicitly assigned sales orders. Warehouse and Accounts roles have their operational review permissions. Shared authentication, administration, WhatsApp, Genesis and owner dashboards retain their existing workflows; the New workspace implements the stock/order/receipt/dispatch/billing/payment/return/shortage/ledger/report flow independently.
+
+New tables are created additively at API startup: `stock_v2_workspaces` and `stock_v2_drafts`. No Old record migration or live stock import is performed by this change. The warehouse state is stored as an auditable JSON document with an incrementing revision. Archive/partition this storage before extending it to very large transaction volumes.
+
+## Verification
+
+`apps/api/test/stock-v2.test.ts` covers stock/MRP identity, opening reconciliation, aggregate overselling, partial dispatch, split billing, GST, advances, receipts, repeated documents, returns, verified shortages, bulk imports, API permissions and stale revisions.
+
+`apps/api/test/stock-v2-postgres.test.ts` uses a temporary schema on an explicitly configured local `STOCK_V2_TEST_DATABASE_URL` to exercise actual row locks, rollback, warehouse isolation and draft isolation. It drops only its generated test schema.
+
+`apps/web/test/version-workspace.test.mjs` mounts the React workspace to exercise both switch directions, failed saves, module drafts, explicit resume, fresh New editors and discard behavior.

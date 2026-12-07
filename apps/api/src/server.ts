@@ -1,3 +1,4 @@
+import {createStockV2Router} from './stock-v2-routes.js';
 import {createPosRouter} from './pos-routes.js';
 import {claimUserTerminal,userTerminalStatus} from './db.js';
 import {ownerBoundary,createOwnerRouter} from "./owner-dashboard.js";
@@ -369,6 +370,7 @@ app.use("/uat",createUatRouter({getUser:getUserBySessionToken,transaction:execut
 app.use(uatBoundary({getUser:getUserBySessionToken,transaction:executeDatabaseReadTransaction}));
 app.use(genesisBoundary(getUserBySessionToken));
 app.use(salesTeamResponseBoundary(getUserBySessionToken,executeDatabaseTransaction));
+app.use('/stock-v2',createStockV2Router({getUser:getUserBySessionToken,transaction:executeDatabaseTransaction}));
 app.use("/workflow-channel",createWorkflowChannelRouter({getUser:getUserBySessionToken,transaction:executeDatabaseTransaction}));
 app.use(workflowMutationBoundary({getUser:getUserBySessionToken,transaction:executeDatabaseTransaction}));
 app.use("/sales-return-transfers",createReturnTransfersRouter({getUser:getUserBySessionToken,transaction:executeDatabaseTransaction}));

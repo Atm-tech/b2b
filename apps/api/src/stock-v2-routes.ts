@@ -1,0 +1,61 @@
+import express from 'express';
+import {isSalesTeamManager,stockRateReference,stockRateSpread,type AppUser} from '@aapoorti-b2b/domain';
+import { applyStockV2, emptyStockV2, stockOnHand, reservedStock, orderLedger, type StockV2 } from './stock-v2.js';
+
+type Db={query:(sql:string,params?:any[])=>Promise<{rows:any[]}>};
+type Deps={getUser:(token:string)=>Promise<AppUser|null>;transaction:<T>(run:(db:Db)=>Promise<T>)=>Promise<T>};
+export async function initializeStockV2(db:Db){await db.query(`CREATE TABLE IF NOT EXISTS stock_v2_workspaces (
+ warehouse_id TEXT PRIMARY KEY REFERENCES warehouses(id), state JSONB NOT NULL, revision INTEGER NOT NULL DEFAULT 0
+); CREATE TABLE IF NOT EXISTS stock_v2_drafts (
+ user_id INTEGER NOT NULL REFERENCES users(id), version TEXT NOT NULL CHECK(version IN ('old','new')), warehouse_id TEXT NOT NULL DEFAULT '',
+ draft JSONB NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY(user_id,version,warehouse_id)
+)`);}
+const rights:Record<string,string[]>={
+ variant:['Admin','Accounts','Purchaser'],'catalog-import':['Admin','Accounts','Purchaser'],opening:['Admin','Accounts'],order:['Admin','Purchaser','Sales'],
+ receipt:['Admin','Warehouse Manager','In Delivery','Delivery Manager'],dispatch:['Admin','Warehouse Manager','Out Delivery','Delivery Manager'],
+ bill:['Admin','Accounts'],payment:['Admin','Accounts','Collection Agent','Sales','Purchaser'],'payment-review':['Admin','Accounts'],
+ cancel:['Admin','Sales','Purchaser'],return:['Admin','Warehouse Manager','Accounts'],shortage:['Admin','Warehouse Manager','Accounts','Sales'],'stock-request':['Admin','Sales'],'stock-request-cancel':['Admin','Sales'],'stock-request-decision':['Sales']
+};
+const roles=(u:AppUser)=>new Set([u.role,...u.roles||[]]);
+const has=(u:AppUser,list:string[])=>list.some(r=>roles(u).has(r as any));
+function canWarehouse(u:AppUser,id:string){return has(u,['Admin','Accounts','Data Analyst'])||!u.warehouseIds?.length||u.warehouseIds.includes(id);}
+function visibleState(s:StockV2,u:AppUser){
+ const full=has(u,['Admin','Accounts','Data Analyst','Warehouse Manager','Delivery Manager','In Delivery','Out Delivery']);
+ const orders=full?s.orders:s.orders.filter(o=>o.createdBy===u.id||(o.side==='Sales'&&(isSalesTeamManager(u)||(has(u,['Collection Agent'])&&o.collectorUsername===u.username.toLowerCase()))));
+ const ids=new Set(orders.map(o=>o.id));
+ const result={...s,orders,stockRequests:(s.stockRequests||[]).filter(r=>r.createdBy===u.id||isSalesTeamManager(u)||(has(u,['Purchaser'])&&['Approved','Used'].includes(r.status))),shortages:(s.shortages||[]).filter(c=>ids.has(c.orderId)),movements:full?s.movements:s.movements.filter(m=>m.orderId&&ids.has(m.orderId)),bills:s.bills.filter(b=>ids.has(b.orderId)),payments:s.payments.filter(p=>ids.has(p.orderId)),audit:full?s.audit:s.audit.filter(a=>a.actor===u.id),imports:[]};
+ result.variants=s.variants.map(v=>({...v,suggestedRate:stockRateReference(v.purchaseRate),spreadAmount:stockRateSpread(v.purchaseRate,v.sellingRate).amount,spreadPercent:stockRateSpread(v.purchaseRate,v.sellingRate).percent,purchaseRate:has(u,['Admin','Accounts','Purchaser','Data Analyst','Sales'])?v.purchaseRate:0}));
+ return {...result,stock:s.variants.map(v=>({variantId:v.id,onHand:stockOnHand(s,v.id),reserved:reservedStock(s,v.id),available:Math.max(0,stockOnHand(s,v.id)-reservedStock(s,v.id)),backordered:Math.max(0,reservedStock(s,v.id)-stockOnHand(s,v.id))})),ledger:orders.map(o=>({orderId:o.id,...orderLedger(s,o)}))};
+}
+export function createStockV2Router(deps:Deps){
+ const router=express.Router();router.use((_req,res,next)=>{res.setHeader('Cache-Control','private, no-store');next();});
+ router.use(async(req,res,next)=>{try{const user=await deps.getUser(req.headers.authorization?.replace(/^Bearer /,'')||'');if(!user){res.status(401).json({message:'Sign in first.'});return;}
+ if(!has(user,Object.values(rights).flat().concat('Data Analyst'))){res.status(403).json({message:'Your role cannot access New operations.'});return;}res.locals.user=user;next();}catch{res.status(503).json({message:'Unable to verify access.'});}});
+ router.get('/warehouses',async(_req,res)=>{try{const u=res.locals.user as AppUser;res.json(await deps.transaction(async db=>(await db.query('SELECT id,name FROM warehouses ORDER BY name')).rows.filter(w=>canWarehouse(u,w.id))));}catch{res.status(503).json({message:'Unable to load warehouses.'});}});
+ router.get('/request-summary',async(_req,res)=>{const u=res.locals.user as AppUser;if(!isSalesTeamManager(u)){res.status(403).json({message:'Only SM can view the approval summary.'});return;}try{const warehouses=await deps.transaction(async db=>(await db.query('SELECT warehouse_id,state FROM stock_v2_workspaces')).rows.filter(r=>canWarehouse(u,r.warehouse_id)).map(r=>({warehouseId:r.warehouse_id,pending:(r.state.stockRequests||[]).filter((q:any)=>q.status==='Pending').length})).filter(r=>r.pending>0));res.json({pending:warehouses.reduce((n,w)=>n+w.pending,0),warehouses});}catch{res.status(503).json({message:'Unable to load purchase requests.'});}});
+ router.get('/draft/:version/:warehouse',async(req,res)=>{try{if(!['old','new'].includes(req.params.version as string))throw Error('Invalid version.');res.json(await deps.transaction(async db=>(await db.query('SELECT draft,updated_at FROM stock_v2_drafts WHERE user_id=$1 AND version=$2 AND warehouse_id=$3',[res.locals.user.id,req.params.version,req.params.warehouse])).rows[0]||null));}catch{res.status(400).json({message:'Unable to load draft.'});}});
+ router.put('/draft/:version/:warehouse',async(req,res)=>{try{if(!['old','new'].includes(req.params.version as string)||JSON.stringify(req.body).length>500000)throw Error('Draft too large or invalid version.');await deps.transaction(db=>db.query('INSERT INTO stock_v2_drafts(user_id,version,warehouse_id,draft) VALUES($1,$2,$3,$4::jsonb) ON CONFLICT(user_id,version,warehouse_id) DO UPDATE SET draft=EXCLUDED.draft,updated_at=now()',[res.locals.user.id,req.params.version,req.params.warehouse,JSON.stringify(req.body)]));res.json({ok:true});}catch(e){res.status(400).json({message:e instanceof Error?e.message:'Draft not saved.'});}});
+ router.delete('/draft/:version/:warehouse',async(req,res)=>{try{await deps.transaction(db=>db.query('DELETE FROM stock_v2_drafts WHERE user_id=$1 AND version=$2 AND warehouse_id=$3',[res.locals.user.id,req.params.version,req.params.warehouse]));res.json({ok:true});}catch{res.status(503).json({message:'Draft not removed.'});}});
+ router.get('/:warehouse',async(req,res)=>{try{const u=res.locals.user as AppUser,w=req.params.warehouse as string;if(!canWarehouse(u,w)){res.status(403).json({message:'Warehouse access denied.'});return;}
+ res.json(await deps.transaction(async db=>{const row=(await db.query('SELECT state,revision FROM stock_v2_workspaces WHERE warehouse_id=$1',[w])).rows[0];return {state:visibleState(row?.state||emptyStockV2(),u),revision:row?.revision||0};}));}catch{res.status(503).json({message:'Unable to load New version.'});}});
+ router.post('/:warehouse/:action',async(req,res)=>{try{
+  const u=res.locals.user as AppUser,w=req.params.warehouse as string,action=req.params.action as string;
+  if(!canWarehouse(u,w)||!rights[action]||!has(u,rights[action])){res.status(403).json({message:'You cannot perform this operation in this warehouse.'});return;}
+  const result=await deps.transaction(async db=>{
+   await db.query('INSERT INTO stock_v2_workspaces(warehouse_id,state) VALUES($1,$2::jsonb) ON CONFLICT DO NOTHING',[w,JSON.stringify(emptyStockV2())]);
+   const row=(await db.query('SELECT state,revision FROM stock_v2_workspaces WHERE warehouse_id=$1 FOR UPDATE',[w])).rows[0];
+   if(req.body.revision!==row.revision)throw Error('Records changed. Refresh and review before posting again.');
+   const payload=req.body.payload||{};const s=row.state as StockV2;
+   if(action==='stock-request-decision'&&!isSalesTeamManager(u))throw Error('Only the SM login can approve or decline purchase requests.');
+   if(action==='order'&&!has(u,['Admin'])&&!has(u,payload.side==='Sales'?['Sales']:['Purchaser']))throw Error('Your role cannot create this order type.');
+   if(action==='order'&&payload.collectorUsername){const found=(await db.query("SELECT id FROM users WHERE active=TRUE AND lower(username)=$1 AND (role=ANY($2) OR roles_json ?| $2)",[String(payload.collectorUsername).trim().toLowerCase(),['Collection Agent','Delivery','Out Delivery']])).rows[0];if(!found)throw Error('Choose an active collection / outbound staff login.');}
+   if(action==='payment'){payload.status=has(u,['Admin','Accounts'])?'Verified':'Submitted';if(payload.kind==='Refund'&&!has(u,['Admin','Accounts']))throw Error('Accounts must record refunds.');if(has(u,['Collection Agent'])&&!has(u,['Admin','Accounts'])){const o=s.orders.find(o=>o.id===payload.orderId);if(!o||o.side!=='Sales'||o.collectorUsername!==u.username.toLowerCase())throw Error('This collection is not assigned to you.');}}
+   if(action==='shortage'){if(payload.decision&&!has(u,['Admin','Accounts','Warehouse Manager']))throw Error('Only Accounts or warehouse management can verify a shortage.');if(!has(u,['Admin','Accounts','Warehouse Manager'])){const m=s.movements.find(m=>m.id===payload.movementId);if(!s.orders.some(o=>o.id===m?.orderId&&o.createdBy===u.id))throw Error('Only shortages against your own orders may be reported.');}}
+   if(['cancel','payment'].includes(action)&&!has(u,['Admin','Accounts','Collection Agent'])){const o=s.orders.find(o=>o.id===payload.orderId);if(!o||o.createdBy!==u.id)throw Error('Only your own orders may be changed.');}
+   const next=applyStockV2(s,action,payload,u.id);
+   await db.query('UPDATE stock_v2_workspaces SET state=$2::jsonb,revision=revision+1 WHERE warehouse_id=$1',[w,JSON.stringify(next)]);
+   return {state:visibleState(next,u),revision:row.revision+1};
+  });res.json(result);
+ }catch(e){res.status(409).json({message:e instanceof Error?e.message:'Operation rejected. Nothing was posted.'});}});
+ return router;
+}

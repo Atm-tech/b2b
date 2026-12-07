@@ -20,7 +20,8 @@
     "postgres:logs": "docker compose -f docker-compose.postgres.yml logs -f postgres",
     "vercel:install": "npm install --workspace @aapoorti-b2b/domain --workspace @aapoorti-b2b/web",
     "vercel-build": "npm run build -w packages/domain && npm run build -w apps/web",
-    "dev:staff-design": "concurrently \"npm run dev:staff-design -w apps/api\" \"npm run dev:staff-design -w apps/web\""
+    "dev:staff-design": "concurrently \"npm run dev:staff-design -w apps/api\" \"npm run dev:staff-design -w apps/web\"",
+    "dev:stock-local": "node scripts/run-stock-local.mjs"
   },
   "devDependencies": {
     "concurrently": "^9.2.1"
