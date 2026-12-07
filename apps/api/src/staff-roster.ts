@@ -33,9 +33,18 @@ export async function initializeStaffRoster(db:Db){
   const matches=(await db.query('SELECT id,username,full_name,mobile_number,role,roles_json FROM users WHERE lower(username)=$1 OR mobile_number=$2 FOR UPDATE',[person.username,person.mobileNumber])).rows;
   const exact=matches.filter(row=>row.username.toLowerCase()===person.username);
   const samePerson=matches.filter(row=>String(row.full_name).trim().split(/\s+/)[0].toLowerCase()===person.username&&[row.role,...row.roles_json||[]].includes(person.roles[0]));
-  const existing=exact.length?exact:samePerson;
+  const existing=exact.length?exact:samePerson.length?samePerson:matches.length===1?matches:[];
   if(existing.length>1||exact.length&&exact[0].mobile_number&&exact[0].mobile_number!==person.mobileNumber||matches.length&&!existing.length)throw Error('Staff account conflict for '+person.username+'. Resolve the existing login before applying the roster.');
-  if(existing.length){await db.query('UPDATE users SET username=$2,full_name=$3,mobile_number=$4,role=$5,roles_json=$6::jsonb,active=TRUE,password=$7,must_change_password=TRUE WHERE id=$1',[existing[0].id,person.username,person.fullName,person.mobileNumber,person.roles[0],JSON.stringify(person.roles),hashStaffPassword('1234')]);await db.query('DELETE FROM sessions WHERE user_id=$1',[existing[0].id]);}
+  if(existing.length){await db.query('UPDATE users SET username=$2,full_name=$3,mobile_number=$4,role=$5,roles_json=$6::jsonb,active=TRUE,password=$7,must_change_password=TRUE WHERE id=$1',[existing[0].id,person.username,person.fullName,person.mobileNumber,person.roles[0],JSON.stringify(person.roles),hashStaffPassword('1234')]);await db.query('DELETE FROM sessions WHERE user_id=$1',[existing[0].id]);
+   if(existing[0].username!==person.username){
+    for(const [table,column] of [['delivery_tasks','assigned_to'],['delivery_consignments','assigned_to'],['sales_collection_assignments','collector_username'],['retailer_collection_followups','collector_username'],['collection_visit_reports','agent_username'],['delivery_exceptions','agent_username']]){
+     if((await db.query('SELECT to_regclass($1) AS name',[table])).rows[0]?.name)await db.query(`UPDATE ${table} SET ${column}=$2 WHERE ${column}=$1`,[existing[0].username,person.username]);
+    }
+    if((await db.query("SELECT to_regclass('stock_v2_workspaces') AS name")).rows[0]?.name){
+     for(const row of (await db.query('SELECT warehouse_id,state FROM stock_v2_workspaces FOR UPDATE')).rows){let changed=false;for(const order of row.state.orders||[]){if(order.collectorUsername===existing[0].username){order.collectorUsername=person.username;changed=true;}}if(changed)await db.query('UPDATE stock_v2_workspaces SET state=$2::jsonb,revision=revision+1 WHERE warehouse_id=$1',[row.warehouse_id,JSON.stringify(row.state)]);}
+    }
+   }
+  }
   else await db.query(`INSERT INTO users(username,full_name,mobile_number,role,roles_json,warehouse_ids_json,password,active,must_change_password) VALUES($1,$2,$3,$4,$5::jsonb,'[]'::jsonb,$6,TRUE,TRUE)`,[person.username,person.fullName,person.mobileNumber,person.roles[0],JSON.stringify(person.roles),hashStaffPassword('1234')]);
  }
  await db.query("DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE username=ANY($1::text[]))",[['s1','s2','s3','s4']]);
