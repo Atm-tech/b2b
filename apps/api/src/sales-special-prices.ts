@@ -16,7 +16,7 @@ export async function publishSpecialPrice(c:C,u:Actor,input:any){
  if(!input.productSku||typeof input.title!=='string'||!input.title.trim()||input.title.length>160||!Number.isFinite(price)||price<=0||price>1e9||Math.abs(price*100-Math.round(price*100))>0.00001||!Number.isFinite(expires.getTime())||expires.getTime()<=Date.now())throw Error('Choose a product, title, positive price (up to two decimals) and future validity.');
  if(!Array.isArray(input.targetIds)||input.targetIds.some((id:unknown)=>!Number.isSafeInteger(id)))throw Error('Choose valid salespeople.');
  const targets=[...new Set<number>(input.targetIds)];
- const team=(await c.query("SELECT id FROM users WHERE active=TRUE AND username=ANY($1)",[['s1','s2','s3','s4','sm']])).rows;
+ const team=(await c.query("SELECT id FROM users WHERE active=TRUE AND username=ANY($1)",[['s1','s2','s3','s4','amar','ashish','gaurav','sachin','sm']])).rows;
  if(targets.some(id=>!team.some(person=>Number(person.id)===id)))throw Error('Special prices can be assigned only to the active managed sales team.');
  if(!(await c.query('SELECT sku FROM products WHERE sku=$1',[input.productSku])).rowCount)throw Error('Product not found.');
  const id=randomUUID();await c.query('INSERT INTO sales_special_prices(id,product_sku,title,special_rate,target_ids,expires_at,created_by) VALUES($1,$2,$3,$4,$5,$6,$7)',[id,input.productSku,input.title.trim(),price,JSON.stringify(targets),expires.toISOString(),u.id]);

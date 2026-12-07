@@ -11,6 +11,7 @@ export type AppUser = {
   warehouseIds: string[];
   mobileNumber: string;
   active: boolean;
+  mustChangePassword?: boolean;
   createdAt: string;
 };
 

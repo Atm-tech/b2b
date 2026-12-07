@@ -1,3 +1,4 @@
+import {FirstLoginPassword} from "./components/FirstLoginPassword";
 import {VersionWorkspace} from "./features/stock-v2/VersionWorkspace";
 import {useLegacyVersionDraft} from "./features/stock-v2/useLegacyVersionDraft";
 import {browserTerminal,useTerminalSession,type SessionConflict} from './app/terminalSession';
@@ -423,7 +424,7 @@ function App() {
       if (typeof workspace.purchaseUpdateOrderId === "string") setPurchaseUpdateOrderId(workspace.purchaseUpdateOrderId);
       if (typeof workspace.salesUpdateOrderId === "string") setSalesUpdateOrderId(workspace.salesUpdateOrderId);
       setActiveView(isDedicatedWhatsAppUser(user) ? "WhatsApp" : storedView && visible.includes(storedView) ? storedView : visible[0] || "Overview");
-      void refresh(user).finally(() => setBootstrapping(false));
+      if(user.mustChangePassword)setBootstrapping(false);else void refresh(user).finally(() => setBootstrapping(false));
     } catch {
       clearSessionState(setCurrentUser, setSessionToken, setSnapshot);
       setBootstrapping(false);
@@ -947,6 +948,8 @@ function App() {
     setSalesForm((current) => ({ ...current, shopId: "", billingType: "B2C" }));
     setProfileOpen(false);
   }
+
+  if(currentUser?.mustChangePassword&&sessionToken)return <FirstLoginPassword user={currentUser} token={sessionToken} onLogout={()=>void doLogout()} onComplete={async user=>{window.localStorage.setItem(SESSION_KEY,JSON.stringify(user));setCurrentUser(user);await refresh(user);}}/>;
 
   if (bootstrapping || (currentUser && !snapshot)) {
     return <BootLoader />;

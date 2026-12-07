@@ -1,6 +1,6 @@
 import type { AppSnapshot, AppUser } from "./index.js";
 type Identity = Pick<AppUser, "id" | "username" | "role"> & Partial<Pick<AppUser, "roles">>;
-export const salesTeamLogins = ["s1", "s2", "s3", "s4"] as const;
+export const salesTeamLogins = ["s1", "s2", "s3", "s4", "amar", "ashish", "gaurav", "sachin"] as const;
 export function isSalesTeamManager(user?: Partial<Identity> | null) {
   return user?.username?.toLowerCase() === "sm" && (user.roles || [user.role]).includes("Sales");
 }

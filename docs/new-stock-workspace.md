@@ -56,3 +56,20 @@ New tables are created additively at API startup: `stock_v2_workspaces` and `sto
 `apps/api/test/stock-v2-postgres.test.ts` uses a temporary schema on an explicitly configured local `STOCK_V2_TEST_DATABASE_URL` to exercise actual row locks, rollback, warehouse isolation and draft isolation. It drops only its generated test schema.
 
 `apps/web/test/version-workspace.test.mjs` mounts the React workspace to exercise both switch directions, failed saves, module drafts, explicit resume, fresh New editors and discard behavior.
+
+
+## Named staff and first login
+
+The 8 December 2026 roster adds `amar`, `ashish`, `deepak`, `deepesh`, `gaurav`, `kalpana`, `pradeep`, `pramod`, `ravi`, `sachin`, `seema`, `shubham` and `sudhir`, with the provided full names and contact numbers. Sales staff remain supervised by the existing `sm` login. `s1` through `s4` are deactivated and their sessions removed; their user IDs and historical transactions remain intact.
+
+Each new login starts with `1234` and must choose a personal password of 8?128 characters before opening operational APIs. New passwords are salted and hashed and are case-sensitive. The roster is applied once per database in a transaction at API startup, recorded in `settings`; later restarts do not reset passwords. An existing same-phone, same-first-name account with the matching role is renamed while retaining its user ID. Other conflicting first-name/contact identities abort the migration instead of silently changing a different person. Existing warehouse scopes are retained; newly created staff follow the existing unassigned-warehouse access policy.
+
+Role mapping uses the app's existing permissions: SALESMAN ? Sales; ACCOUNT ? Accounts; WAREHOUSE ? Warehouse Manager; LODING ? In Delivery + Out Delivery; DRIVER ? Delivery; del+collection ? Out Delivery + Collection Agent; ADMIN ? Admin.
+
+## Exclusive warehouse jobs in New
+
+In Dispatch, Receipts and Returns, select the SO/PO or original movement and choose **Start work**. One staff member owns that order's warehouse work at a time. Other staff can handle different jobs. A refresh requires **Continue my work** before posting. Partial receipt/dispatch retains the claim; completing the order or posting a return releases it. **Release job** hands unfinished work back to the queue without discarding posted transactions. Claims survive navigation and API restarts.
+
+Admin can take over an occupied job with a reason. A new claim token invalidates the previous owner's screen. The API checks ownership and the current token under the warehouse row lock, alongside the existing revision check; changing the UI or reusing another staff member's token cannot bypass ownership. Warehouse-level revisions still require refresh if a different job changes the same warehouse state.
+
+`staff-roster.test.ts`, `stock-v2-work.test.ts`, and `first-login-password.test.mjs` verify roster migration, password creation/gating, restart safety, concurrent claims, independent jobs, owner release, reasoned Admin takeover and stale-post fencing. Database tests use temporary local schemas.

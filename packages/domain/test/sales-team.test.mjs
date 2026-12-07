@@ -19,3 +19,8 @@ test('managed sales snapshots omit the unused historical Accounts shortage ledge
  assert.deepEqual(scopeSalesTeamSnapshot(base,base.users[1]).probationarySales,[]);
  assert.equal(scopeSalesTeamSnapshot(base,{id:3,username:'admin',role:'Admin'}).probationarySales.length,1);
 });
+
+test('named sales staff retain SM supervision and see only their own records',()=>{
+ const base=emptyGenesisB2bSnapshot();base.users=[{id:10,username:'amar',role:'Sales'},{id:11,username:'ashish',role:'Sales'},{id:12,username:'gaurav',role:'Sales'},{id:13,username:'sachin',role:'Sales'},{id:14,username:'sm',role:'Sales'},{id:15,username:'unrelated',role:'Sales'}];base.salesOrders=base.users.map(u=>({id:'SO'+u.id,salesmanId:u.id,shopId:'SHOP'}));
+ for(const person of base.users.slice(0,4)){assert.ok(isManagedSalesAccount(person));assert.deepEqual(scopeSalesTeamSnapshot(base,person).salesOrders.map(o=>o.salesmanId),[person.id]);}assert.deepEqual(scopeSalesTeamSnapshot(base,base.users[4]).salesOrders.map(o=>o.salesmanId),[10,11,12,13,14]);
+});

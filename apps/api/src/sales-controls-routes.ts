@@ -44,9 +44,9 @@ export function createSalesControlsRouter(deps:Dependencies){
     FROM sales_orders so JOIN users u ON u.id=so.salesman_id
     WHERE (($1 AND u.username=ANY($2)) OR (NOT $1 AND so.salesman_id=$3)) AND ($4::bigint IS NULL OR so.salesman_id=$4)
     AND ((so.created_at >= $5::timestamptz AND so.created_at < $6::timestamptz) OR (so.created_at >= $7::timestamptz AND so.created_at < $8::timestamptz))
-    ORDER BY so.created_at,so.id`,[isSalesTeamManager(u),['s','s1','s2','s3','s4','sm'],u.id,person,ranges.currentStart,ranges.currentEnd,ranges.previousStart,ranges.previousEnd])).rows;
+    ORDER BY so.created_at,so.id`,[isSalesTeamManager(u),['s','s1','s2','s3','s4','amar','ashish','gaurav','sachin','sm'],u.id,person,ranges.currentStart,ranges.currentEnd,ranges.previousStart,ranges.previousEnd])).rows;
   const map=(row:any)=>({id:row.id,cartId:row.cart_id,salesmanId:Number(row.salesman_id),salesmanName:row.salesman_name,quantity:Number(row.quantity),totalAmount:Number(row.total_amount),status:row.status,createdAt:new Date(row.created_at).toISOString()});
-  const people=(await c.query('SELECT id,username,full_name FROM users WHERE ($1 AND username=ANY($2)) OR (NOT $1 AND id=$3) ORDER BY username',[isSalesTeamManager(u),['s','s1','s2','s3','s4','sm'],u.id])).rows.map(row=>({id:Number(row.id),username:row.username,fullName:row.full_name}));
+  const people=(await c.query('SELECT id,username,full_name FROM users WHERE active=TRUE AND (($1 AND username=ANY($2)) OR (NOT $1 AND id=$3)) ORDER BY username',[isSalesTeamManager(u),['s','s1','s2','s3','s4','amar','ashish','gaurav','sachin','sm'],u.id])).rows.map(row=>({id:Number(row.id),username:row.username,fullName:row.full_name}));
   return {ranges,people,current:rows.filter(row=>new Date(row.created_at).getTime()>=Date.parse(ranges.currentStart)).map(map),previous:rows.filter(row=>new Date(row.created_at).getTime()<Date.parse(ranges.currentStart)).map(map)};
  }));
  router.get('/special-prices',run((c,u)=>listSpecialPrices(c,u)));

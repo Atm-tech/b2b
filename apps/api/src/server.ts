@@ -1,3 +1,4 @@
+import {initialPasswordBoundary,createInitialPasswordRouter} from './initial-password-routes.js';
 import {createStockV2Router} from './stock-v2-routes.js';
 import {createPosRouter} from './pos-routes.js';
 import {claimUserTerminal,userTerminalStatus} from './db.js';
@@ -287,6 +288,8 @@ app.use(express.json({
     (req as express.Request & { rawBody?: Buffer }).rawBody = Buffer.from(buffer);
   }
 }));
+app.use(initialPasswordBoundary(getUserBySessionToken));
+app.use('/auth',createInitialPasswordRouter({getUser:getUserBySessionToken,transaction:executeDatabaseTransaction}));
 if (r2Enabled) {
   app.get("/uploads/:category/:fileName", async (req, res) => {
     const category = req.params.category as ProofCategory;
@@ -379,7 +382,7 @@ app.use("/genesis-backup", createGenesisRouter({ getUserByToken: getUserBySessio
 app.use("/guides", createGuideRouter({ isAdmin: isWhatsAppAdminUser, query: executeDatabaseQuery, getUserByToken: getUserBySessionToken }));
 
 app.post("/auth/login", async (req, res) => {
-  const user = await authenticate(requiredString(req.body?.username, "Username"), requiredString(req.body?.password, "Password"));
+  const user = await authenticate(requiredString(req.body?.username, "Username"), requiredString(req.body?.password, "Password"),true);
   if (!user) {
     res.status(401).json({ message: "Invalid credentials." });
     return;
@@ -387,7 +390,7 @@ app.post("/auth/login", async (req, res) => {
   const claimed=await claimUserTerminal(user.id,{terminalId:String(req.body?.terminalId||''),terminalLabel:String(req.body?.terminalLabel||''),useHereFor:typeof req.body?.useHereFor==='string'?req.body.useHereFor:undefined});
   if(claimed.conflict){res.status(409).json({code:'SESSION_IN_USE',message:'This ID is already open on '+claimed.terminalLabel+'.',...claimed});return;}
   const token=claimed.token;
-  res.json({ user, token, snapshot: await getSnapshot(user) });
+  res.json({ user, token, snapshot: user.mustChangePassword?null:await getSnapshot(user) });
 });
 
 app.post("/auth/logout", async (req, res) => wrap(res, async () => {

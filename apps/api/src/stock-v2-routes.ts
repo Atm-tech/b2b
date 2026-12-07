@@ -1,3 +1,4 @@
+import {changeStockWork,assertStockWork,workOrderId,releaseCompletedStockWork} from './stock-v2-work.js';
 import express from 'express';
 import {isSalesTeamManager,stockRateReference,stockRateSpread,type AppUser} from '@aapoorti-b2b/domain';
 import { applyStockV2, emptyStockV2, stockOnHand, reservedStock, orderLedger, type StockV2 } from './stock-v2.js';
@@ -11,6 +12,7 @@ export async function initializeStockV2(db:Db){await db.query(`CREATE TABLE IF N
  draft JSONB NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY(user_id,version,warehouse_id)
 )`);}
 const rights:Record<string,string[]>={
+ 'work-claim':['Accounts','Admin','Warehouse Manager','In Delivery','Out Delivery','Delivery Manager'],'work-release':['Accounts','Admin','Warehouse Manager','In Delivery','Out Delivery','Delivery Manager'],'work-takeover':['Admin'],
  variant:['Admin','Accounts','Purchaser'],'catalog-import':['Admin','Accounts','Purchaser'],opening:['Admin','Accounts'],order:['Admin','Purchaser','Sales'],
  receipt:['Admin','Warehouse Manager','In Delivery','Delivery Manager'],dispatch:['Admin','Warehouse Manager','Out Delivery','Delivery Manager'],
  bill:['Admin','Accounts'],payment:['Admin','Accounts','Collection Agent','Sales','Purchaser'],'payment-review':['Admin','Accounts'],
@@ -25,7 +27,7 @@ function visibleState(s:StockV2,u:AppUser){
  const ids=new Set(orders.map(o=>o.id));
  const result={...s,orders,stockRequests:(s.stockRequests||[]).filter(r=>r.createdBy===u.id||isSalesTeamManager(u)||(has(u,['Purchaser'])&&['Approved','Used'].includes(r.status))),shortages:(s.shortages||[]).filter(c=>ids.has(c.orderId)),movements:full?s.movements:s.movements.filter(m=>m.orderId&&ids.has(m.orderId)),bills:s.bills.filter(b=>ids.has(b.orderId)),payments:s.payments.filter(p=>ids.has(p.orderId)),audit:full?s.audit:s.audit.filter(a=>a.actor===u.id),imports:[]};
  result.variants=s.variants.map(v=>({...v,suggestedRate:stockRateReference(v.purchaseRate),spreadAmount:stockRateSpread(v.purchaseRate,v.sellingRate).amount,spreadPercent:stockRateSpread(v.purchaseRate,v.sellingRate).percent,purchaseRate:has(u,['Admin','Accounts','Purchaser','Data Analyst','Sales'])?v.purchaseRate:0}));
- return {...result,stock:s.variants.map(v=>({variantId:v.id,onHand:stockOnHand(s,v.id),reserved:reservedStock(s,v.id),available:Math.max(0,stockOnHand(s,v.id)-reservedStock(s,v.id)),backordered:Math.max(0,reservedStock(s,v.id)-stockOnHand(s,v.id))})),ledger:orders.map(o=>({orderId:o.id,...orderLedger(s,o)}))};
+ return {...result,workClaims:(s.workClaims||[]).filter(c=>ids.has(c.orderId)),stock:s.variants.map(v=>({variantId:v.id,onHand:stockOnHand(s,v.id),reserved:reservedStock(s,v.id),available:Math.max(0,stockOnHand(s,v.id)-reservedStock(s,v.id)),backordered:Math.max(0,reservedStock(s,v.id)-stockOnHand(s,v.id))})),ledger:orders.map(o=>({orderId:o.id,...orderLedger(s,o)}))};
 }
 export function createStockV2Router(deps:Deps){
  const router=express.Router();router.use((_req,res,next)=>{res.setHeader('Cache-Control','private, no-store');next();});
@@ -52,7 +54,10 @@ export function createStockV2Router(deps:Deps){
    if(action==='payment'){payload.status=has(u,['Admin','Accounts'])?'Verified':'Submitted';if(payload.kind==='Refund'&&!has(u,['Admin','Accounts']))throw Error('Accounts must record refunds.');if(has(u,['Collection Agent'])&&!has(u,['Admin','Accounts'])){const o=s.orders.find(o=>o.id===payload.orderId);if(!o||o.side!=='Sales'||o.collectorUsername!==u.username.toLowerCase())throw Error('This collection is not assigned to you.');}}
    if(action==='shortage'){if(payload.decision&&!has(u,['Admin','Accounts','Warehouse Manager']))throw Error('Only Accounts or warehouse management can verify a shortage.');if(!has(u,['Admin','Accounts','Warehouse Manager'])){const m=s.movements.find(m=>m.id===payload.movementId);if(!s.orders.some(o=>o.id===m?.orderId&&o.createdBy===u.id))throw Error('Only shortages against your own orders may be reported.');}}
    if(['cancel','payment'].includes(action)&&!has(u,['Admin','Accounts','Collection Agent'])){const o=s.orders.find(o=>o.id===payload.orderId);if(!o||o.createdBy!==u.id)throw Error('Only your own orders may be changed.');}
-   const next=applyStockV2(s,action,payload,u.id);
+   const job=workOrderId(s,action,payload);
+   if(['dispatch','receipt','return'].includes(action)){if(!job)throw Error('Choose the original SO or PO.');assertStockWork(s,job,u,payload.workClaimId);}
+   const next=action.startsWith('work-')?changeStockWork(s,action,payload,u):applyStockV2(s,action,payload,u.id);
+   if(job)releaseCompletedStockWork(next,action,job);
    await db.query('UPDATE stock_v2_workspaces SET state=$2::jsonb,revision=revision+1 WHERE warehouse_id=$1',[w,JSON.stringify(next)]);
    return {state:visibleState(next,u),revision:row.revision+1};
   });res.json(result);

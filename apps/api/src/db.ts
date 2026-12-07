@@ -1,3 +1,4 @@
+import {initializeStaffRoster,matchesStaffPassword} from './staff-roster.js';
 import {initializeStockV2} from './stock-v2-routes.js';
 import {initializeTerminalSessions,claimTerminalSession,terminalSessionStatus} from './terminal-sessions.js';
 import {waitForSnapshotRefresh} from "./snapshot-refresh.js";
@@ -148,6 +149,7 @@ async function initializeDatabase() {
   `);
   await pool.query(indexSql);
   await seedDatabase();
+  await withTransaction(initializeStaffRoster);
   await syncWhatsAppCatalogMinimums();
   await reconcileFinancialTotals();
   await backfillProductWeights();
@@ -707,6 +709,7 @@ async function mapUsers(client?: DbClient): Promise<AppUser[]> {
     warehouseIds: Array.isArray(row.warehouse_ids_json) ? (row.warehouse_ids_json as string[]) : [],
     mobileNumber: stringValue(row.mobile_number),
     active: Boolean(row.active),
+    mustChangePassword: Boolean(row.must_change_password),
     createdAt: isoValue(row.created_at)
   }));
 }
@@ -1626,7 +1629,7 @@ export async function getSnapshot(currentUser?: Pick<AppUser, "role" | "roles"> 
   }
   if (isWhatsAppWarehouseUser(currentUser)) {
     const origins = await query<{ sales_cart_id: string }>("SELECT DISTINCT sales_cart_id FROM whatsapp_order_drafts WHERE sales_cart_id IS NOT NULL");
-    snapshotWithoutMetrics = whatsappWarehouseSnapshot(snapshotWithoutMetrics, new Set(origins.rows.map((row) => row.sales_cart_id)),new Set(users.filter(user=>["s1","s2","s3","s4","sm"].includes(user.username)).map(user=>user.id)));
+    snapshotWithoutMetrics = whatsappWarehouseSnapshot(snapshotWithoutMetrics, new Set(origins.rows.map((row) => row.sales_cart_id)),new Set(users.filter(user=>["s1","s2","s3","s4","amar","ashish","gaurav","sachin","sm"].includes(user.username)).map(user=>user.id)));
   }
   const scoped=scopeSalesTeamSnapshot(snapshotWithoutMetrics,currentUser);
   return scopeUatSnapshot({...scoped,metrics:buildMetrics(scoped)},currentUser,await uatResources(pool));
@@ -1925,13 +1928,13 @@ export async function updateGoodsWarrant(payload: {
   };
 }
 
-export async function authenticate(username: string, password: string) {
+export async function authenticate(username: string, password: string,allowInitialPassword=false) {
   await ready;
   const row = await one<Record<string, unknown>>(
-    "SELECT * FROM users WHERE LOWER(username) = LOWER($1) AND LOWER(password) = LOWER($2) AND active = TRUE",
-    [username.trim(), password.trim()]
+    "SELECT * FROM users WHERE LOWER(username) = LOWER($1) AND active = TRUE",
+    [username.trim()]
   );
-  if (!row) return null;
+  if (!row||!matchesStaffPassword(password,stringValue(row.password))||row.must_change_password&&!allowInitialPassword) return null;
   return {
     id: numberValue(row.id),
     username: stringValue(row.username),
@@ -1941,6 +1944,7 @@ export async function authenticate(username: string, password: string) {
     warehouseIds: Array.isArray(row.warehouse_ids_json) ? (row.warehouse_ids_json as string[]) : [],
     mobileNumber: stringValue(row.mobile_number),
     active: Boolean(row.active),
+    mustChangePassword: Boolean(row.must_change_password),
     createdAt: isoValue(row.created_at)
   } satisfies AppUser;
 }
@@ -1976,6 +1980,7 @@ export async function getUserBySessionToken(token: string) {
     warehouseIds: Array.isArray(row.warehouse_ids_json) ? (row.warehouse_ids_json as string[]) : [],
     mobileNumber: stringValue(row.mobile_number),
     active: Boolean(row.active),
+    mustChangePassword: Boolean(row.must_change_password),
     createdAt: isoValue(row.created_at)
   } satisfies AppUser;
 }
@@ -4179,7 +4184,7 @@ async function assertSalesOrderEditable(orderId: string, currentUser: CurrentUse
   const publicOrderId = stringValue(linesResult.rows[0].cart_id) || stringValue(linesResult.rows[0].id);
   const isAdmin = currentUserHasRole(currentUser, "Admin");
   if(client)await lockSalesStock(client);
-  if(isSalesTeamManager(currentUser)){const team=(await query<{id:string}>("SELECT id FROM users WHERE username=ANY($1)",[["s1","s2","s3","s4","sm"]],client)).rows;if(linesResult.rows.some(row=>!team.some(member=>Number(member.id)===numberValue(row.salesman_id))))throw Error("SM may govern only the managed sales team.");}
+  if(isSalesTeamManager(currentUser)){const team=(await query<{id:string}>("SELECT id FROM users WHERE username=ANY($1)",[["s1","s2","s3","s4","amar","ashish","gaurav","sachin","sm"]],client)).rows;if(linesResult.rows.some(row=>!team.some(member=>Number(member.id)===numberValue(row.salesman_id))))throw Error("SM may govern only the managed sales team.");}
   if (!isAdmin) {
     const ownsOrder = linesResult.rows.some((row) => currentUser.id === numberValue(row.salesman_id));
     const warehouseAmendAllowed = warehouseQuantityAmend && currentUserHasRole(currentUser, "Warehouse Manager") && linesResult.rows.every((row) => stringValue(row.status) === "Booked" && (!currentUser.warehouseIds?.length || currentUser.warehouseIds.includes(stringValue(row.warehouse_id))));

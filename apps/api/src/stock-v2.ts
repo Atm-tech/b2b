@@ -1,3 +1,4 @@
+import type {StockWorkClaim} from './stock-v2-work.js';
 import { randomUUID } from 'node:crypto';
 import {stockRateReference} from '@aapoorti-b2b/domain';
 
@@ -9,7 +10,7 @@ export type Bill = { id:string; side:'Purchase'|'Sales'; orderId:string; movemen
 export type Payment = { id:string; orderId:string; amount:number; kind:'Payment'|'Refund';status:'Submitted'|'Verified'|'Rejected'; reference:string; createdAt:string;reviewNote?:string };
 export type Shortage={id:string;movementId:string;orderId:string;quantity:number;reason:string;status:'Reported'|'Approved'|'Rejected';createdBy:number;decidedBy?:number;note?:string};
 export type StockRequest={id:string;cartId:string;cartLineId:string;variantId:string;requestedTotal:number;availableAtRequest:number;shortageQuantity:number;status:'Pending'|'Approved'|'Rejected'|'Cancelled'|'Used';createdBy:number;createdAt:string;decidedBy?:number;decisionAt?:string;note?:string;orderId?:string};
-export type StockV2 = { stockRequests:StockRequest[];variants:Variant[]; orders:Order[]; movements:Movement[]; bills:Bill[]; payments:Payment[];shortages:Shortage[]; imports:string[]; opening?:{cutoff:string; basis:string;sourceFile?:string;sourceSha256?:string;sourceQuantity?:number;sourceRows?:number}; audit:{at:string; actor:number; action:string; id:string}[] };
+export type StockV2 = { workClaims?:StockWorkClaim[];stockRequests:StockRequest[];variants:Variant[]; orders:Order[]; movements:Movement[]; bills:Bill[]; payments:Payment[];shortages:Shortage[]; imports:string[]; opening?:{cutoff:string; basis:string;sourceFile?:string;sourceSha256?:string;sourceQuantity?:number;sourceRows?:number}; audit:{at:string; actor:number; action:string; id:string}[] };
 export const emptyStockV2 = ():StockV2 => ({stockRequests:[],variants:[],orders:[],movements:[],bills:[],payments:[],shortages:[],imports:[],audit:[]});
 export const money = (n:number) => Math.round((n+Number.EPSILON)*100)/100;
 export const movementValue=(m:Movement)=>money(Math.abs(m.quantity)*m.rate*(1+(m.gstRate||0)/100));

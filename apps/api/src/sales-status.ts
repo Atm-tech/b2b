@@ -6,9 +6,9 @@ export async function salesStatusReport(c:C,u:AppUser,person?:number,options:{pa
  if(person!==undefined&&(!Number.isSafeInteger(person)||(!manager&&person!==u.id)))throw Error('You can view only your own sales status.');
  const requested=options.page??1,filter=options.filter||'all',search=(options.search||'').trim();
  if(!Number.isSafeInteger(requested)||requested<1||requested>100000||!['pending','delivery','collection','delivered','cancelled','all'].includes(filter)||search.length>160)throw Error('Choose a valid status filter, search and page.');
- const args=[manager,['s1','s2','s3','s4','sm'],u.id,person??null];
+ const args=[manager,['s1','s2','s3','s4','amar','ashish','gaurav','sachin','sm'],u.id,person??null];
  const scope="(($1 AND u.username=ANY($2)) OR (NOT $1 AND u.id=$3)) AND ($4::bigint IS NULL OR u.id=$4)";
- const people=(await c.query(`SELECT u.id,u.username,u.full_name FROM users u WHERE ${scope} ORDER BY u.username`,args)).rows;
+ const people=(await c.query(`SELECT u.id,u.username,u.full_name FROM users u WHERE u.active=TRUE AND ${scope} ORDER BY u.username`,args)).rows;
  const base=`WITH scoped AS (
   SELECT so.*,COALESCE(so.cart_id,so.id) AS reference,c.name AS customer
   FROM sales_orders so JOIN users u ON u.id=so.salesman_id LEFT JOIN counterparties c ON c.id=so.shop_id WHERE ${scope}
