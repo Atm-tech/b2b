@@ -1,13 +1,15 @@
+import {useOperationsClient} from '../app/operationsClient';
 import {publishWorkflowState,requestWorkflowPoll,subscribeWorkflowState} from '../app/workflowPolling';
 import {useCallback,useEffect,useRef,useState,type ReactNode} from 'react';
-import {api,TOKEN_KEY} from '../app/shared';
+import {TOKEN_KEY} from '../app/shared';
 import {rememberWorkflow,forgetWorkflow,type WorkflowKey,type WorkflowState} from '../app/workflowChannel';
 import {notify} from '../app/feedback';
 export function WorkflowItem({kind,id,label,children}:{kind:string;id:string;label?:string;children:ReactNode}){
+ const {api}=useOperationsClient();
  const [state,setState]=useState<WorkflowState|null>(null),[opened,setOpened]=useState<number|null>(null),[busy,setBusy]=useState(false),[reason,setReason]=useState(''),[history,setHistory]=useState<{previous_channel:string;channel:string;version:number;reason:string;actor_name:string;created_at:string}[]|null>(null);
  const key:WorkflowKey={kind,id};const token=window.localStorage.getItem(TOKEN_KEY)||'';
  const surface=useRef<HTMLElement|null>(null),intersects=useRef(true),openedRef=useRef(opened);openedRef.current=opened;
- const apply=useCallback((data:WorkflowState)=>{setState(data);if(data.channel==='App'){rememberWorkflow(data);setOpened(data.version);}else if(openedRef.current!==null){forgetWorkflow({kind,id:data.id});setOpened(null);window.dispatchEvent(new window.CustomEvent('workflow-channel-reset',{detail:{kind,id:data.id}}));}},[kind,id]);
+ const apply=useCallback((data:WorkflowState)=>{setState(data);if(data.channel==='App'&&data.ownedByMe!==false){rememberWorkflow(data);setOpened(data.version);}else if(openedRef.current!==null){forgetWorkflow({kind,id:data.id});setOpened(null);window.dispatchEvent(new window.CustomEvent('workflow-channel-reset',{detail:{kind,id:data.id}}));}},[kind,id]);
  const load=useCallback(async()=>{const {data}=await api.post<WorkflowState>('/workflow-channel/state',{kind,id},{headers:{authorization:'Bearer '+token}});apply(data);},[kind,id,token,apply]);
  useEffect(()=>{
   const observer=typeof IntersectionObserver==='undefined'?null:new IntersectionObserver(items=>{intersects.current=items.some(item=>item.isIntersecting);if(intersects.current)requestWorkflowPoll();});
@@ -27,7 +29,7 @@ export function WorkflowItem({kind,id,label,children}:{kind:string;id:string;lab
    if(popup)popup.location.replace(url);else window.location.assign(url);
   }catch(e:any){popup?.close();notify(e.response?.data?.message||e.message||'Unable to open WhatsApp.','error');void load().catch(()=>{});}finally{setBusy(false);}
  }
- const active=opened!==null&&state?.channel==='App'&&opened===state.version;
+ const active=opened!==null&&state?.channel==='App'&&state.ownedByMe!==false&&opened===state.version;
  return <section ref={surface} className="workflow-item" data-workflow-id={id}><div className="workflow-channel-bar"><div><strong>{label||id}</strong>{label?<small>{id}</small>:null}<small>{state?.channel?'Open in '+state.channel:'Choose where to work'}{state?.actor_name?' / '+state.actor_name:''}</small></div>{!active?<button type="button" className="ghost-button" disabled={busy||!state||state.channel==='WhatsApp'} onClick={()=>void open()}>Open in App</button>:<span className="status-pill">Working in App</span>}{state?.whatsappUrl?<a className="ghost-button" href={state.whatsappUrl} target="_blank" rel="noreferrer" aria-disabled={busy} onClick={event=>{event.preventDefault();void openWhatsApp();}}>Open in WhatsApp</a>:null}</div>
  <details className="workflow-takeover"><summary onClick={()=>{if(history===null)void api.post<{events:NonNullable<typeof history>}>('/workflow-channel/history',key,{headers:{authorization:'Bearer '+token}}).then(({data})=>setHistory(data.events)).catch(()=>notify('Unable to load takeover history.','error'));}}>Channel history</summary>{history?.map((event,index)=><p key={index}>{event.previous_channel||'Unselected'} ? {event.channel} / {event.actor_name} / {new Date(event.created_at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})} IST<br/>{event.reason}</p>)}</details>
  {state?.channel?<details className="workflow-takeover"><summary>Reset &amp; take over in App</summary><p>Saved quantities, payments, proof and approvals stay recorded. The old channel's unfinished screen/session will stop working.</p><label>Reason<input value={reason} onChange={e=>setReason(e.target.value)}/></label><button type="button" className="ghost-button" disabled={busy||!reason.trim()} onClick={()=>void open(true)}>Reset &amp; take over</button></details>:null}

@@ -1,23 +1,24 @@
+import type {ReturnHandover,StockOffer} from './stock-v2-pages.js';
 import type {StockWorkClaim} from './stock-v2-work.js';
 import { randomUUID } from 'node:crypto';
-import {stockRateReference} from '@aapoorti-b2b/domain';
+import {stockRateReference,type DeliveryTask,type DeliveryDocket,type DeliveryConsignment,type NoteRecord} from '@aapoorti-b2b/domain';
 
-export type Variant = { id:string; barcode:string; mrp:number; name:string; purchaseRate:number; sellingRate:number };
-export type OrderLine = { id:string; variantId:string; quantity:number; rate:number; gstRate:number; fulfilled:number; cancelled:number };
-export type Order = { id:string; side:'Purchase'|'Sales'; party:string; collectorUsername?:string;procurementRequestId?:string; createdBy:number; lines:OrderLine[]; createdAt:string };
-export type Movement = { id:string; kind:'Opening'|'Receipt'|'Dispatch'|'Sales return'|'Purchase return'; variantId:string; quantity:number; orderId?:string; lineId?:string; rate:number; gstRate:number; reference:string; createdAt:string; actor:number };
+export type Variant = { details?:Record<string,string>;id:string; barcode:string; mrp:number; name:string; purchaseRate:number; sellingRate:number };
+export type OrderLine = { details?:Record<string,string>;id:string; variantId:string; quantity:number; rate:number; gstRate:number; fulfilled:number; cancelled:number };
+export type Order = { details?:Record<string,string>;id:string; side:'Purchase'|'Sales'; party:string; collectorUsername?:string;procurementRequestId?:string; createdBy:number; lines:OrderLine[]; createdAt:string };
+export type Movement = { condition?:'Normal'|'Expired'|'Damage';id:string; kind:'Opening'|'Receipt'|'Dispatch'|'Sales return'|'Purchase return'; variantId:string; quantity:number; orderId?:string; lineId?:string; rate:number; gstRate:number; reference:string; createdAt:string; actor:number };
 export type Bill = { id:string; side:'Purchase'|'Sales'; orderId:string; movementIds:string[]; amount:number; reference:string; createdAt:string };
-export type Payment = { id:string; orderId:string; amount:number; kind:'Payment'|'Refund';status:'Submitted'|'Verified'|'Rejected'; reference:string; createdAt:string;reviewNote?:string };
+export type Payment = { details?:Record<string,string>;createdBy?:number;id:string; orderId:string; amount:number; kind:'Payment'|'Refund';status:'Submitted'|'Verified'|'Rejected'; reference:string; createdAt:string;reviewNote?:string };
 export type Shortage={id:string;movementId:string;orderId:string;quantity:number;reason:string;status:'Reported'|'Approved'|'Rejected';createdBy:number;decidedBy?:number;note?:string};
 export type StockRequest={id:string;cartId:string;cartLineId:string;variantId:string;requestedTotal:number;availableAtRequest:number;shortageQuantity:number;status:'Pending'|'Approved'|'Rejected'|'Cancelled'|'Used';createdBy:number;createdAt:string;decidedBy?:number;decisionAt?:string;note?:string;orderId?:string};
-export type StockV2 = { workClaims?:StockWorkClaim[];stockRequests:StockRequest[];variants:Variant[]; orders:Order[]; movements:Movement[]; bills:Bill[]; payments:Payment[];shortages:Shortage[]; imports:string[]; opening?:{cutoff:string; basis:string;sourceFile?:string;sourceSha256?:string;sourceQuantity?:number;sourceRows?:number}; audit:{at:string; actor:number; action:string; id:string}[] };
+export type StockV2 = { notes?:NoteRecord[];specialPrices?:StockOffer[];dockets?:DeliveryDocket[];consignments?:DeliveryConsignment[];deliveryTasks?:DeliveryTask[];returnHandovers?:ReturnHandover[];workClaims?:StockWorkClaim[];stockRequests:StockRequest[];variants:Variant[]; orders:Order[]; movements:Movement[]; bills:Bill[]; payments:Payment[];shortages:Shortage[]; imports:string[]; opening?:{cutoff:string; basis:string;sourceFile?:string;sourceSha256?:string;sourceQuantity?:number;sourceRows?:number}; audit:{at:string; actor:number; action:string; id:string}[] };
 export const emptyStockV2 = ():StockV2 => ({stockRequests:[],variants:[],orders:[],movements:[],bills:[],payments:[],shortages:[],imports:[],audit:[]});
 export const money = (n:number) => Math.round((n+Number.EPSILON)*100)/100;
 export const movementValue=(m:Movement)=>money(Math.abs(m.quantity)*m.rate*(1+(m.gstRate||0)/100));
 const id = (prefix:string) => `${prefix}-${randomUUID()}`;
 const text = (v:unknown,label:string) => {if(typeof v!=='string'||!v.trim()||v.length>300)throw Error(`Enter ${label}.`);return v.trim();};
 const num = (v:unknown,label:string,zero=false) => {if(!['string','number'].includes(typeof v)||(typeof v==='string'&&!v.trim()))throw Error(`Enter ${label}.`);const n=Number(v);if(!Number.isFinite(n)||(zero?n<0:n<=0)||n>1e12)throw Error(`Invalid ${label}.`);return n;};
-export const stockOnHand = (s:StockV2,variantId:string) => s.movements.filter(m=>m.variantId===variantId).reduce((n,m)=>n+m.quantity,0);
+export const stockOnHand = (s:StockV2,variantId:string) => s.movements.filter(m=>m.variantId===variantId&&!(m.kind==='Sales return'&&m.condition&&m.condition!=='Normal')).reduce((n,m)=>n+m.quantity,0);
 export const reservedStock = (s:StockV2,variantId:string) => s.orders.filter(o=>o.side==='Sales').flatMap(o=>o.lines).filter(l=>l.variantId===variantId).reduce((n,l)=>n+l.quantity-l.fulfilled-l.cancelled,0);
 export function orderLedger(s:StockV2,o:Order) {
  const billed=money(s.bills.filter(b=>b.orderId===o.id).reduce((n,b)=>n+b.amount,0));
@@ -68,7 +69,7 @@ export function applyStockV2(source:StockV2,action:string,b:any,actor:number):St
   if(!s.opening)throw Error('Reconcile and post opening stock first (zero stock is allowed).');
   if(!['Purchase','Sales'].includes(b.side))throw Error('Invalid order side.');
   if(!Array.isArray(b.lines)||!b.lines.length||b.lines.length>500)throw Error('Add order lines.');
-  const lines:OrderLine[]=b.lines.map((r:any)=>{variant(r.variantId);const gstRate=num(r.gstRate??0,'GST rate',true);if(gstRate>100)throw Error('Invalid GST rate.');return {id:id('LINE'),variantId:r.variantId,quantity:num(r.quantity,'quantity'),rate:money(num(r.rate,'rate',true)),gstRate,fulfilled:0,cancelled:0};});
+  const lines:OrderLine[]=b.lines.map((r:any)=>{variant(r.variantId);const gstRate=num(r.gstRate??0,'GST rate',true);if(gstRate>100)throw Error('Invalid GST rate.');return {id:id('LINE'),variantId:r.variantId,quantity:num(r.quantity,'quantity'),rate:num(r.rate,'rate',true),gstRate,fulfilled:0,cancelled:0};});
   const approvals:StockRequest[]=[];
   if(b.side==='Purchase'&&b.procurementRequestId){const r=s.stockRequests.find(r=>r.id===b.procurementRequestId&&['Approved','Used'].includes(r.status));if(!r||lines.some(l=>l.variantId!==r.variantId))throw Error('Choose the approved request and its article / MRP.');const planned=s.orders.filter(o=>o.side==='Purchase'&&o.procurementRequestId===r.id).flatMap(o=>o.lines).reduce((n,l)=>n+l.quantity-l.cancelled,0);if(planned+lines.reduce((n,l)=>n+l.quantity,0)>r.shortageQuantity+1e-8)throw Error('Purchase orders already cover this approved request quantity.');}
   if(b.side==='Sales'){

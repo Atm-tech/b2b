@@ -1,3 +1,4 @@
+import {useOperationsClient} from '../../app/operationsClient';
 import {ReadyDocketPicker} from './ReadyDocketPicker';
 import {CopyOrderReference} from "../../components/CopyOrderReference";
 import {PendingAge,usePendingClock} from "../../components/PendingAge";
@@ -25,7 +26,7 @@ import { LabelWithBadge,Panel } from "../../components/ui";
 
 import {
 API_BASE,
-selectWorkflowInApp,
+
 deliveryTasksForUser,
 consignmentExportHeaders,
 consignmentExportRows,
@@ -310,6 +311,7 @@ export function WarehouseOperationsViewV2({
   canManageDeliveryTagging?: boolean;
   canManageWarehouseChecks?: boolean;
 }) {
+ const {selectWorkflowInApp}=useOperationsClient();
   const warehouseScope = userWarehouseScope(currentUser);
   if (canManageWarehouseChecks && isWarehouseScoped(currentUser) && warehouseScope.size > 0) {
     snapshot = snapshotForWarehouseScope(snapshot, Array.from(warehouseScope));
@@ -1774,6 +1776,7 @@ export function DeliveryJobsView({
   }) => Promise<void>;
   onCreatePayment: (body: { side: "Sales"; linkedOrderId: string; amount: number; mode: PaymentMode; referenceNumber: string; proofName?: string; verificationStatus: "Submitted"; verificationNote?: string }) => Promise<void | boolean>;
 }) {
+ const {selectWorkflowInApp}=useOperationsClient();
   const myTasks = deliveryTasksForUser(snapshot,currentUser);
   const now=usePendingClock();
   const orderDates=useMemo(()=>deliveryOrderDates([...snapshot.salesOrders,...snapshot.purchaseOrders]),[snapshot.salesOrders,snapshot.purchaseOrders]);

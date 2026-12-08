@@ -1,12 +1,14 @@
+import {useOperationsClient} from "../../app/operationsClient";
 import {notify,useFeedbackState} from "../../app/feedback";
 import {useEffect,useState} from 'react';
 import type {AppUser} from '@aapoorti-b2b/domain';
 import {isSalesTeamManager} from '@aapoorti-b2b/domain';
 import {Panel,DataTable} from '../../components/ui';
 import {PaginatedTable} from '../../components/PaginatedTable';
-import {api,selectWorkflowInApp,formatDateTimeIst} from '../../app/shared';
+import {formatDateTimeIst} from '../../app/shared';
 export type ReturnTransfer={id:string;owner_id:number;owner_name:string;owner_role?:string;order_id:string;shop_name:string;warehouse_name:string;warehouse_id:string;category:'Normal'|'Expired'|'Damage';status:string;note:string;decision_note:string;warehouse_note:string;created_at:string;received_at?:string;lines:{linkedOrderLineId:string;productSku:string;productName:string;unit:string;quantity:number;rate:number}[]};
 export function ReturnTransfersBoard({user,token,refreshKey=0,onTransfers,onStockChanged,focusId}:{focusId?:string;user:AppUser;token:string;refreshKey?:number;onTransfers?:(rows:ReturnTransfer[])=>void;onStockChanged?:()=>void}){
+ const {api,selectWorkflowInApp}=useOperationsClient();
  const manager=isSalesTeamManager(user),warehouse=(user.roles?.length?user.roles:[user.role]).includes('Warehouse Manager');
  const [stock,setStock]=useState<{product_sku:string;product_name:string;unit:string;warehouse_name:string;category:string;quantity:number}[]>([]);
  const [rows,setRows]=useState<ReturnTransfer[]>([]),[loading,setLoading]=useState(true),[error,setError]=useFeedbackState("error",{highlight:false}),[tab,setTab]=useState('All'),[selected,setSelected]=useState(''),[note,setNote]=useState(''),[actual,setActual]=useState<Record<string,string>>({}),[inspected,setInspected]=useState(false),[busy,setBusy]=useState(false),[version,setVersion]=useState(0);

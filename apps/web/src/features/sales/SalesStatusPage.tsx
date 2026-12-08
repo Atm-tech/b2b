@@ -1,14 +1,16 @@
+import {useOperationsClient} from '../../app/operationsClient';
 import {usePendingClock} from "../../components/PendingAge";
 import {pendingAge} from "../../utils/pendingAge";
 import {useFeedbackState} from "../../app/feedback";
 import { useEffect,useState } from 'react';
 import { isSalesTeamManager,type AppUser } from '@aapoorti-b2b/domain';
 import { Panel,MetricCard,DataTable } from '../../components/ui';
-import { api,formatMoney } from '../../app/shared';
+import { formatMoney } from '../../app/shared';
 type Member={id:number;username:string;fullName:string;orders:number;bookedValue:number;deliveryPending:number;collectionPending:number;pendingAmount:number;delivered:number;cancelled:number;approvals:number;carts:number};
 type Order={reference:string;salesmanId:number;customer:string;createdAt:string;quantity:number;value:number;cancelled:boolean;statuses:string[];deliveryPending:boolean;pendingAmount:number;paidAmount:number};
 type Report={summary:Member[];orders:Order[];asOf:string;total:number;page:number;pageSize:number};
 export function SalesStatusPage({user,token}:{user:AppUser;token:string}){
+ const {api,selectWorkflowInApp}=useOperationsClient();
  const [page,setPage]=useState(1),[search,setSearch]=useState(''),[searchInput,setSearchInput]=useState('');
  const [people,setPeople]=useState<Member[]>([]);
  const manager=isSalesTeamManager(user);const [report,setReport]=useState<Report|null>(null),[person,setPerson]=useState(''),[filter,setFilter]=useState('pending'),[refresh,setRefresh]=useState(0),[loading,setLoading]=useState(true),[error,setError]=useFeedbackState("error",{highlight:false});

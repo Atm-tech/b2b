@@ -1,15 +1,18 @@
+import {useOperationsClient} from '../../app/operationsClient';
+import {isManagedSalesAccount} from '@aapoorti-b2b/domain';
 import {useFeedbackState} from "../../app/feedback";
 import { PaginatedTable } from "../../components/PaginatedTable";
 import { useEffect,useState } from 'react';
 import type { AppSnapshot } from '@aapoorti-b2b/domain';
-import { api,formatMoney } from '../../app/shared';
+import { formatMoney } from '../../app/shared';
 import { Panel } from '../../components/ui';
 export type SpecialPrice={id:string;productSku:string;productName:string;title:string;specialRate:number;targetIds:number[];expiresAt:string;active:boolean;createdAt:string;publisher:string};
 export function SpecialPricesManager({snapshot,token}:{snapshot:AppSnapshot;token:string}){
+ const {api}=useOperationsClient();
  const [offers,setOffers]=useState<SpecialPrice[]>([]),[sku,setSku]=useState(''),[title,setTitle]=useState(''),[price,setPrice]=useState(''),[targets,setTargets]=useState<number[]>([]);
  const [until,setUntil]=useState(()=>new Date(Date.now()+24*60*60*1000+330*60*1000).toISOString().slice(0,16));
  const [busy,setBusy]=useState(false),[error,setError]=useFeedbackState("error"),[message,setMessage]=useFeedbackState("success");
- const team=snapshot.users.filter(person=>person.active&&['s1','s2','s3','s4','sm'].includes(person.username));
+ const team=snapshot.users.filter(person=>person.active&&isManagedSalesAccount(person));
  const product=snapshot.products.find(product=>product.sku===sku);
  const auth={headers:{authorization:'Bearer '+token}};
  async function load(){const {data}=await api.get<SpecialPrice[]>('/sales-controls/special-prices',auth);setOffers(data);}

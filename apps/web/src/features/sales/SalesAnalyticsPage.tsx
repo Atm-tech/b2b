@@ -1,7 +1,8 @@
+import {useOperationsClient} from '../../app/operationsClient';
 import {useFeedbackState} from "../../app/feedback";
 import { useEffect,useState } from "react";
 import { isSalesTeamManager,type AppSnapshot,type AppUser } from "@aapoorti-b2b/domain";
-import { api,formatMoney,indiaDateKey } from "../../app/shared";
+import { formatMoney,indiaDateKey } from "../../app/shared";
 import { Panel,DataTable } from "../../components/ui";
 import { SalesAnalyticsCharts,type SalesChartOrder } from "./SalesAnalyticsCharts";
 type Result={people:Pick<AppUser,"id"|"username"|"fullName">[];current:SalesChartOrder[];previous:SalesChartOrder[];ranges:{currentStart:string;currentEnd:string;previousStart:string;previousEnd:string;live:boolean}};
@@ -9,6 +10,7 @@ const totals=(rows:SalesChartOrder[])=>{const active=rows.filter(row=>row.status
 const change=(now:number,before:number)=>before===0?(now===0?'0%':'New — no previous sales'):`${now>=before?'+':''}${((now-before)/before*100).toFixed(1)}%`;
 const at=(date:string)=>new Date(date).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
 export function SalesAnalyticsPage({snapshot,user,token,compact=false}:{snapshot:AppSnapshot;user:AppUser;token:string;compact?:boolean}){
+ const {api,selectWorkflowInApp}=useOperationsClient();
  const [mode,setMode]=useState('day'),[date,setDate]=useState(indiaDateKey()),[person,setPerson]=useState(''),[refresh,setRefresh]=useState(0);
  const [result,setResult]=useState<Result|null>(null),[error,setError]=useFeedbackState("error",{highlight:false}),[loading,setLoading]=useState(true);
  const manager=isSalesTeamManager(user),team=manager?(result?.people||snapshot.users.filter(member=>member.role==='Sales'||member.roles?.includes('Sales'))):[user];

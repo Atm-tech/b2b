@@ -400,6 +400,8 @@ function App() {
     setInstallPrompt(null);
   }
 
+  useEffect(()=>{const open=(event:Event)=>{const view=(event as CustomEvent<ViewKey>).detail;if(currentUser&&getVisibleViewsForMode(currentUser,preferredSimpleMode(currentUser)).includes(view))setActiveView(view);};window.addEventListener('bconnect-open-shared-view',open);return()=>window.removeEventListener('bconnect-open-shared-view',open);},[currentUser]);
+
   useEffect(() => {
     const stored = window.localStorage.getItem(SESSION_KEY);
     const token = window.localStorage.getItem(TOKEN_KEY) || "";
@@ -1576,7 +1578,7 @@ function App() {
   );
 
   return (
-    <VersionWorkspace user={currentUser} token={sessionToken} busy={loading}>
+    <VersionWorkspace user={currentUser} token={sessionToken} busy={loading} snapshot={snapshot}>
     <main className={`${effectiveSimpleMode ? "app-shell simple-shell" : "app-shell"}${isWhatsAppWorkspaceUser ? " whatsapp-admin-app" : ""}${isOperationsHomeUser?" operations-app":""}`}>
       <header className="app-topbar" ref={observeTopbarHeight}>
         <div className="app-topbar-copy">

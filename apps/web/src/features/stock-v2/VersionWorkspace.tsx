@@ -1,5 +1,5 @@
 import {lazy,Suspense,useEffect,useRef,useState,type ReactNode} from 'react';
-import {isSalesTeamManager,type AppUser} from '@aapoorti-b2b/domain';
+import {isSalesTeamManager,type AppUser,type AppSnapshot} from '@aapoorti-b2b/domain';
 import {api,WORKSPACE_DRAFT_KEY} from '../../app/shared';
 import {freshEditor,type Editor} from './types';
 import './stock-v2.css';
@@ -7,8 +7,9 @@ import './stock-v2.css';
 type Draft={editors:Record<string,Editor>;warehouse:string};
 type OldDraft={forms?:Record<string,unknown>;storage:Record<string,string>;fields?:{label:string;type:string;index:number;value:string;checked:boolean}[]};
 const StockV2Workspace=lazy(()=>import('./StockV2Workspace').then(m=>({default:m.StockV2Workspace})));
-export function VersionWorkspace({user,token,busy,children}:{user:AppUser;token:string;busy:boolean;children:ReactNode}){
+export function VersionWorkspace({user,token,busy,children,snapshot}:{snapshot?:AppSnapshot;user:AppUser;token:string;busy:boolean;children:ReactNode}){
  const [version,setVersion]=useState<'old'|'new'>('old'),[target,setTarget]=useState<'old'|'new'|null>(null),[saving,setSaving]=useState(false),[error,setError]=useState(''),[epoch,setEpoch]=useState(0),[warehouse,setWarehouse]=useState(''),[editors,setEditors]=useState<Record<string,Editor>>({Overview:freshEditor()}),[module,setModule]=useState('Overview'),[hasDraft,setHasDraft]=useState(false),[newBusy,setNewBusy]=useState(false);
+ const [sharedView,setSharedView]=useState(false);
  const [recovery,setRecovery]=useState<OldDraft|null>(null);
  const [smPending,setSmPending]=useState(0);
  const oldHost=useRef<HTMLDivElement>(null),mutations=useRef(0),started=useRef(false),previousWarehouse=useRef('');
@@ -31,20 +32,22 @@ export function VersionWorkspace({user,token,busy,children}:{user:AppUser;token:
    await pauseOld();
    if(!save){await api.delete('/stock-v2/draft/old/workspace',config);window.dispatchEvent(new Event('bconnect-version-discard'));for(const key of Object.keys(localStorage)){if(key.startsWith(`${WORKSPACE_DRAFT_KEY}:${user.id}:`)&&!key.includes(':version-'))localStorage.removeItem(key);}localStorage.removeItem(oldKey);setEpoch(e=>e+1);}
   }else{
+   if(save&&Array.from(document.querySelectorAll<HTMLInputElement>('.v2-shared-pages input[type=file]')).some(n=>n.files?.length))throw Error('Upload the selected attachment before saving a draft, or discard it explicitly.');
    if(save){const draft:Draft={editors,warehouse};localStorage.setItem(draftKey,JSON.stringify(draft));await api.put('/stock-v2/draft/new/workspace',draft,config);setHasDraft(true);}
    else{for(const cartId of new Set(Object.values(editors).map(e=>e.values.cartId).filter(Boolean))){if(!warehouse)continue;const {data}=await api.get(`/stock-v2/${encodeURIComponent(warehouse)}`,config);if(data.state.stockRequests?.some((r:{cartId:string;status:string;createdBy:number})=>r.cartId===cartId&&r.createdBy===user.id&&['Pending','Approved'].includes(r.status)))await api.post(`/stock-v2/${encodeURIComponent(warehouse)}/stock-request-cancel`,{revision:data.revision,payload:{cartId}},config);}await api.delete('/stock-v2/draft/new/workspace',config);localStorage.removeItem(draftKey);setHasDraft(false);}
    setEditors({Overview:freshEditor()});setModule('Overview');
   }
   if(target==='new'){started.current=true;setEditors({Overview:freshEditor()});setModule('Overview');}
   else window.dispatchEvent(new CustomEvent('bconnect-version-pause',{detail:{paused:false,tasks:[]}}));
-  setRecovery(null);setVersion(target);setTarget(null);
+  setRecovery(null);setSharedView(false);setVersion(target);setTarget(null);
  }catch(e:any){setError(e.response?.data?.message||e.message||'Draft could not be saved. You are still in the same version.');if(version==='old')window.dispatchEvent(new CustomEvent('bconnect-version-pause',{detail:{paused:false,tasks:[]}}));}finally{setSaving(false);}}
  function resume(){try{const raw=localStorage.getItem(draftKey);if(!raw)return;const draft=JSON.parse(raw) as Draft;if(!draft.editors||!draft.warehouse)throw Error('Saved draft is incomplete.');setWarehouse(draft.warehouse);setEditors(draft.editors);setModule(Object.keys(draft.editors)[0]||'Overview');setHasDraft(false);}catch(e:any){setError(e.message);}}
  function changeWarehouse(next:string){if(previousWarehouse.current&&next!==warehouse&&Object.values(editors).some(e=>e.lines.length||Object.keys(e.values).length)){setError('Save or clear the New draft before changing warehouse. Your work is still here.');return;}previousWarehouse.current=next;setWarehouse(next);}
  return <><div className="version-bar"><strong>Workspace</strong><button type="button" aria-pressed={version==='old'} disabled={saving} onClick={()=>{if(version!=='old'){setError('');setTarget('old');}}}>Old · default</button><button type="button" aria-pressed={version==='new'} disabled={saving} onClick={()=>{if(version!=='new'){setError('');setTarget('new');}}}>New · stock controlled</button><span>{user.fullName}</span>{version==='old'&&localStorage.getItem(oldKey)&&<button type="button" onClick={()=>{try{setRecovery(JSON.parse(localStorage.getItem(oldKey)||'null'));}catch{setError('Saved draft could not be read.');}}}>Saved draft details</button>}</div>
  {version==='old'&&recovery&&<section className="stock-v2"><h2>Saved Old draft fields</h2><p>Main forms and catalog drafts restore through their normal draft controls. Other fields are retained below for recovery after a reload. Your open Old workspace stays in place when switching versions.</p><div className="v2-table"><table><thead><tr><th>Field</th><th>Saved value</th></tr></thead><tbody>{recovery.fields?.map((f,i)=><tr key={i}><td>{f.label||`Field ${i+1}`}</td><td>{['checkbox','radio'].includes(f.type)?String(f.checked):f.value}</td></tr>)}</tbody></table></div><button type="button" onClick={()=>setRecovery(null)}>Close saved draft details</button></section>}
- <div ref={oldHost} hidden={version!=='old'} inert={version!=='old'} key={epoch}>{children}</div>
- {version==='new'&&<>{hasDraft&&<div className="version-bar"><span>A saved New draft is available. This workspace started fresh.</span><button type="button" onClick={resume}>Resume saved draft</button></div>}{error&&!target&&<p className="v2-error" role="alert">{error}</p>}<Suspense fallback={<p role="status">Opening New version…</p>}><StockV2Workspace user={user} token={token} editor={editor} setEditor={edit} warehouse={warehouse} setWarehouse={changeWarehouse} busyChanged={setNewBusy}/></Suspense></>}
+ <div ref={oldHost} hidden={version!=='old'&&!sharedView} inert={version!=='old'&&!sharedView} key={epoch}>{children}</div>
+ {version==='new'&&sharedView&&<div className="version-bar"><span>Shared workspace</span><button type="button" onClick={()=>setSharedView(false)}>Back to New workspace</button></div>}
+ {version==='new'&&!sharedView&&<>{hasDraft&&<div className="version-bar"><span>A saved New draft is available. This workspace started fresh.</span><button type="button" onClick={resume}>Resume saved draft</button></div>}{error&&!target&&<p className="v2-error" role="alert">{error}</p>}<Suspense fallback={<p role="status">Opening New version…</p>}><StockV2Workspace onSharedOpen={view=>{window.dispatchEvent(new CustomEvent('bconnect-open-shared-view',{detail:view}));setSharedView(true);}} sharedSnapshot={snapshot} user={user} token={token} editor={editor} setEditor={edit} warehouse={warehouse} setWarehouse={changeWarehouse} busyChanged={setNewBusy}/></Suspense></>}
  {target&&<div className="version-dialog-backdrop"><div className="version-dialog" role="dialog" aria-modal="true" aria-labelledby="version-dialog-title"><h2 id="version-dialog-title">Switch to {target==='new'?'New':'Old'} version?</h2><p>Save unfinished work as a draft, or discard it before switching. Posted records are kept. The New workspace opens fresh; saved drafts can be resumed explicitly.</p>{error&&<p role="alert" className="v2-error">{error}</p>}<button autoFocus type="button" disabled={saving} onClick={()=>void switchTo(true)}>{saving?'Please wait…':'Save as draft and switch'}</button><button type="button" disabled={saving} onClick={()=>void switchTo(false)}>Discard unfinished work and switch</button><button type="button" disabled={saving} onClick={()=>{setTarget(null);setError('');}}>Stay here</button></div></div>}
  </>;
 }

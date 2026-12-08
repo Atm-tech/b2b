@@ -1,13 +1,15 @@
+import {useOperationsClient} from "../../app/operationsClient";
 import {useFeedbackState} from "../../app/feedback";
 import { PaginatedTable } from "../../components/PaginatedTable";
 import { useEffect,useMemo,useState } from 'react';
 import type { AppSnapshot } from '@aapoorti-b2b/domain';
 import { Panel } from '../../components/ui';
-import { api,downloadCsvFile,indiaDateKey,buildTablePdfBlob,downloadBlobFile } from '../../app/shared';
+import { downloadCsvFile,indiaDateKey,buildTablePdfBlob,downloadBlobFile } from '../../app/shared';
 import { filterStock,stockSalesTotals,type StockFilters } from './stockFilters';
 const initial:StockFilters={search:'',warehouse:'',brand:'',state:'available',sort:'az',combined:false,min:'',max:'',low:10};
 const qty=(value:number)=>value.toLocaleString('en-IN',{maximumFractionDigits:3});
 export function StockWorkspace({snapshot,onRefresh,token,salesOnly=false}:{snapshot:AppSnapshot;token:string;onRefresh:()=>Promise<unknown>;salesOnly?:boolean}){
+ const {api,selectWorkflowInApp}=useOperationsClient();
  const [filters,setFilters]=useState<StockFilters>(initial),[refreshing,setRefreshing]=useState(false),[error,setError]=useFeedbackState("error");
  const [days,setDays]=useState(30),[sales,setSales]=useState<AppSnapshot['salesOrders']>([]),[salesLoading,setSalesLoading]=useState(true),[salesError,setSalesError]=useFeedbackState("error");
  const today=indiaDateKey();

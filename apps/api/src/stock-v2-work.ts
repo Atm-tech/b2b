@@ -2,9 +2,10 @@ import {randomUUID} from 'node:crypto';
 import type {AppUser} from '@aapoorti-b2b/domain';
 import type {StockV2} from './stock-v2.js';
 export type StockWorkClaim={id:string;orderId:string;actorId:number;actorName:string;claimedAt:string};
-const staffRoles=['Accounts','Admin','Warehouse Manager','In Delivery','Out Delivery','Delivery Manager'];
+const staffRoles=['Purchaser','Accounts','Admin','Warehouse Manager','In Delivery','Out Delivery','Delivery Manager'];
 export function workOrderId(state:StockV2,action:string,payload:any){
- if(['dispatch','receipt'].includes(action))return String(payload.orderId||'');
+ if(['dispatch','receipt','order-ready','purchase-return'].includes(action))return String(payload.orderId||'');
+ if(['return-receive','return-discrepancy'].includes(action))return state.returnHandovers?.find(r=>r.id===payload.returnId)?.orderId||'';
  if(action==='return')return state.movements.find(m=>m.id===payload.movementId)?.orderId||'';
  return '';
 }
@@ -16,7 +17,7 @@ export function changeStockWork(source:StockV2,action:string,payload:any,user:Ap
  const state=structuredClone(source);state.workClaims||=[];
  const order=state.orders.find(o=>o.id===payload.orderId);if(!order)throw Error('Choose a valid SO or PO.');
  const roles=[user.role,...user.roles||[]];if(!staffRoles.some(r=>roles.includes(r as any)))throw Error('Warehouse work access required.');
- if(action==='work-claim'&&!roles.some(r=>['Accounts','Admin','Warehouse Manager','Delivery Manager',order.side==='Purchase'?'In Delivery':'Out Delivery'].includes(r)))throw Error('Your role cannot handle this job.');
+ if(action==='work-claim'&&!roles.some(r=>['Accounts','Admin','Warehouse Manager','Delivery Manager',...(order.side==='Purchase'?['In Delivery','Purchaser']:['Out Delivery'])].includes(r)))throw Error('Your role cannot handle this job.');
  const current=state.workClaims.find(c=>c.orderId===order.id);
  if(action==='work-release'){
   assertStockWork(state,order.id,user,payload.workClaimId);state.workClaims=state.workClaims.filter(c=>c.orderId!==order.id);
@@ -34,5 +35,5 @@ export function changeStockWork(source:StockV2,action:string,payload:any,user:Ap
 }
 export function releaseCompletedStockWork(state:StockV2,action:string,orderId:string){
  const order=state.orders.find(o=>o.id===orderId);
- if(action==='return'||order&&order.lines.every(l=>l.quantity<=l.fulfilled+l.cancelled))state.workClaims=(state.workClaims||[]).filter(c=>c.orderId!==orderId);
+ if(['return','return-receive','return-discrepancy','purchase-return'].includes(action)||order&&order.lines.every(l=>l.quantity<=l.fulfilled+l.cancelled))state.workClaims=(state.workClaims||[]).filter(c=>c.orderId!==orderId);
 }

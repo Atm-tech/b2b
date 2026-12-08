@@ -73,3 +73,11 @@ In Dispatch, Receipts and Returns, select the SO/PO or original movement and cho
 Admin can take over an occupied job with a reason. A new claim token invalidates the previous owner's screen. The API checks ownership and the current token under the warehouse row lock, alongside the existing revision check; changing the UI or reusing another staff member's token cannot bypass ownership. Warehouse-level revisions still require refresh if a different job changes the same warehouse state.
 
 `staff-roster.test.ts`, `stock-v2-work.test.ts`, and `first-login-password.test.mjs` verify roster migration, password creation/gating, restart safety, concurrent claims, independent jobs, owner release, reasoned Admin takeover and stale-post fencing. Database tests use temporary local schemas.
+
+## Shared Old-model pages
+
+New operations now render the existing SO catalog and checkout, SO/PO summaries and amendment screens, Sales Return request and transfer board, Stock, role-specific Payments, Ledger, warehouse and delivery screens. The existing role menu and bottom tray remain in use. A scoped operations adapter maps New orders and stock to the shared page models and sends business writes only to New stock routes. Shared parties, staff and administration remain common master data; Old orders, payments and movements are never copied into New. Barcode/MRP imports, partial stock posting and refund tools remain available from their related pages.
+
+SM quantity approval still gates booking beyond available stock. Return requests reserve the billed dispatch balance; SM approval does not change stock. Inspected warehouse receipt requires exclusive job ownership. Normal returns restore available stock; Damage and Expired returns are recorded as blocked stock. A discrepancy requires review before receipt. Delivery assignment and status changes do not create stock movements.
+
+The shared SO test exercises extra-quantity approval, recalculated cart totals and full checkout while rejecting Old workflow writes. API tests cover atomic advances, order amendment, billed return limits, exact SM approval, warehouse ownership and repeat receipt fencing.

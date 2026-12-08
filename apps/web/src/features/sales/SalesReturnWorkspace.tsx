@@ -1,11 +1,13 @@
+import {useOperationsClient} from "../../app/operationsClient";
 import {notify,useFeedbackState} from "../../app/feedback";
 import {ReturnTransfersBoard,type ReturnTransfer} from "./ReturnTransfersBoard";
 import { useEffect,useMemo,useState } from "react";
 import { isFieldReturnUser,type AppSnapshot,type AppUser,type SalesOrder } from "@aapoorti-b2b/domain";
 import { Panel,DataTable } from "../../components/ui";
 import { PaginatedTable } from "../../components/PaginatedTable";
-import { api,selectWorkflowInApp,formatDateTimeIst,formatMoney } from "../../app/shared";
+import { formatDateTimeIst,formatMoney } from "../../app/shared";
 export function SalesReturnWorkspace({snapshot,user,token,onSubmit}:{snapshot:AppSnapshot;user:AppUser;token:string;onSubmit:(body:object)=>Promise<boolean|void>}){
+ const {api,selectWorkflowInApp}=useOperationsClient();
  const fieldUser=isFieldReturnUser(user);
  const [sharedPending,setSharedPending]=useState<Record<string,number>>({});
  const [data,setData]=useState<AppSnapshot>(()=>({...snapshot,salesOrders:[],salesReturns:[]})),[loading,setLoading]=useState(true),[error,setError]=useFeedbackState("error"),[saved,setSaved]=useFeedbackState("success");
