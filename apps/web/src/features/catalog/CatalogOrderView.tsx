@@ -296,6 +296,11 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
 
   function sortProducts(left: AppSnapshot["products"][number], right: AppSnapshot["products"][number]) {
     if(!isPurchase){const available=(sku:string)=>orderForm.warehouseId?getWarehouseStock(sku,orderForm.warehouseId):getAvailableStock(sku);const stockOrder=Number(available(left.sku)<=0)-Number(available(right.sku)<=0);if(stockOrder)return stockOrder;}
+    if(!isPurchase&&search.trim()){
+      const scoreDiff=productMatchScore(right,search)-productMatchScore(left,search);
+      const stock=(sku:string)=>orderForm.warehouseId?getWarehouseStock(sku,orderForm.warehouseId):getAvailableStock(sku);
+      return scoreDiff||stock(right.sku)-stock(left.sku)||left.name.localeCompare(right.name,"en-IN");
+    }
     if (catalogSort === "brand") return (left.brand || "Unbranded").localeCompare(right.brand || "Unbranded", "en-IN") || left.name.localeCompare(right.name, "en-IN");
     if (catalogSort === "price-asc") return productSalePrice(left) - productSalePrice(right) || left.name.localeCompare(right.name, "en-IN");
     if (catalogSort === "price-desc") return productSalePrice(right) - productSalePrice(left) || left.name.localeCompare(right.name, "en-IN");
@@ -321,7 +326,7 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
         products
           .filter((product) => productMatchScore(product, search) > 0 && matchesCatalogControls(product))
           .sort(sortProducts)
-      ).slice(0, 6);
+      ).sort((left,right)=>sortProducts(resolveCatalogProduct(left),resolveCatalogProduct(right))).slice(0, 6);
   const indexedSearchProducts = buildCatalogDisplayProducts(
     products
       .filter((product) => (normalizedSearch === "" || productMatchScore(product, search) > 0) && matchesCatalogControls(product))
