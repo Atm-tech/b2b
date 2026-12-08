@@ -704,6 +704,9 @@ export function printInvoiceDocument(title: string, bodyHtml: string) {
         margin-top: 5px;
         font-size: 15px;
       }
+      .invoice-table-total { display: table-row-group; break-inside: avoid; background: #e2f8f2; }
+      .invoice-table-total th { font-weight: 800; border-top: 2px solid #128b80; }
+      .invoice-totals { break-inside: avoid; page-break-inside: avoid; }
       .invoice-line-table {
         width: 100%;
         margin-top: 18px;
@@ -944,6 +947,7 @@ export type InvoicePdfConfig = {
   qrDataUrl?: string;
   rows: InvoicePdfRow[];
   totals: Array<{ label: string; value: number }>;
+  totalWeightKg?: number;
   companyGstNumber?: string;
 };
 
@@ -1209,28 +1213,6 @@ export async function buildInvoicePdfBlob(config: InvoicePdfConfig) {
     cursorY += rowHeight + 2;
   });
 
-  if (cursorY + 16 + config.totals.length * 11 > pageHeight - margin) {
-    doc.addPage();
-    cursorY = 16;
-  }
-
-  const totalsBoxWidth = 72;
-  const totalsBoxX = pageWidth - margin - totalsBoxWidth;
-  doc.setFillColor(248, 250, 252);
-  doc.roundedRect(totalsBoxX, cursorY + 4, totalsBoxWidth, 10 + config.totals.length * 9, 3, 3, "F");
-  config.totals.forEach((item, index) => {
-    const y = cursorY + 11 + index * 9;
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(8);
-    doc.setTextColor(100, 116, 139);
-    doc.text(item.label.toUpperCase(), totalsBoxX + 4, y);
-    doc.setFont("helvetica", index === config.totals.length - 1 ? "bold" : "normal");
-    doc.setFontSize(index === config.totals.length - 1 ? 12 : 10);
-    doc.setTextColor(15, 23, 42);
-    doc.text(formatMoney(item.value), totalsBoxX + totalsBoxWidth - 4, y, { align: "right" });
-  });
-  cursorY += 18 + config.totals.length * 9;
-
   if (config.note) {
     doc.setFontSize(10);
     const noteLines: string[] = doc.splitTextToSize(config.note, contentWidth - 8);
@@ -1250,6 +1232,29 @@ export async function buildInvoicePdfBlob(config: InvoicePdfConfig) {
       cursorY += 13 + chunk.length * 5;
     }
   }
+
+  const totalsHeight = 22 + Math.ceil(config.totals.length / 3) * 12;
+  if (cursorY + totalsHeight > pageHeight - margin) { doc.addPage(); cursorY = 16; }
+  doc.setFillColor(226, 248, 242);
+  doc.roundedRect(margin, cursorY + 2, contentWidth, 10, 2, 2, "F");
+  doc.setFont("helvetica", "bold");doc.setFontSize(9);doc.setTextColor(15, 55, 50);
+  doc.text("TOTAL", margin + 14, cursorY + 8);
+  const rowSum=(key:"quantity"|"taxableAmount"|"gstAmount"|"totalAmount")=>config.rows.reduce((n,row)=>n+Number(row[key]||0),0);
+  doc.text(rowSum("quantity").toLocaleString("en-IN",{maximumFractionDigits:3}), margin+104,cursorY+8,{align:"right"});
+  doc.text(formatMoney(rowSum("taxableAmount")),margin+148,cursorY+8,{align:"right"});
+  doc.text(formatMoney(rowSum("gstAmount")),margin+166,cursorY+8,{align:"right"});
+  doc.text(formatMoney(rowSum("totalAmount")),margin+182,cursorY+8,{align:"right"});
+  doc.setFont("helvetica","normal");doc.setFontSize(8);doc.setTextColor(80,100,115);
+  doc.text(`Total quantity: ${rowSum("quantity").toLocaleString("en-IN",{maximumFractionDigits:3})}${config.totalWeightKg===undefined?"":` | Total weight: ${formatWeightKg(config.totalWeightKg)}`}`,margin+3,cursorY+17);
+  const cellWidth=(contentWidth-6)/3;
+  config.totals.forEach((item,index)=>{
+    const x=margin+(index%3)*(cellWidth+3),y=cursorY+20+Math.floor(index/3)*12;
+    doc.setFillColor(index===config.totals.length-1?226:248,index===config.totals.length-1?248:250,index===config.totals.length-1?242:252);
+    doc.roundedRect(x,y,cellWidth,11,2,2,"F");
+    doc.setFont("helvetica","normal");doc.setFontSize(6.5);doc.setTextColor(80,100,115);doc.text(item.label.toUpperCase(),x+3,y+4);
+    doc.setFont("helvetica",index===config.totals.length-1?"bold":"normal");doc.setFontSize(index===config.totals.length-1?11:9);doc.setTextColor(15,23,42);doc.text(formatMoney(item.value),x+cellWidth-3,y+8.5,{align:"right"});
+  });
+  cursorY += totalsHeight;
 
   if (config.cancelled) {
     for (let page = 1; page <= doc.getNumberOfPages(); page++) {
@@ -1282,7 +1287,14 @@ function invoiceArticleHtml(snapshot: Pick<AppSnapshot,"products">, sku: string)
   return `<strong>${escapeHtml(article.name)}</strong>${article.details?`<br><small>${escapeHtml(article.details)}</small>`:""}`;
 }
 
+function completePurchaseInvoiceGroup(snapshot: AppSnapshot, group: { id: string; lines: PurchaseOrder[] }) {
+  const lines=snapshot.purchaseOrders.filter(line=>orderPublicId(line)===group.id);
+  if(!lines.length)throw new Error("Order unavailable. Refresh before generating the invoice.");
+  return {id:group.id,lines};
+}
+
 export async function buildPurchaseInvoicePdf(snapshot: AppSnapshot, group: { id: string; lines: PurchaseOrder[] }) {
+  group=completePurchaseInvoiceGroup(snapshot,group);
   const first = group.lines[0];
   const warehouseName = Array.from(new Set(group.lines.map((line) => snapshot.warehouses.find((item) => item.id === line.warehouseId)?.name || line.warehouseId))).join(", ");
   const supplier = purchaseInvoiceCounterparty(snapshot, group);
@@ -1312,6 +1324,7 @@ export async function buildPurchaseInvoicePdf(snapshot: AppSnapshot, group: { id
       gstAmount: line.gstAmount,
       totalAmount: line.totalAmount
     })),
+    totalWeightKg: group.lines.reduce((n,line)=>{const product=snapshot.products.find(p=>p.sku===line.productSku);return n+line.quantityOrdered*(product?productUnitWeightKg(product):inferProductWeightKg(line.productSku));},0),
     totals: [
       { label: "Taxable", value: group.lines.reduce((sum, line) => sum + line.taxableAmount, 0) },
       { label: "GST", value: group.lines.reduce((sum, line) => sum + line.gstAmount, 0) },
@@ -1365,6 +1378,7 @@ export async function buildSalesInvoicePdf(snapshot: AppSnapshot, group: { id: s
       gstAmount: line.gstAmount,
       totalAmount: line.totalAmount
     })),
+    totalWeightKg: totalWeight,
     totals: [
       { label: "Taxable", value: group.lines.reduce((sum, line) => sum + line.taxableAmount, 0) },
       { label: "GST", value: group.lines.reduce((sum, line) => sum + line.gstAmount, 0) },
@@ -1410,12 +1424,15 @@ export async function printSalesInvoice(snapshot: AppSnapshot, group: { id: stri
 }
 
 export function purchaseInvoiceHtml(snapshot: AppSnapshot, group: { id: string; lines: PurchaseOrder[] }, qrDataUrl?: string) {
+  group=completePurchaseInvoiceGroup(snapshot,group);
   const first = group.lines[0];
   const supplier = purchaseInvoiceCounterparty(snapshot, group);
   const warehouseNames = Array.from(new Set(group.lines.map((line) => snapshot.warehouses.find((item) => item.id === line.warehouseId)?.name || line.warehouseId)));
   const taxable = group.lines.reduce((sum, line) => sum + line.taxableAmount, 0);
   const gst = group.lines.reduce((sum, line) => sum + line.gstAmount, 0);
   const total = group.lines.reduce((sum, line) => sum + line.totalAmount, 0);
+  const quantity=group.lines.reduce((n,line)=>n+line.quantityOrdered,0);
+  const weight=group.lines.reduce((n,line)=>{const product=snapshot.products.find(p=>p.sku===line.productSku);return n+line.quantityOrdered*(product?productUnitWeightKg(product):inferProductWeightKg(line.productSku));},0);
   const rows = group.lines.map((line, index) => `
     <tr>
       <td>${index + 1}</td>
@@ -1468,9 +1485,9 @@ export function purchaseInvoiceHtml(snapshot: AppSnapshot, group: { id: string; 
               <th>Total</th>
             </tr>
           </thead>
-          <tbody>${rows}</tbody>
+          <tbody>${rows}</tbody><tfoot class="invoice-table-total"><tr><th colspan="2">TOTAL</th><th>${quantity.toLocaleString("en-IN",{maximumFractionDigits:3})}</th><th></th><th>${formatMoney(taxable)}</th><th>${formatMoney(gst)}</th><th>${formatMoney(total)}</th></tr></tfoot>
         </table>
-        <div class="invoice-totals">
+        <div class="invoice-totals"><div><span>Total Quantity</span><strong>${quantity.toLocaleString("en-IN",{maximumFractionDigits:3})}</strong></div><div><span>Total Weight</span><strong>${formatWeightKg(weight)}</strong></div>
           <div><span>Taxable</span><strong>${formatMoney(taxable)}</strong></div>
           <div><span>GST</span><strong>${formatMoney(gst)}</strong></div>
           <div><span>Grand Total</span><strong>${formatMoney(total)}</strong></div>
@@ -1550,9 +1567,9 @@ export function salesInvoiceHtml(snapshot: AppSnapshot, group: { id: string; lin
               <th>Total</th>
             </tr>
           </thead>
-          <tbody>${rows}</tbody>
+          <tbody>${rows}</tbody><tfoot class="invoice-table-total"><tr><th colspan="2">TOTAL</th><th>${group.lines.reduce((n,line)=>n+line.quantity,0).toLocaleString("en-IN",{maximumFractionDigits:3})}</th><th>${formatWeightKg(totalWeight)}</th><th></th><th>${formatMoney(taxable)}</th><th>${formatMoney(gst)}</th><th>${formatMoney(cd)}</th><th>${formatMoney(tod)}</th><th>${formatMoney(group.lines.reduce((n,line)=>n+line.totalAmount,0))}</th></tr></tfoot>
         </table>
-        <div class="invoice-totals">
+        <div class="invoice-totals"><div><span>Total Quantity</span><strong>${group.lines.reduce((n,line)=>n+line.quantity,0).toLocaleString("en-IN",{maximumFractionDigits:3})}</strong></div>
           <div><span>Total Weight</span><strong>${formatWeightKg(totalWeight)}</strong></div>
           <div><span>Taxable</span><strong>${formatMoney(taxable)}</strong></div>
           <div><span>GST</span><strong>${formatMoney(gst)}</strong></div>
