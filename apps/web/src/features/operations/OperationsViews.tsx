@@ -1,3 +1,4 @@
+import {WarehouseHandover} from './WarehouseHandover';
 import {useBillQueueRange} from './useBillQueueRange';
 import {useScannedBillIds} from '../../components/BillActionScope';
 import {matchesBillQueue,compareBillQueue,type BillQueueSort} from './billQueue';
@@ -23,7 +24,7 @@ SalesOrder,
 SalesStatus
 } from "@aapoorti-b2b/domain";
 import type { ChangeEvent } from "react";
-import { useEffect,useMemo,useState } from "react";
+import { useEffect,useMemo,useRef,useState } from "react";
 import { renderWarehouseOptions } from "../../app/formOptions";
 import { LabelWithBadge,Panel } from "../../components/ui";
 
@@ -292,6 +293,7 @@ export function WarehouseOperationsViewV2({
   onUploadPaymentProof: (file: File) => Promise<unknown>;
   onReceive: (body: { purchaseOrderId: string; warehouseId: string; receivedQuantity: number; actualMrp?:number; actualWeightKg: number; containerWeightKg?: number; weighingProofName?: string; cashProofName?: string; note: string; confirmPartial: boolean }) => Promise<boolean | void>;
   onUpdateTask: (id: string, body: {
+    expectedStatus?:DeliveryTask["status"];
     linkedOrderIds: string[];
     consignmentId?: string;
     assignedTo: string;
@@ -1213,6 +1215,7 @@ export function WarehouseOperationsViewV2({
       </button>
       {task.transportType === "External" && task.freightAmount ? <p className="message success">External vehicle {task.vehicleNumber || "Pending"} · Freight {task.freightAmount.toFixed(2)}</p> : null}
       {expanded ? <div className="stack-list top-gap">
+        {canManageWarehouseChecks&&["Planned","Picked"].includes(task.status)&&<WarehouseHandover task={task} staff={outboundDeliveryUsers.filter(u=>u.active)} onCommit={body=>onUpdateTask(task.id,body)}/>}
         {<PaginatedList items={groups} getKey={item=>String(item.id)} searchable={false} renderItem={(group) => {
           const stopKey = `${task.id}:${group.id}`;
           const stopExpanded = expandedSendStop[stopKey] ?? false;
@@ -1242,8 +1245,9 @@ export function WarehouseOperationsViewV2({
     return Array.from(new Set(selectedDockets.map((docket) => docket.warehouseId).filter(Boolean)));
   }
 
-  async function selectOutboundDockets(dockets: DeliveryDocket[]) {
-    try{for(const docket of dockets){const order=snapshot.salesOrders.find(o=>o.id===docket.salesOrderId);if(order)await selectWorkflowInApp({kind:"warehouse-so",id:order.cartId||order.id});}}catch(e){notify(e instanceof Error?e.message:"Unable to select SOs","error");return;}
+  async function selectOutboundDockets(dockets: DeliveryDocket[],canApply:()=>boolean=()=>true) {
+    try{const ids=new Set(dockets.map(d=>snapshot.salesOrders.find(o=>o.id===d.salesOrderId)).filter(Boolean).map(o=>o!.cartId||o!.id));for(const id of ids)await selectWorkflowInApp({kind:"warehouse-so",id});}catch(e){if(canApply())notify(e instanceof Error?e.message:"Unable to select SOs","error");return;}
+    if(!canApply())return;
     const warehouseId = dockets[0]?.warehouseId || "";
     setConsignmentDraft((current) => ({
       ...current,
@@ -1251,6 +1255,10 @@ export function WarehouseOperationsViewV2({
       docketIds: dockets.filter((docket) => docket.warehouseId === warehouseId).map((docket) => docket.id)
     }));
   }
+
+  useEffect(()=>{if(billFocus?.step!=='tag')return;const lines=new Set(snapshot.salesOrders.filter(o=>(o.cartId||o.id)===billFocus.id).map(o=>o.id));const ids=[...new Set(snapshot.deliveryDockets.filter(d=>lines.has(d.salesOrderId)||d.salesOrderId===billFocus.id).map(d=>d.consignmentId).filter(Boolean))] as string[];if(ids.length)setSelectedOutboundGroups(ids);},[billFocus?.id,billFocus?.step]);
+  const scannedDco=useRef(''),scannedDocketRevision=snapshot.deliveryDockets.map(d=>[d.id,d.status,d.consignmentId].join(':')).join('|');
+  useEffect(()=>{if(!billFocus||billFocus.step!=='bundle')return;const ids=new Set(snapshot.salesOrders.filter(o=>(o.cartId||o.id)===billFocus.id).map(o=>o.id));const dockets=snapshot.deliveryDockets.filter(d=>(ids.has(d.salesOrderId)||d.salesOrderId===billFocus.id)&&d.status==='Ready'&&!d.consignmentId);if(!dockets.length)return;const key=billFocus.id+'|'+dockets.map(d=>d.id).sort().join('|');if(scannedDco.current===key)return;scannedDco.current=key;let live=true;void selectOutboundDockets(dockets,()=>live);return()=>{live=false;};},[billFocus?.id,billFocus?.step,scannedDocketRevision]);
 
   function renderOutboundBundlePanel() {
     const selectedWarehouseIds = selectedDocketWarehouseIds();

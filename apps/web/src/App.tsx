@@ -1,3 +1,4 @@
+import {BillWorkProgress} from './components/BillWorkProgress';
 import {HeaderBillScanner} from './components/HeaderBillScanner';
 import {BillActionScope} from './components/BillActionScope';
 import {BillQrOverlay} from './components/BillQrOverlay';
@@ -1596,7 +1597,7 @@ function App() {
             ))}
           </nav>
         </aside> : null}
-        <BillActionScope target={billFocus&&activeView===billFocus.openedView?billFocus.target:undefined} snapshot={actionSnapshot}><div className="content-shell">{billFocus&&activeView===billFocus.openedView&&<div className="bill-action-banner"><div><strong>{billFocus.target.side==='Sales'?'SO':'PO'} / {billFocus.target.orderId}</strong><p>{billFocus.message}</p></div><button type="button" className="ghost-button" onClick={()=>openOrderStatus(billFocus.target,true)}>Check next milestone</button><button type="button" className="ghost-button" onClick={()=>setBillFocus(null)}>Show full queue</button></div>}{isSalesTeamManager(currentUser)&&smApprovalFocus?<div className="payment-card-actions"><span>{smApprovalFocus.type} ? {smApprovalFocus.reference}</span><button className="ghost-button" onClick={()=>setSMApprovalFocus(null)}>Show all requests</button></div>:null}
+        <BillActionScope target={billFocus&&activeView===billFocus.openedView?billFocus.target:undefined} snapshot={actionSnapshot}><div className="content-shell">{billFocus&&activeView===billFocus.openedView&&<BillWorkProgress focus={billFocus} token={sessionToken} revision={JSON.stringify([actionSnapshot.salesOrders,actionSnapshot.purchaseOrders,actionSnapshot.deliveryDockets,actionSnapshot.deliveryTasks,actionSnapshot.payments,actionSnapshot.ledgerEntries])} onAction={openBillAction} onClear={()=>setBillFocus(null)}/>}{isSalesTeamManager(currentUser)&&smApprovalFocus?<div className="payment-card-actions"><span>{smApprovalFocus.type} ? {smApprovalFocus.reference}</span><button className="ghost-button" onClick={()=>setSMApprovalFocus(null)}>Show all requests</button></div>:null}
           {activeView!=="UatTester"&&!isDataAnalyst&&!isWhatsAppWorkspaceUser&&!isGenesisOperator(currentUser)?<UatGuideBanner token={sessionToken} user={currentUser} onOpen={()=>navigateToView("UatTester")}/>:null}
           {activeView==="UatTester"?<UatTester token={sessionToken} user={currentUser} onOpen={navigateToView}/>:null}
           {workflowKind&&workflowId?<WorkflowItem kind={workflowKind} id={workflowId}><p>Opened from WhatsApp. Continue this SO / DCO / case in the matching queue below.</p></WorkflowItem>:null}
@@ -1809,6 +1810,7 @@ function App() {
                 onCreateDeliveryTask={(body) => post("/delivery-tasks", body, "Delivery task assigned.")}
                 onMergeDeliveryTasks={(body) => post("/delivery-tasks/merge", body, "Outbound deliveries merged.")}
                 onCreateConsignment={(body) => post("/delivery-consignments", body, "Consignment created.")}
+                canManageDeliveryTagging={isAdminUser}
                 screen={billFocus?.target.side==='Sales'?'out':'in'}
               />
             ) : null
@@ -1817,7 +1819,7 @@ function App() {
           {activeView === "Ledger" ? (isAccountsUser ? <AccountsLedgerWorkspace snapshot={actionSnapshot} /> : <TwoCol left={<Panel title="Ledger" eyebrow="Accounts visibility"><DataTable headers={["ID","Side","Order","Party","Goods","Paid","Pending"]} rows={snapshot.ledgerEntries.map((l) => [l.id, l.side, l.linkedOrderId, l.partyName, l.goodsValue, l.paidAmount, l.pendingAmount])} /></Panel>} right={<Panel title="Order Financial State" eyebrow="Pending vs settled"><DataTable headers={["Purchase/Sales","ID","Status"]} rows={[...groupPurchaseRows(snapshot.purchaseOrders).map((row) => ["Purchase", row[0], row[6]]), ...groupSalesRows(snapshot.salesOrders).map((row) => ["Sales", row[0], row[6]])]} /></Panel>} />) : null}
           {isDataAnalyst&&['WarehouseAnalysis','CollectionAnalysis','DeliveryAnalysis'].includes(activeView)&&<RoleAnalysis key={activeView} team={activeView==='WarehouseAnalysis'?'Warehouse':activeView==='CollectionAnalysis'?'Collection':'Delivery'} snapshot={actionSnapshot} onRefresh={async range=>{await refresh(currentUser,range);if(Date.now()<snapshotRetryAfter.current)throw Error('Analysis refresh failed');}}/>}
           {activeView === "Stock" ? (isDataAnalyst?<AnalystInventoryView snapshot={actionSnapshot}/>:<StockWorkspace salesOnly={currentRoles.includes("Sales")&&!isSalesTeamManager(currentUser)} snapshot={actionSnapshot} token={sessionToken} onRefresh={()=>refresh()}/>) : null}
-          {activeView === "WarehouseDispatch" && currentRoles.includes("Warehouse Manager")?<WarehouseDispatchDesk snapshot={actionSnapshot} token={sessionToken}><WarehouseOperationsViewV2 billFocus={billFocus&&activeView===billFocus.openedView?{id:billFocus.target.orderId,side:billFocus.target.side,step:billFocus.action?.step}:undefined}
+          {activeView === "WarehouseDispatch" && currentRoles.includes("Warehouse Manager")?<WarehouseDispatchDesk focusKey={billFocus?billFocus.target.orderId+':'+billFocus.action?.step:undefined} snapshot={actionSnapshot} token={sessionToken}><WarehouseOperationsViewV2 billFocus={billFocus&&activeView===billFocus.openedView?{id:billFocus.target.orderId,side:billFocus.target.side,step:billFocus.action?.step}:undefined}
                 snapshot={actionSnapshot}
                 currentUser={currentUser}
                 onUploadProof={async (file) => uploadFile("/receipt-checks/upload-proof", "receiptProof", file, "Weighing proof uploaded.")}
@@ -1833,7 +1835,7 @@ function App() {
                 screen="out"
               /></WarehouseDispatchDesk>:null}
           {activeView === "Delivery" || activeView === "CurrentDelivery" || activeView === "NewAssignment" ? (
-            isAdminUser ? (
+            isAdminUser && !(billFocus&&activeView===billFocus.openedView) ? (
               <Panel title="Delivery Details" eyebrow="Admin view"><DataTable headers={["ID","Side","Orders","Assigned","Mode","Status"]} rows={snapshot.deliveryTasks.map((d) => [d.id, d.side, d.linkedOrderIds.join(", "), d.assignedTo, d.mode, d.status])} /></Panel>
             ) : isDeliveryOnly ? (
               <DeliveryJobsView

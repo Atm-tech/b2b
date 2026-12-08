@@ -1180,6 +1180,7 @@ app.patch("/delivery-tasks/:id", async (req, res) => wrap(res, async () => {
   const linkedOrderIds = parseLinkedOrderIds(req.body?.linkedOrderIds, req.body?.linkedOrderId);
   const status = requiredString(req.body?.status, "Status");
   const updated = await updateDeliveryTask(req.params.id, {
+    expectedStatus: optionalString(req.body?.expectedStatus) as DeliveryTask["status"] | undefined,
     linkedOrderIds,
     consignmentId: optionalString(req.body?.consignmentId),
     assignedTo: requiredString(req.body?.assignedTo, "Assigned to"),
