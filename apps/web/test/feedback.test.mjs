@@ -136,3 +136,11 @@ test("shared notifications validate fields, survive portals and handle API outco
   await act(async () => root.unmount());
   dom.window.close();
 });
+
+test('toasts expire without duplicate errors extending them and background retries stay quiet',async(t)=>{
+ const dom=new JSDOM('<div id="expiry-root"></div>',{url:'http://localhost/'});for(const key of ['window','document','HTMLElement','HTMLInputElement','HTMLSelectElement','HTMLTextAreaElement','Node','CustomEvent'])globalThis[key]=dom.window[key];globalThis.IS_REACT_ACT_ENVIRONMENT=true;t.mock.timers.enable({apis:['setTimeout','Date']});
+ const feedbackUrl=compile('../src/app/feedback.ts'),feedback=await import(feedbackUrl);const {FeedbackToasts}=await import(compile('../src/components/FeedbackToasts.tsx',{'../app/feedback':feedbackUrl}));const root=createRoot(document.getElementById('expiry-root'));
+ try{await act(async()=>root.render(createElement(FeedbackToasts)));await act(async()=>{feedback.notify('Saved expiry test','success');feedback.notify('Check expiry test','error');});await act(async()=>t.mock.timers.tick(3999));assert.equal(document.querySelectorAll('.feedback-toast').length,2);await act(async()=>feedback.notify('Check expiry test','error'));await act(async()=>t.mock.timers.tick(1));assert.equal(document.querySelectorAll('.feedback-toast').length,1);await act(async()=>t.mock.timers.tick(4000));assert.equal(document.querySelectorAll('.feedback-toast').length,0);
+ await act(async()=>feedback.notify('Background unavailable','error',{scope:null,background:true}));assert.equal(document.querySelectorAll('.feedback-toast').length,1);await act(async()=>t.mock.timers.tick(8000));await act(async()=>feedback.notify('Background unavailable','error',{scope:null,background:true}));assert.equal(document.querySelectorAll('.feedback-toast').length,0);await act(async()=>feedback.notify('Background unavailable','error',{scope:null}));assert.equal(document.querySelectorAll('.feedback-toast').length,1);await act(async()=>document.querySelector('.feedback-toast-close').click());assert.equal(document.querySelectorAll('.feedback-toast').length,0);
+ }finally{await act(async()=>root.unmount());t.mock.timers.reset();dom.window.close();}
+});

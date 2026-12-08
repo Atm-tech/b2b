@@ -7,6 +7,7 @@ type Scope = { root: HTMLElement; trigger: HTMLElement; at: number };
 const eventName = "aapoorti:feedback";
 let sequence = 0;
 let action: Scope | undefined;
+const backgroundNotices=new Map<string,{message:string;at:number}>();
 const recentApiErrors=new Map<string,{id:string;at:number}>();
 const controls = "input:not([type=hidden]),select,textarea";
 const aliases: Record<string, string[]> = {
@@ -73,8 +74,9 @@ export function highlightFeedback(message: string, scope: Scope | null | undefin
   return matches[0];
 }
 
-export function notify(message: string, kind: FeedbackKind = "info", options: { scope?: Scope | null; fields?: string[]; generic?: boolean; audit?:boolean; auditMessage?:string; auditContext?:{category?:string;path?:string;method?:string;status?:number;requestId?:string} } = {}) {
+export function notify(message: string, kind: FeedbackKind = "info", options: { scope?: Scope | null; fields?: string[]; generic?: boolean; audit?:boolean; background?:boolean; auditMessage?:string; auditContext?:{category?:string;path?:string;method?:string;status?:number;requestId?:string} } = {}) {
   if (!message.trim() || typeof window === "undefined") return;
+  if(options.background){const key=options.auditContext?.path||message,previous=backgroundNotices.get(key);if(previous?.message===message&&Date.now()-previous.at<60000)return;backgroundNotices.set(key,{message,at:Date.now()});if(backgroundNotices.size>100)backgroundNotices.delete(backgroundNotices.keys().next().value!);}
   const previous=recentApiErrors.get(message);
   const recent=previous&&Date.now()-previous.at<5000?previous:undefined;
   const errorId=kind==='error'?(options.auditContext?.requestId||recent?.id||window.crypto.randomUUID()):undefined;
@@ -155,6 +157,7 @@ export function installApiFeedback(api: AxiosInstance) {
     return config;
   });
   api.interceptors.response.use((response) => {
+    backgroundNotices.delete(String(response.config.url||""));
     if (/^(post|patch|put|delete)$/i.test(response.config.method || "") && !/\/auth\//.test(response.config.url || "")) {
       const message = response.config.method === "delete" ? "Deleted successfully." : "Changes saved successfully.";
       notify(message, "success", { generic: true });
@@ -168,7 +171,7 @@ export function installApiFeedback(api: AxiosInstance) {
       const fields = data?.fieldErrors && typeof data.fieldErrors === "object" ? Object.keys(data.fieldErrors) : [];
       const recorded=error.response?.headers?.['x-error-id'];
       if(recorded){recentApiErrors.set(message,{id:String(recorded),at:Date.now()});if(recentApiErrors.size>100)recentApiErrors.delete(recentApiErrors.keys().next().value!);}
-      notify(message, "error", { scope: scope || null, fields, audit:!recorded,auditContext:{category:error.response?'Error':'Network',path:error.config?.url,method:error.config?.method?.toUpperCase(),status:error.response?.status,requestId:recorded} });
+      notify(message, "error", { background:! /^(post|patch|put|delete)$/i.test(error.config?.method||"get"),scope: scope || null, fields, audit:!recorded,auditContext:{category:error.response?'Error':'Network',path:error.config?.url,method:error.config?.method?.toUpperCase(),status:error.response?.status,requestId:recorded} });
     }
     return Promise.reject(error);
   });
