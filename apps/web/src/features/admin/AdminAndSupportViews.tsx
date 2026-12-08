@@ -1,3 +1,4 @@
+import {ReportVisuals,InventoryVisuals,PeriodPresets} from '../analytics/ModuleVisuals';
 import {PaginatedList} from "../../components/PaginatedList";
 import { PaginatedTable } from "../../components/PaginatedTable";
 import { useFeedbackState } from "../../app/feedback";
@@ -251,7 +252,7 @@ export function isStaplesNonBrandedCategory(category: string, subCategory: strin
   return category.trim().toLowerCase() === "staples" && subCategory.trim().toLowerCase() === "non branded";
 }
 
-export function AnalystPurchaseView({ snapshot, orders, onLoadDateRange }: { snapshot: AppSnapshot; orders: PurchaseOrder[]; onLoadDateRange?: (range: { fromDate: string; toDate: string }) => void }) {
+export function AnalystPurchaseView({ snapshot, orders, onLoadDateRange, visual=false }: { snapshot: AppSnapshot; orders: PurchaseOrder[]; visual?:boolean; onLoadDateRange?: (range: { fromDate: string; toDate: string }) => void }) {
   const [openId, setOpenId] = useState("");
   const [partySearch, setPartySearch] = useState("");
   const [settlementFilter, setSettlementFilter] = useState<"All" | "Unsettled" | "Settled">("All");
@@ -320,6 +321,7 @@ export function AnalystPurchaseView({ snapshot, orders, onLoadDateRange }: { sna
   ]);
   return (
     <Panel title="Purchase Report" eyebrow="Party, settlement, and date filters">
+      {visual&&<><PeriodPresets onChange={range=>{setFromDate(range.fromDate);setToDate(range.toDate);onLoadDateRange?.(range);}}/></>}
       <div className="form-grid">
         <label>Search party / PO
           <input value={partySearch} onChange={(e) => setPartySearch(e.target.value)} placeholder="Supplier name or PO id" />
@@ -349,6 +351,7 @@ export function AnalystPurchaseView({ snapshot, orders, onLoadDateRange }: { sna
         <button className="ghost-button" type="button" onClick={() => downloadStatusWorkbook("purchase-report", headers, rows, fromDate || "all", toDate || "all")}>Download Excel (status sheets)</button>
         <button className="ghost-button" type="button" onClick={() => { setPartySearch(""); setSettlementFilter("All"); setWorkflowFilter("All"); setFromDate(""); setToDate(""); }}>Reset filters</button>
       </div>
+      {visual&&<ReportVisuals records={filteredGroups} side="Purchase"/>}
       <div className="report-accordion-list">
         {filteredGroups.length === 0 ? <div className="empty-card">No purchase orders matched the selected filters.</div> : <PaginatedList items={filteredGroups} getKey={item=>String(item.id)} searchable={false} resetKey={JSON.stringify([partySearch,settlementFilter,workflowFilter,fromDate,toDate])} renderItem={(item) => {
           const cancelled = item.status === "Cancelled";
@@ -389,7 +392,7 @@ export function AnalystPurchaseView({ snapshot, orders, onLoadDateRange }: { sna
   );
 }
 
-export function AnalystSalesView({ snapshot, orders, onLoadDateRange }: { snapshot?: AppSnapshot; orders: SalesOrder[]; onLoadDateRange?: (range: { fromDate: string; toDate: string }) => void }) {
+export function AnalystSalesView({ snapshot, orders, onLoadDateRange, visual=false }: { snapshot?: AppSnapshot; orders: SalesOrder[]; visual?:boolean; onLoadDateRange?: (range: { fromDate: string; toDate: string }) => void }) {
   const [openId, setOpenId] = useState("");
   const [partySearch, setPartySearch] = useState("");
   const [settlementFilter, setSettlementFilter] = useState<"All" | "Unsettled" | "Settled">("All");
@@ -458,6 +461,7 @@ export function AnalystSalesView({ snapshot, orders, onLoadDateRange }: { snapsh
   ]);
   return (
     <Panel title="Sales Report" eyebrow="Party, settlement, and date filters">
+      {visual&&<><PeriodPresets onChange={range=>{setFromDate(range.fromDate);setToDate(range.toDate);onLoadDateRange?.(range);}}/></>}
       <div className="form-grid">
         <label>Search customer / SO
           <input value={partySearch} onChange={(e) => setPartySearch(e.target.value)} placeholder="Customer name or SO id" />
@@ -488,6 +492,7 @@ export function AnalystSalesView({ snapshot, orders, onLoadDateRange }: { snapsh
         <button className="ghost-button" type="button" onClick={() => { setPartySearch(""); setSettlementFilter("All"); setWorkflowFilter("All"); setFromDate(""); setToDate(""); }}>Reset filters</button>
         {snapshot ? <button className="ghost-button" type="button" onClick={() => downloadDailySalesReportPdf(snapshot, orders)}>Daily PDF</button> : null}
       </div>
+      {visual&&<ReportVisuals records={filteredGroups} side="Sales"/>}
       <div className="report-accordion-list">
         {filteredGroups.length === 0 ? <div className="empty-card">No sales orders matched the selected filters.</div> : <PaginatedList items={filteredGroups} getKey={item=>String(item.id)} searchable={false} resetKey={JSON.stringify([partySearch,settlementFilter,workflowFilter,fromDate,toDate])} renderItem={(item) => {
           const cancelled = item.status === "Cancelled";
@@ -602,7 +607,7 @@ export function AnalystInventoryView({ snapshot }: { snapshot: AppSnapshot }) {
   const lotRows = snapshot.inventoryLots.map((item) => [item.lotId, item.sourceOrderId, item.warehouseId, item.productSku, item.quantityAvailable, item.quantityBlocked] as Array<string | number>);
   return (
     <TwoCol
-      left={<Panel title="Inventory Summary" eyebrow="Analyst view"><div className="payment-card-actions"><button className="ghost-button" type="button" onClick={() => downloadCsvFile("inventory-summary.csv", stockHeaders, stockRows)}>Download CSV</button></div><DataTable headers={stockHeaders} rows={stockRows} /></Panel>}
+      left={<Panel title="Inventory Summary" eyebrow="Analyst view"><InventoryVisuals snapshot={snapshot}/><div className="payment-card-actions"><button className="ghost-button" type="button" onClick={() => downloadCsvFile("inventory-summary.csv", stockHeaders, stockRows)}>Download CSV</button></div><DataTable headers={stockHeaders} rows={stockRows} /></Panel>}
       right={<Panel title="Inventory Lots" eyebrow="Traceability"><div className="payment-card-actions"><button className="ghost-button" type="button" onClick={() => downloadCsvFile("inventory-lots.csv", lotHeaders, lotRows)}>Download CSV</button></div><DataTable headers={lotHeaders} rows={lotRows} /></Panel>}
     />
   );

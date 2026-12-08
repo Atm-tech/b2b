@@ -1,0 +1,42 @@
+/* Analyst-only shell. Scoped selectors deliberately outrank shared operations skin. */
+.ana-theme{--panel:#142539;--line:#2e465d;--muted:#a3bbd0;--brand:#48e5b1;--brand-soft:#173e3d;color:#eaf4ff;background:#091420;min-height:100dvh;color-scheme:dark}
+.ana-theme .app-shell{--panel:#142539;--line:#2e465d;--muted:#a3bbd0;--brand:#48e5b1;--brand-soft:#173e3d;background:radial-gradient(ellipse at 100% 0,#123c3d,transparent 55%),#091420;color:#eaf4ff}
+.ana-theme .version-bar{background:#0a202c;border-bottom:1px solid #2d4e5a;color:#d7eaf2}
+.ana-theme .version-bar button{background:#172e42;color:#d3e7f8;border:1px solid #355169}
+.ana-theme .version-bar button[aria-pressed=true]{background:#48e5b1;color:#082c24;border-color:#48e5b1}
+.ana-theme .app-shell .app-topbar,.ana-theme .app-shell .sidebar,.ana-theme .app-shell .content-shell .panel,.ana-theme .app-shell .profile-popover,.ana-theme .compact-module-menu nav,.ana-theme .version-dialog{background:linear-gradient(135deg,#152a3d,#0e1d2c);color:#edf5ff;border:1px solid #2e465d;box-shadow:0 16px 35px #02091040}
+.ana-theme .app-shell .content-shell :is(h1,h2,h3),.ana-theme .app-shell :is(.app-topbar-copy strong,.sidebar-head h2),.ana-theme .app-shell .panel :is(strong,label),.ana-theme .ana-hero h1{color:#edf5ff}
+.ana-theme .app-shell .content-shell .ana-hero h1{font-size:clamp(44px,5vw,78px);line-height:1.03;letter-spacing:-.06em}
+.ana-theme .app-shell .content-shell :is(p,small,.small-label),.ana-theme .app-shell .profile-popover .small-label{color:#a3bbd0}
+.ana-theme .app-shell .content-shell .eyebrow,.ana-theme .app-shell .app-topbar-copy .small-label,.ana-theme .app-shell .sidebar .eyebrow{color:#7cecd1;background:#193e46}
+.ana-theme .app-shell .sidebar .tab-button,.ana-theme .compact-module-menu nav button{background:transparent;color:#b5ccdf;border-color:transparent}
+.ana-theme .app-shell .sidebar .tab-button:is(.active,[aria-current=page]),.ana-theme .compact-module-menu nav button[aria-current=page]{background:linear-gradient(115deg,#1c655c,#154b55);border-color:#3b9a8a;color:#c4ffeb;box-shadow:inset 3px 0 #48e5b1}
+.ana-theme .app-shell .sidebar .tab-button:is(:hover,:focus-visible){background:#1b3c50;color:#fff}
+.ana-theme .app-shell :is(.ghost-button,.compact-module-menu summary){background:#172e43;color:#dbedff;border:1px solid #35516b}
+.ana-theme .app-shell .primary-button{background:linear-gradient(120deg,#48e5b1,#29beb9);color:#072a25;border:1px solid #48e5b1}
+.ana-theme .app-shell :is(input,select,textarea){background:#0c1c2d;color:#eaf4ff;border:1px solid #3c5871;color-scheme:dark}
+.ana-theme .app-shell input::placeholder{color:#91a9c0}
+.ana-theme .app-shell :is(.list-card,.empty-card,.report-accordion-toggle,.payment-meta-grid>div,.metric-card,.uat-step,.uat-card){background:#112638;color:#deedfc;border-color:#304d64}
+.ana-theme .app-shell :is(table,thead,tbody,tr,td,th,.table-wrap,.paginated-table){background:transparent;color:#d5e7f7;border-color:#304a61}
+.ana-theme .app-shell th{color:#9dbad2;background:#142c40}
+.ana-theme .app-shell tr:hover td{background:#19354b}
+.ana-theme .app-shell .status-pill{background:#213e51;color:#b9e8ef;border:1px solid #35576b}
+.ana-theme .app-shell .mobile-tab-bar.app-dock{background:#102737f5;border:1px solid #365368;box-shadow:0 10px 40px #0009;backdrop-filter:blur(18px)}
+.ana-theme .app-shell .app-dock .tab-button{background:transparent;color:#a5c2d7}
+.ana-theme .app-shell .app-dock .tab-button.active,.ana-theme .app-shell .app-dock .tab-button[aria-current=page]{background:linear-gradient(110deg,#116a65,#0e858f);color:#e1fff6;box-shadow:inset 0 1px #57ddbd}
+.ana-theme .app-shell .app-dock .tab-button :is(span,strong){color:inherit}
+.ana-theme .app-shell button:focus-visible{outline:2px solid #7ae8cb;outline-offset:3px}
+.ana-theme .ana-chart,.ana-theme .analyst-workspace .panel{background:linear-gradient(135deg,#16283c,#101d2c);border-color:#2e465d}
+.ana-theme .ana-chart h2{color:#edf5ff}
+.ana-module-visuals{display:grid;gap:18px;margin:18px 0 25px;min-width:0;grid-template-columns:minmax(0,1fr)}
+.ana-module-visuals .ana-kpi strong{font-size:clamp(23px,2.5vw,36px);overflow-wrap:anywhere}
+.ana-mix-body{display:grid;grid-template-columns:minmax(120px,1fr) minmax(0,1fr);gap:18px;align-items:center}
+.ana-mix-body svg{width:100%;max-height:210px}
+.ana-ring-total{fill:#edf5ff;font-size:23px;font-weight:800;letter-spacing:-1px}.ana-ring-caption{fill:#a4bcd1;font-size:9px;letter-spacing:1px;text-transform:uppercase}
+.ana-mix ul{list-style:none;margin:0;padding:0;display:grid;gap:13px;max-height:240px;overflow:auto}
+.ana-mix li{display:flex;align-items:center;gap:9px;color:#b6ccdf;font-size:12px;overflow-wrap:anywhere}.ana-mix li i{width:8px;height:8px;border-radius:50%;flex-shrink:0}.ana-mix li b{margin-left:auto;color:#edf5ff}
+.ana-chart .ana-speedometer{display:block;max-height:220px;width:100%}
+.ana-value-bars{display:grid;gap:18px}.ana-value-bars>div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;font-size:12px;color:#bad0e2}.ana-value-bars span{overflow-wrap:anywhere}.ana-value-bars b{color:#edf5ff}.ana-value-bars i{grid-column:1/-1;background:#263e54;height:7px;border-radius:8px;overflow:hidden}.ana-value-bars em{display:block;height:100%;border-radius:8px}
+@media(max-width:600px){.ana-mix-body{grid-template-columns:1fr}.ana-mix-body svg{max-height:180px}.ana-module-visuals .ana-kpis{grid-template-columns:1fr}.ana-theme .app-shell .content-shell .panel{padding:16px}.ana-module-visuals{gap:14px}.ana-theme .app-shell .content-shell .ana-hero h1{font-size:44px}}
+@media print{.ana-theme,.ana-theme .app-shell{background:white;color:#152d43}.ana-module-visuals{break-inside:avoid}.ana-theme .version-bar{display:none}}
+.ana-theme .app-shell :is(.uat-masters,.uat-stop,.uat-instruction,.uat-banner,.assistant-panel,.assistant-message,.profile-info-grid>div,.profile-action-list){background:#112638;color:#d8eaf8;border-color:#35516a}.ana-theme .app-shell :is(.uat-masters dt,.uat-stop small,.uat-banner strong){color:#8ddfcb}.ana-theme .app-shell .uat-stop.selected{border-color:#48e5b1;box-shadow:inset 3px 0 #48e5b1}.ana-theme .app-shell .uat-stop>span{background:#254355;color:#c7e7f3}.ana-theme .app-shell .assistant-panel :is(h2,h3,strong){color:#edf5ff}

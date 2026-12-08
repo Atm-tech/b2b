@@ -33,3 +33,5 @@ if (!isNativeApp()&&"serviceWorker" in navigator) {
   });
 }
 import "./uat.css";
+
+import './features/analytics/ana-theme.css';

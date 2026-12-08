@@ -1690,7 +1690,7 @@ function App() {
           {activeView === "ExcelMaker" ? <StandaloneExcelMaker /> : null}
           {activeView === "GoodsWarrants" ? <GoodsWarrantView snapshot={snapshot} sessionToken={sessionToken} setSnapshot={setSnapshot} setLoading={setLoading} setError={setError} setMessage={setMessage} /> : null}
           {activeView === "Parties" ? partiesView : null}
-          {activeView === "Purchase" ? (isAdminUser ? <AnalystPurchaseView snapshot={snapshot} orders={snapshot.purchaseOrders} onLoadDateRange={(range) => void refresh(currentUser, range)} /> : <>
+          {activeView === "Purchase" ? (isAdminUser ? <AnalystPurchaseView visual={isDataAnalyst} snapshot={snapshot} orders={snapshot.purchaseOrders} onLoadDateRange={(range) => void refresh(currentUser, range)} /> : <>
             <PurchaserPurchaseWorkspace
               snapshot={snapshot}
               currentUser={currentUser}
@@ -1733,7 +1733,7 @@ function App() {
               onEditorDirtyChange={setPurchaseEditorDirty}
             />
           </>) : null}
-          {activeView === "Purchases" ? ((isDataAnalyst || isAccountsUser) ? <AnalystPurchaseView snapshot={snapshot} orders={purchaseOrdersView} onLoadDateRange={(range) => void refresh(currentUser, range)} /> : <PurchaserPurchaseSummary snapshot={snapshot} currentUser={currentUser} orders={purchaseOrdersView.filter((order) => isAdminUser || order.purchaserId === currentUser.id || order.purchaserName === currentUser.fullName)} onUpdatePo={(orderId) => { setPurchaseEditorDirty(false); setPurchaseUpdateOrderId(orderId); setActiveView("Purchase"); }} onOpenStatus={(target) => openOrderStatus(target)} onLoadDateRange={(range) => void refresh(currentUser, range)} />) : null}
+          {activeView === "Purchases" ? ((isDataAnalyst || isAccountsUser) ? <AnalystPurchaseView visual={isDataAnalyst} snapshot={snapshot} orders={purchaseOrdersView} onLoadDateRange={(range) => void refresh(currentUser, range)} /> : <PurchaserPurchaseSummary snapshot={snapshot} currentUser={currentUser} orders={purchaseOrdersView.filter((order) => isAdminUser || order.purchaserId === currentUser.id || order.purchaserName === currentUser.fullName)} onUpdatePo={(orderId) => { setPurchaseEditorDirty(false); setPurchaseUpdateOrderId(orderId); setActiveView("Purchase"); }} onOpenStatus={(target) => openOrderStatus(target)} onLoadDateRange={(range) => void refresh(currentUser, range)} />) : null}
           {activeView === "PurchaseReturns" ? <ReturnsWorkspace
             side="Purchase"
             snapshot={snapshot}
@@ -1744,7 +1744,7 @@ function App() {
             onUploadProof={(file) => uploadFile("/returns/upload-proof", "returnProof", file, "Return proof uploaded.")}
             onSubmit={(body) => post("/purchase-returns", body, "Purchase return saved.")}
           /> : null}
-          {activeView === "Sales" ? (isAdminUser ? <AnalystSalesView snapshot={snapshot} orders={snapshot.salesOrders} onLoadDateRange={(range) => void refresh(currentUser, range)} /> : (salesUpdateOrderId ? <SalesOrderEditor snapshot={snapshot} currentUser={currentUser} initialOrderId={salesUpdateOrderId} onNewOrder={closeSalesEditor} onDirtyChange={setSalesEditorDirty} onUpdateSalesOrder={(id, body) => patch(`/sales-orders/${id}`, body, "Sales order updated.", () => setActiveView("SalesOrders"))} /> : <CatalogOrderView
+          {activeView === "Sales" ? (isAdminUser ? <AnalystSalesView visual={isDataAnalyst} snapshot={snapshot} orders={snapshot.salesOrders} onLoadDateRange={(range) => void refresh(currentUser, range)} /> : (salesUpdateOrderId ? <SalesOrderEditor snapshot={snapshot} currentUser={currentUser} initialOrderId={salesUpdateOrderId} onNewOrder={closeSalesEditor} onDirtyChange={setSalesEditorDirty} onUpdateSalesOrder={(id, body) => patch(`/sales-orders/${id}`, body, "Sales order updated.", () => setActiveView("SalesOrders"))} /> : <CatalogOrderView
             salesControlsToken={isManagedSalesAccount(currentUser)?sessionToken:undefined}
             salesControlsUserId={currentUser.id}
             snapshot={snapshot}
@@ -1788,7 +1788,7 @@ function App() {
             }}
             rightPanel={null}
           />)) : null}
-          {activeView === "SalesOrders" ? ((isDataAnalyst || isAccountsUser) ? <AnalystSalesView snapshot={snapshot} orders={salesOrdersView} onLoadDateRange={(range) => void refresh(currentUser, range)} /> : <SalesOrderSummary snapshot={snapshot} currentUser={currentUser} orders={salesOrdersView.filter((order) => isAdminUser || isCollectionAgent || isSalesTeamManager(currentUser) || order.salesmanId === currentUser.id || order.salesmanName === currentUser.fullName)} onUpdateSo={(orderId) => {void openManagedSalesEditor(orderId);}} onCreatePayment={(body) => post("/payments", body, "Collection saved for accounts reconciliation.")} onTagCollectionAgent={(orderId, assignedTo) => post("/notes", { entityType: "Sales Order", entityId: orderId, note: `Collection assignment: ${assignedTo}`, visibility: "Operational" }, "Collection agent tagged.")} onLogCollectionNote={(orderId, note) => post("/notes", { entityType: "Sales Order", entityId: orderId, note, visibility: "Operational" }, "Collection override logged.")} onOpenStatus={(target) => openOrderStatus(target)} onLoadDateRange={(range) => void refresh(currentUser, range)} />) : null}
+          {activeView === "SalesOrders" ? ((isDataAnalyst || isAccountsUser) ? <AnalystSalesView visual={isDataAnalyst} snapshot={snapshot} orders={salesOrdersView} onLoadDateRange={(range) => void refresh(currentUser, range)} /> : <SalesOrderSummary snapshot={snapshot} currentUser={currentUser} orders={salesOrdersView.filter((order) => isAdminUser || isCollectionAgent || isSalesTeamManager(currentUser) || order.salesmanId === currentUser.id || order.salesmanName === currentUser.fullName)} onUpdateSo={(orderId) => {void openManagedSalesEditor(orderId);}} onCreatePayment={(body) => post("/payments", body, "Collection saved for accounts reconciliation.")} onTagCollectionAgent={(orderId, assignedTo) => post("/notes", { entityType: "Sales Order", entityId: orderId, note: `Collection assignment: ${assignedTo}`, visibility: "Operational" }, "Collection agent tagged.")} onLogCollectionNote={(orderId, note) => post("/notes", { entityType: "Sales Order", entityId: orderId, note, visibility: "Operational" }, "Collection override logged.")} onOpenStatus={(target) => openOrderStatus(target)} onLoadDateRange={(range) => void refresh(currentUser, range)} />) : null}
           {activeView === "SalesReturns" && !isSalesTeamManager(currentUser) ? ((isManagedSalesAccount(currentUser)||isFieldReturnUser(currentUser)) && !isSalesTeamManager(currentUser) ? <SalesReturnWorkspace snapshot={snapshot} user={currentUser} token={sessionToken} onSubmit={async body=>{await api.post("/sales-return-transfers",body,{headers:{authorization:"Bearer "+sessionToken}});return true;}}/> : <ReturnsWorkspace
             side="Sales"
             snapshot={snapshot}
