@@ -1,5 +1,23 @@
 import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';import {test} from 'node:test';import ts from 'typescript';import {JSDOM} from 'jsdom';import {act,createElement as h} from 'react';
 const url=s=>'data:text/javascript;base64,'+Buffer.from(s).toString('base64');
+test('authenticated password creation bypasses workspace checks while business mutations still resolve channels',async()=>{
+ const {default:axios}=await import('axios');
+ const {installWorkflowChannels}=await import(compile('../src/app/workflowChannel.ts'));
+ const calls=[];
+ const api=axios.create({adapter:async config=>{
+  calls.push(config.url);
+  if(config.url==='/workflow-channel/resolve'&&JSON.parse(config.data).path.startsWith('/auth/'))throw Error('Create your own password before opening the workspace.');
+  return {data:config.url==='/workflow-channel/resolve'?{keys:[]}:{user:{mustChangePassword:false}},status:200,statusText:'OK',headers:{},config};
+ }});
+ installWorkflowChannels(api);
+ const auth={headers:{authorization:'Bearer initial'}};
+ const response=await api.post('/auth/password',{password:'OwnPassword42'},auth);
+ assert.equal(response.data.user.mustChangePassword,false);
+ await api.post('/auth/logout',{},auth);
+ assert.deepEqual(calls,['/auth/password','/auth/logout']);
+ await api.post('/sales-orders',{},auth);
+ assert.deepEqual(calls.slice(2),['/workflow-channel/resolve','/sales-orders']);
+});
 function compile(path,replacements={}){let s=ts.transpileModule(readFileSync(new URL(path,import.meta.url),'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext,jsx:ts.JsxEmit.ReactJSX}}).outputText;for(const name of ['react','react/jsx-runtime'])for(const quote of ['"',"'"])s=s.replaceAll(`from ${quote}${name}${quote}`,`from "${import.meta.resolve(name)}"`);for(const [name,value]of Object.entries(replacements))for(const quote of ['"',"'"])s=s.replaceAll(`from ${quote}${name}${quote}`,`from "${value}"`);return url(s);}
 test('work item blocks App controls while WhatsApp owns it and resets only after a versioned takeover',async()=>{
  const dom=new JSDOM('<div id="root"></div>',{url:'http://localhost'});for(const k of ['window','document','HTMLElement','Node'])globalThis[k]=dom.window[k];globalThis.IS_REACT_ACT_ENVIRONMENT=true;let timer;const originalNow=Date.now;let now=originalNow();Date.now=()=>now;dom.window.setInterval=fn=>{timer=()=>{now+=30001;fn();};return 1;};dom.window.clearInterval=()=>{};window.localStorage.setItem('token','test');
