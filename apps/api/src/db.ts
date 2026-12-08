@@ -1,4 +1,4 @@
-import {resolveMrpProduct,initializeBarcodeMrp} from './barcode-mrp.js';
+import {resolveMrpProduct,initializeBarcodeMrp,syncCatalogPricing} from './barcode-mrp.js';
 import {initializeAnalystAccount} from './analyst-access.js';
 import {initializeStaffRoster,matchesStaffPassword} from './staff-roster.js';
 import {initializeStockV2} from './stock-v2-routes.js';
@@ -270,30 +270,8 @@ async function syncWhatsAppCatalogMinimums() {
   // The workbook remains the source of truth for the production catalogue, but
   // dedicated WhatsApp test products must survive startup/deploy reconciliation.
   await pool.query("UPDATE products SET whatsapp_catalog_enabled = FALSE WHERE sku NOT LIKE 'WA-TEST-%'");
-  const updated = await pool.query<{ sku: string }>(
-    `WITH product_keys AS MATERIALIZED (
-       SELECT sku,REGEXP_REPLACE(UPPER(sku), '[^A-Z0-9]+', '', 'g') AS sku_key,
-         REGEXP_REPLACE(UPPER(COALESCE(NULLIF(article_name,''),name)), '[^A-Z0-9]+', '', 'g') AS name_key FROM products
-     ), source AS MATERIALIZED (
-       SELECT article_name, minimum_quantity, sale_price, mrp, product_sku,
-         REGEXP_REPLACE(UPPER(article_name), '[^A-Z0-9]+', '', 'g') AS article_key
-       FROM UNNEST($1::text[], $2::double precision[], $3::double precision[], $4::double precision[], $5::text[]) AS source_values(article_name, minimum_quantity, sale_price, mrp, product_sku)
-     )
-     UPDATE products product
-     SET minimum_order_quantity = source.minimum_quantity,
-         rsp = source.sale_price,
-         mrp = source.mrp,
-         whatsapp_catalog_enabled = TRUE
-     FROM source,product_keys keys
-     WHERE product.sku=keys.sku AND (
-          (source.product_sku <> '' AND keys.sku = source.product_sku)
-          OR keys.sku_key=source.article_key OR keys.name_key=source.article_key)
-     RETURNING product.sku`,
-      [names, quantities, salePrices, mrps, aliases]
-  );
-  if (updated.rowCount !== whatsappCatalogMinimums.length) {
-    console.warn(`WhatsApp catalogue MOQ sync matched ${updated.rowCount || 0} of ${whatsappCatalogMinimums.length} workbook rows.`);
-  }
+  const updated=await syncCatalogPricing(pool,names,quantities,salePrices,mrps,aliases);
+  if(updated.rows.length<whatsappCatalogMinimums.length){console.warn(`WhatsApp catalogue MOQ sync matched ${updated.rows.length} of ${whatsappCatalogMinimums.length} workbook rows.`);}
   // Match the box workbook independently: changed pack sizes must not inherit
   // another article's box count just because they occupy the same workbook row.
   await pool.query(
