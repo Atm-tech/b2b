@@ -39,12 +39,11 @@ statusPillClass,
 ViewKey
 } from "../../app/shared";
 
-export function Overview({ snapshot, currentUser, simpleMode, onOpen, onOpenQrScanner, onDownloadSalesDsr, onUploadProof, onCreatePurchaseAdvance }: {
+export function Overview({ snapshot, currentUser, simpleMode, onOpen, onDownloadSalesDsr, onUploadProof, onCreatePurchaseAdvance }: {
   snapshot: AppSnapshot;
   currentUser: AppUser;
   simpleMode: boolean;
   onOpen: (view: ViewKey) => void;
-  onOpenQrScanner: () => void;
   onDownloadSalesDsr: () => void;
   onUploadProof: (file: File) => Promise<unknown>;
   onCreatePurchaseAdvance: (body: {
@@ -126,11 +125,7 @@ export function Overview({ snapshot, currentUser, simpleMode, onOpen, onOpenQrSc
               <span className="simple-action-copy"><strong>Daily Sales PDF</strong><span>Download today&apos;s scoped DSR for your role.</span></span>
               <span className="simple-action-arrow" aria-hidden="true">↓</span>
             </button> : null}
-            <button type="button" className="simple-action-card" onClick={onOpenQrScanner}>
-              <span className="simple-action-icon" aria-hidden="true"><SidebarVectorIcon view="Stock" /></span>
-              <span className="simple-action-copy"><strong>Scan Order QR</strong><span>Open PO or SO status and jump to the pending action.</span></span>
-              <span className="simple-action-arrow" aria-hidden="true">⌁</span>
-            </button>
+
           </div>
         </Panel>
         <Panel title="Today" eyebrow="Live summary">
@@ -149,7 +144,6 @@ export function Overview({ snapshot, currentUser, simpleMode, onOpen, onOpenQrSc
           {taskCards.map((card) => <div className="list-card" key={card.label}><div><strong>{card.value}</strong><p>{card.label}</p></div></div>)}
         </div>
         <div className="payment-card-actions top-gap">
-          <button className="ghost-button" type="button" onClick={onOpenQrScanner}>Scan Order QR</button>
           {showDailySalesReport ? <button className="ghost-button" type="button" onClick={onDownloadSalesDsr}>Daily Sales PDF</button> : null}
         </div>
       </Panel>

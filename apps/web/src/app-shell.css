@@ -33,6 +33,20 @@
 @media print { .app-shell .app-topbar,.app-shell .sidebar,.app-shell .app-dock { display:none !important; } .app-shell { padding:0; } }
 .bill-milestones{display:grid;gap:10px;list-style:none;padding:0;margin:20px 0}.bill-milestones li{display:flex;align-items:center;gap:12px;border:1px solid #d0e2e7;border-radius:12px;padding:12px}.bill-milestones li>span{min-width:70px;font-size:11px;text-transform:uppercase;font-weight:800;color:#617b8b}.bill-milestone-done{background:#e8f7ef}.bill-milestone-current{background:#e0f6f2;border-color:#118c84!important}.bill-milestone-current>span{color:#087b73!important}.bill-action-banner{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:14px 18px;background:#e6f8f3;border:1px solid #72bfb3;border-radius:14px;margin-bottom:16px}.bill-action-banner>div{flex:1}.bill-action-banner p{margin:5px 0;font-size:13px}.ana-theme .bill-qr-status{background:#11283b;color:#eaf4ff}.ana-theme .bill-milestones li{background:#183348;border-color:#36566d;color:#eaf4ff}.ana-theme .bill-action-banner{background:#193e46;border-color:#49cbb3;color:#eaf4ff}
 
-.version-bar .bill-scan-button{background:#087f83;color:#fff;border-color:#087f83;font-weight:800;white-space:nowrap}.warehouse-ops>.panel:has(input[type=search]){grid-column:1/-1}.ana-session .bill-qr-status{background:#102533;color:#e6f3ff}.ana-session .bill-qr-status .list-card{background:#112d3b;color:#e6f3ff}
+.warehouse-ops>.panel:has(input[type=search]){grid-column:1/-1}.ana-session .bill-qr-status{background:#102533;color:#e6f3ff}.ana-session .bill-qr-status .list-card{background:#112d3b;color:#e6f3ff}
 
 .bill-scanner-portal{position:relative;z-index:100010}.ana-session .bill-qr-status .bill-milestones li{background:#183348;border-color:#36566d;color:#eaf4ff}
+
+/* QR stays in the page header with a touch-sized vector button. */
+.app-shell .app-topbar .header-bill-scan{display:inline-flex;align-items:center;justify-content:center;flex:0 0 48px;width:48px;height:48px;min-width:48px;min-height:48px;padding:9px;border-radius:14px;color:inherit;line-height:1}
+.header-bill-scan .sidebar-vector-icon{display:flex;width:28px;height:28px}.header-bill-scan svg{display:block;width:100%;height:100%}
+.header-bill-scan:focus-visible{outline:3px solid #12a99b;outline-offset:3px}
+.app-shell .app-topbar .hero-top-actions{grid-column:3;grid-row:1}
+@media(max-width:1180px){.app-shell .app-topbar .hero-top-actions{grid-column:2}}
+@media(max-width:600px){.app-shell .app-topbar .header-bill-scan{flex-basis:44px;width:44px;height:44px;min-width:44px;min-height:44px;padding:8px}}
+
+.app-shell .app-topbar-copy{grid-column:1;grid-row:1;justify-self:start;text-align:left;min-width:0}
+
+
+.v2-header-tools{display:flex;align-items:flex-end;justify-content:flex-end;gap:10px;min-width:0}
+@media(max-width:700px){.app-shell.v2-legacy-shell>.app-topbar{grid-template-columns:minmax(0,1fr) auto;row-gap:10px}.app-shell.v2-legacy-shell .v2-topbar-actions{display:contents}.app-shell.v2-legacy-shell .header-bill-scan{grid-column:2;grid-row:1;justify-self:end}.app-shell.v2-legacy-shell .v2-header-tools{grid-column:1/-1;grid-row:2;gap:6px}.v2-header-tools>label{flex:1;min-width:0}.v2-header-tools>label select{width:100%;min-width:0;font-size:12px}.v2-header-tools>button,.v2-header-tools>details>summary{font-size:12px;padding:8px;white-space:nowrap}}

@@ -16,6 +16,10 @@ type SidebarView =
 export function SidebarVectorIcon({ view }: { view: SidebarView }) {
   const common = { fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
   switch (view) {
+    case "Search":
+      return <span className="sidebar-vector-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle {...common} cx="10.5" cy="10.5" r="6.5"/><path {...common} d="m15.3 15.3 5.2 5.2"/></svg></span>;
+    case "Scan":
+      return <span className="sidebar-vector-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path {...common} d="M2 7V4a2 2 0 0 1 2-2h3m10 0h3a2 2 0 0 1 2 2v3m0 10v3a2 2 0 0 1-2 2h-3M7 22H4a2 2 0 0 1-2-2v-3"/><path {...common} d="M5 5h5v5H5zM14 5h5v5h-5zM5 14h5v5H5z"/><path stroke="currentColor" strokeWidth="2" d="M7.5 6.5v2m9-2v2m-9 7v2M14 13v3h3v3h3m0-6v3m-6 2v2M11 12h-1m-4 0H4m8-7v2m0 3v3m0 3v2"/></svg></span>;
     case "UatTester":
     case "WorkflowTracker":
       return <span className="sidebar-vector-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path {...common} d="M5 4v6a3 3 0 0 0 3 3h8a3 3 0 0 1 3 3v4"/><circle {...common} cx="5" cy="4" r="2"/><circle {...common} cx="12" cy="13" r="2"/><circle {...common} cx="19" cy="20" r="2"/></svg></span>;
