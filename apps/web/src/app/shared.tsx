@@ -916,6 +916,7 @@ export function salesInvoiceCounterparty(snapshot: AppSnapshot, group: { lines: 
 }
 
 export type InvoicePdfRow = {
+  productDetails?: string;
   product: string;
   quantity: number;
   rate: number;
@@ -1118,7 +1119,7 @@ export async function buildInvoicePdfBlob(config: InvoicePdfConfig) {
     doc.setTextColor(71, 85, 105);
     const headers = [
         { label: "#", x: margin + 3, align: "left" as const },
-        { label: "Product", x: margin + 14, align: "left" as const },
+        { label: "Article", x: margin + 14, align: "left" as const },
         { label: "Qty", x: margin + 104, align: "right" as const },
         { label: "Rate", x: margin + 126, align: "right" as const },
         { label: "Taxable", x: margin + 148, align: "right" as const },
@@ -1173,8 +1174,11 @@ export async function buildInvoicePdfBlob(config: InvoicePdfConfig) {
   cursorY += 12;
 
   config.rows.forEach((row, index) => {
+    doc.setFont("helvetica","bold");doc.setFontSize(9);
     const productLines = doc.splitTextToSize(row.product, 76);
-    const rowHeight = Math.max(11, productLines.length * 4.5 + 2);
+    doc.setFont("helvetica","normal");doc.setFontSize(7.5);
+    const detailLines=row.productDetails?doc.splitTextToSize(row.productDetails,76):[];
+    const rowHeight = Math.max(11, productLines.length * 4.5 + detailLines.length*3.6 + 4);
     if (cursorY + rowHeight + 28 > pageHeight - margin) {
       doc.addPage();
       cursorY = 16;
@@ -1187,7 +1191,9 @@ export async function buildInvoicePdfBlob(config: InvoicePdfConfig) {
     doc.setFontSize(9);
     doc.setTextColor(15, 23, 42);
     doc.text(String(index + 1), margin + 3, cursorY + 5);
-    doc.text(productLines, margin + 14, cursorY + 5);
+    doc.setFont("helvetica","bold");doc.text(productLines, margin + 14, cursorY + 5);
+    if(detailLines.length){doc.setFont("helvetica","normal");doc.setFontSize(7.5);doc.setTextColor(100,116,139);doc.text(detailLines,margin+14,cursorY+5+productLines.length*4.5);}
+    doc.setFont("helvetica","normal");doc.setFontSize(9);doc.setTextColor(15,23,42);
     doc.text(String(row.quantity), margin + 104, cursorY + 5, { align: "right" });
     doc.text(formatMoney(row.rate), margin + 126, cursorY + 5, { align: "right" });
     doc.setFontSize(7);
@@ -1262,6 +1268,18 @@ export function drawCancelledPdfWatermark(doc: import("jspdf").jsPDF, x: number,
   doc.restoreGraphicsState();
 }
 
+export function invoiceArticle(snapshot: Pick<AppSnapshot,"products">, sku: string) {
+  const product=snapshot.products.find(p=>p.sku===sku),encoded=/^BC-(.+)-MRP-(\d+)(?:-OPEN)?$/.exec(sku);
+  const name=[product?.name,product?.articleName,product?.itemName].find(value=>value?.trim()&&!/^(?:BC-.+-MRP-\d+(?:-OPEN)?|VAR-[a-f0-9-]+)$/i.test(value.trim()))?.trim()
+    || (/^(?:BC-|VAR-)/.test(sku)?"Article details unavailable":sku);
+  const barcode=product?.barcode||encoded?.[1],mrp=Number(product?.mrp||(encoded?Number(encoded[2])/100:0));
+  return {name,details:[barcode?`Barcode: ${barcode}`:"",mrp>0?`MRP ${mrp.toFixed(2)}`:""].filter(Boolean).join(" | ")};
+}
+function invoiceArticleHtml(snapshot: Pick<AppSnapshot,"products">, sku: string) {
+  const article=invoiceArticle(snapshot,sku);
+  return `<strong>${escapeHtml(article.name)}</strong>${article.details?`<br><small>${escapeHtml(article.details)}</small>`:""}`;
+}
+
 export async function buildPurchaseInvoicePdf(snapshot: AppSnapshot, group: { id: string; lines: PurchaseOrder[] }) {
   const first = group.lines[0];
   const warehouseName = Array.from(new Set(group.lines.map((line) => snapshot.warehouses.find((item) => item.id === line.warehouseId)?.name || line.warehouseId))).join(", ");
@@ -1283,7 +1301,8 @@ export async function buildPurchaseInvoicePdf(snapshot: AppSnapshot, group: { id
     qrDataUrl,
     note: orderDeliveryNotes(group.lines),
     rows: group.lines.map((line) => ({
-      product: line.productSku,
+      product: invoiceArticle(snapshot,line.productSku).name,
+      productDetails: invoiceArticle(snapshot,line.productSku).details,
       quantity: line.quantityOrdered,
       rate: line.rate,
       taxableRate: invoiceTaxableRate(line.taxableAmount, line.quantityOrdered),
@@ -1335,7 +1354,8 @@ export async function buildSalesInvoicePdf(snapshot: AppSnapshot, group: { id: s
     qrDataUrl,
     note: orderDeliveryNotes(group.lines),
     rows: group.lines.map((line) => ({
-      product: `${line.productSku}\nUnit wt ${formatWeightKg(salesLineUnitWeightKg(snapshot, line))} | Line wt ${formatWeightKg(salesLineWeightKg(snapshot, line))}`,
+      product: invoiceArticle(snapshot,line.productSku).name,
+      productDetails: [invoiceArticle(snapshot,line.productSku).details,`Unit wt ${formatWeightKg(salesLineUnitWeightKg(snapshot, line))} | Line wt ${formatWeightKg(salesLineWeightKg(snapshot, line))}`].filter(Boolean).join("\n"),
       quantity: line.quantity,
       rate: line.rate,
       taxableRate: invoiceTaxableRate(line.taxableAmount, line.quantity),
@@ -1397,7 +1417,7 @@ export function purchaseInvoiceHtml(snapshot: AppSnapshot, group: { id: string; 
   const rows = group.lines.map((line, index) => `
     <tr>
       <td>${index + 1}</td>
-      <td>${escapeHtml(line.productSku)}</td>
+      <td>${invoiceArticleHtml(snapshot,line.productSku)}</td>
       <td>${line.quantityOrdered}</td>
       <td>${formatMoney(line.rate)}<br><small>(${formatMoney(invoiceTaxableRate(line.taxableAmount, line.quantityOrdered))})</small></td>
       <td>${formatMoney(line.taxableAmount)}</td>
@@ -1438,7 +1458,7 @@ export function purchaseInvoiceHtml(snapshot: AppSnapshot, group: { id: string; 
           <thead>
             <tr>
               <th>#</th>
-              <th>Product</th>
+              <th>Article</th>
               <th>Qty</th>
               <th>Rate</th>
               <th>Taxable</th>
@@ -1473,7 +1493,7 @@ export function salesInvoiceHtml(snapshot: AppSnapshot, group: { id: string; lin
   const rows = group.lines.map((line, index) => `
     <tr>
       <td>${index + 1}</td>
-      <td>${escapeHtml(line.productSku)}</td>
+      <td>${invoiceArticleHtml(snapshot,line.productSku)}</td>
       <td>${line.quantity}</td>
       <td>${formatWeightKg(salesLineWeightKg(snapshot, line))}<br><small>${formatWeightKg(salesLineUnitWeightKg(snapshot, line))}/unit</small></td>
       <td>${formatMoney(line.rate)}<br><small>(${formatMoney(invoiceTaxableRate(line.taxableAmount, line.quantity))})</small></td>
@@ -1517,7 +1537,7 @@ export function salesInvoiceHtml(snapshot: AppSnapshot, group: { id: string; lin
           <thead>
             <tr>
               <th>#</th>
-              <th>Product</th>
+              <th>Article</th>
               <th>Qty</th>
               <th>Weight</th>
               <th>Rate</th>
@@ -1558,7 +1578,7 @@ export function purchaseInvoiceWhatsappText(snapshot: AppSnapshot, group: { id: 
       `Warehouse: ${warehouseNames.join(", ")}`,
       `Date: ${formatShortDate(first?.createdAt)}`,
       ...(orderDeliveryNotes(group.lines) ? [`Delivery / Order Note: ${orderDeliveryNotes(group.lines)}`] : []),
-      ...group.lines.map((line) => `${line.productSku} | Qty ${line.quantityOrdered} | Rate ${formatMoney(line.rate)} | Taxable ${formatMoney(line.taxableAmount)} | GST ${formatMoney(line.gstAmount)} | Total ${formatMoney(line.totalAmount)}`),
+      ...group.lines.map((line) => `${invoiceArticle(snapshot,line.productSku).name}${invoiceArticle(snapshot,line.productSku).details?` (${invoiceArticle(snapshot,line.productSku).details})`:""} | Qty ${line.quantityOrdered} | Rate ${formatMoney(line.rate)} | Taxable ${formatMoney(line.taxableAmount)} | GST ${formatMoney(line.gstAmount)} | Total ${formatMoney(line.totalAmount)}`),
       `Taxable Total: ${formatMoney(taxable)}`,
       `GST Total: ${formatMoney(gst)}`,
       `Grand Total: ${formatMoney(total)}`
@@ -1586,7 +1606,7 @@ export function salesInvoiceWhatsappText(snapshot: AppSnapshot, group: { id: str
       `Warehouse: ${warehouseNames.join(", ")}`,
       `Date: ${formatShortDate(first?.createdAt)}`,
       ...(orderDeliveryNotes(group.lines) ? [`Delivery / Order Note: ${orderDeliveryNotes(group.lines)}`] : []),
-      ...group.lines.map((line) => `${line.productSku} | Qty ${line.quantity} | Weight ${formatWeightKg(salesLineWeightKg(snapshot, line))} (${formatWeightKg(salesLineUnitWeightKg(snapshot, line))}/unit) | Rate ${formatMoney(line.rate)} | Taxable ${formatMoney(line.taxableAmount)} | GST ${formatMoney(line.gstAmount)} | CD ${formatMoney(salesLineCdAmount(line))} | TOD ${formatMoney(salesLineTodAmount(line))} | Total ${formatMoney(line.totalAmount)}`),
+      ...group.lines.map((line) => `${invoiceArticle(snapshot,line.productSku).name}${invoiceArticle(snapshot,line.productSku).details?` (${invoiceArticle(snapshot,line.productSku).details})`:""} | Qty ${line.quantity} | Weight ${formatWeightKg(salesLineWeightKg(snapshot, line))} (${formatWeightKg(salesLineUnitWeightKg(snapshot, line))}/unit) | Rate ${formatMoney(line.rate)} | Taxable ${formatMoney(line.taxableAmount)} | GST ${formatMoney(line.gstAmount)} | CD ${formatMoney(salesLineCdAmount(line))} | TOD ${formatMoney(salesLineTodAmount(line))} | Total ${formatMoney(line.totalAmount)}`),
       `Total Weight: ${formatWeightKg(totalWeight)}`,
       `Taxable Total: ${formatMoney(taxable)}`,
       `GST Total: ${formatMoney(gst)}`,
