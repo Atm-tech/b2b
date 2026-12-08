@@ -13,10 +13,10 @@ export function AnalystWorkspace({snapshot,events,claims=emptyClaims,onLoadRange
  const inFlight=useRef(false),host=useRef<HTMLDivElement>(null);
  const today=indiaDateKey(),[from,setFrom]=useState(today.slice(0,8)+'01'),[to,setTo]=useState(today),[tab,setTab]=useState('team'),[q,setQ]=useState(''),[side,setSide]=useState('All'),[status,setStatus]=useState('All'),[warehouse,setWarehouse]=useState(''),[person,setPerson]=useState(''),[page,setPage]=useState(1),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const loader=useRef(onLoadRange||onLiveRefresh);loader.current=onLoadRange||onLiveRefresh;
- async function load(){if(!from||!to||from>to){setError('Choose a valid date range.');return;}setError('');if(!loader.current||inFlight.current)return;inFlight.current=true;setBusy(true);try{await loader.current({fromDate:from,toDate:to});setAsOf(new Date().toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata'}));}catch{setError('Analysis could not refresh. Retry.');}finally{inFlight.current=false;setBusy(false);}}
+ async function load(background=false){if(!from||!to||from>to){setError('Choose a valid date range.');return;}setError('');if(!loader.current||inFlight.current)return;inFlight.current=true;if(!background)setBusy(true);try{await loader.current({fromDate:from,toDate:to});setAsOf(new Date().toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata'}));}catch{setError('Analysis could not refresh. Retry.');}finally{inFlight.current=false;setBusy(false);}}
  useEffect(()=>{void load();},[from,to]);
  const refreshRef=useRef(load);refreshRef.current=load;
- useEffect(()=>{if(!live)return;const timer=window.setInterval(()=>{if(document.visibilityState==='visible'&&!host.current?.closest('[hidden]'))void refreshRef.current();},15000);return()=>window.clearInterval(timer);},[live]);
+ useEffect(()=>{if(!live)return;const timer=window.setInterval(()=>{if(document.visibilityState==='visible'&&!host.current?.closest('[hidden]'))void refreshRef.current(true);},15000);return()=>window.clearInterval(timer);},[live]);
  function preset(value:string){setMode(value);const end=indiaDateKey(),d=new Date(end+'T00:00:00Z');if(value==='history')d.setUTCFullYear(1900,0,1);else if(value==='weekly')d.setUTCDate(d.getUTCDate()-6);else if(value==='monthly')d.setUTCDate(1);setFrom(d.toISOString().slice(0,10));setTo(end);}
 
  const inRange=(at:string)=>indiaDateKey(at)>=from&&indiaDateKey(at)<=to;

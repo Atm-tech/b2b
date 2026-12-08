@@ -1582,8 +1582,8 @@ body.so-viewport-locked .sales-catalog textarea {
   min-height: 46px;
   border: 0;
   border-radius: 999px;
-  background: rgba(226, 232, 240, 0.94);
-  color: #fff;
+  background: #e2e8f0;
+  color: #243e53;
   font-size: 1rem;
   font-weight: 900;
   letter-spacing: 0.04em;

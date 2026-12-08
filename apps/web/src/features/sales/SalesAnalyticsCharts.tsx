@@ -11,7 +11,7 @@ export function SalesAnalyticsCharts({orders,team,onPerson,personal=false}:{orde
  const dates=new Map<string,number>();for(const order of active){const date=new Date(order.createdAt).toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'});dates.set(date,(dates.get(date)||0)+order.totalAmount);}
  const daily=[...dates].sort(([a],[b])=>a.localeCompare(b)).slice(-31),dailyMax=Math.max(1,...daily.map(([,value])=>value));
  const statusGroups=new Map<string,typeof orders>();for(const order of orders){const key=order.cartId||order.id;statusGroups.set(key,[...(statusGroups.get(key)||[]),order]);}
- const statuses=[{label:'Open',value:0,color:'#169e94'},{label:'Delivered / Closed',value:0,color:'#477bb8'},{label:'Cancelled',value:0,color:'#d68b40'}];
+ const statuses=[{label:'Open',value:0,color:'#d18a12'},{label:'Delivered / Closed',value:0,color:'#159867'},{label:'Cancelled',value:0,color:'#df425b'}];
  for(const lines of statusGroups.values()){if(lines.every(row=>row.status==='Cancelled'))statuses[2].value++;else if(lines.filter(row=>row.status!=='Cancelled').every(row=>row.status==='Delivered'||row.status==='Closed'))statuses[1].value++;else statuses[0].value++;}
  const total=statuses.reduce((n,row)=>n+row.value,0);let offset=0;
  return <div className="sales-analytics-charts">

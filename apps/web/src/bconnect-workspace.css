@@ -315,3 +315,14 @@
 .workflow-match-choice { display:grid; flex:1 1 0; min-width:0; gap:5px; border:0; background:transparent; color:#20483c; padding:8px; text-align:left; border-radius:8px; cursor:pointer; }
 .workflow-match-choice:hover,.workflow-match-choice:focus-visible { background:#edf7f2; }.workflow-match-choice strong { font-size:13px; }.workflow-match-choice .copy-order-number { font-size:12px; }.workflow-match-choice small { font-size:11px; color:#617a70; }
 .workflow-search-matches > p { font-size:12px; padding:8px; }
+
+/* Keep command headings readable over their coloured banners. */
+.app-shell .content-shell .order-command-header h2 { color: #fff; }
+.app-shell .content-shell .date-filter-pill:not(.active) { color: #243e53; background: #e2e8f0; }
+.app-shell .content-shell .date-filter-pill.active { color: #fff; background: #087e7e; }
+.app-shell .content-shell .date-filter-pill:hover { box-shadow: inset 0 0 0 2px #087e7e; }
+.app-shell .content-shell .date-filter-pill:focus-visible { outline: 3px solid #087e7e; outline-offset: 3px; }
+.sales-chart figcaption .analytics-change { padding: 4px 9px; border-radius: 999px; font-weight: 700; }
+.sales-chart figcaption .analytics-change.positive { color: #11613e; background: #d5f5e3; }
+.sales-chart figcaption .analytics-change.negative { color: #a32432; background: #ffe1e5; }
+.sales-chart figcaption .analytics-change.neutral { color: #324e68; background: #e2ebf4; }
