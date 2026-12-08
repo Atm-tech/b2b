@@ -1,3 +1,4 @@
+import {startBillCamera,decodeBillQrImage} from './billCamera';
 import {isNativeApp,shareNativeFile} from "./nativeRuntime";
 import {installWorkflowChannels,selectWorkflowInApp as selectChannelInApp} from "./workflowChannel";
 import { isAssignedOperationsTask,isManagedSalesAccount, isSalesTeamManager } from "@aapoorti-b2b/domain";
@@ -2970,161 +2971,16 @@ export function OrderStatusOverlay({
   </div>;
 }
 
-export function QrScanOverlay({
-  onClose,
-  onScan
-}: {
-  onClose: () => void;
-  onScan: (target: OrderQrTarget) => void;
-}) {
-  const [manualValue, setManualValue] = useState("");
-  const [error, setError] = useFeedbackState("error");
-  const [cameraReady, setCameraReady] = useState(false);
-  const [cameraStarting, setCameraStarting] = useState(false);
-  const [scannerMode, setScannerMode] = useState<"camera" | "manual">("camera");
-  const videoRef = useRef<HTMLVideoElement | null>(null);
-  const streamRef = useRef<MediaStream | null>(null);
-  const detectingRef = useRef(false);
-  const barcodeDetectorAvailable = typeof window !== "undefined" && "BarcodeDetector" in window;
-  const cameraAvailable = typeof navigator !== "undefined" && Boolean(navigator.mediaDevices?.getUserMedia);
-
-  function stopCamera() {
-    streamRef.current?.getTracks().forEach((track) => track.stop());
-    streamRef.current = null;
-    if (videoRef.current) {
-      videoRef.current.srcObject = null;
-    }
-    setCameraReady(false);
-    setCameraStarting(false);
-  }
-
-  async function openFromValue(value: string) {
-    const parsed = parseOrderQrValue(value);
-    if (!parsed) {
-      setError("QR not recognized. Paste the Aapoorti link or scan a valid PO/SO QR.");
-      return;
-    }
-    setError("");
-    onScan(parsed);
-  }
-
-  useEffect(() => {
-    if (scannerMode !== "camera" || !barcodeDetectorAvailable || !cameraAvailable) return;
-    let active = true;
-    async function startCamera() {
-      setCameraStarting(true);
-      setError("");
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: "environment" } },
-          audio: false
-        });
-        if (!active) {
-          stream.getTracks().forEach((track) => track.stop());
-          return;
-        }
-        streamRef.current = stream;
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream;
-          await videoRef.current.play().catch(() => undefined);
-        }
-        setCameraReady(true);
-      } catch {
-        setError("Camera access failed. Allow camera permission or use manual input below.");
-        setScannerMode("manual");
-      } finally {
-        if (active) setCameraStarting(false);
-      }
-    }
-    void startCamera();
-    return () => {
-      active = false;
-      stopCamera();
-    };
-  }, [scannerMode, barcodeDetectorAvailable, cameraAvailable]);
-
-  useEffect(() => {
-    if (scannerMode !== "camera" || !cameraReady || !barcodeDetectorAvailable || !videoRef.current) return;
-    const Detector = (window as Window & { BarcodeDetector?: new (options?: { formats?: string[] }) => { detect: (source: ImageBitmapSource) => Promise<Array<{ rawValue?: string }>> } }).BarcodeDetector;
-    if (!Detector) return;
-    const detector = new Detector({ formats: ["qr_code"] });
-    const interval = window.setInterval(() => {
-      if (!videoRef.current || detectingRef.current || videoRef.current.readyState < 2) return;
-      detectingRef.current = true;
-      void detector.detect(videoRef.current).then((matches) => {
-        const value = matches[0]?.rawValue || "";
-        if (value) {
-          stopCamera();
-          void openFromValue(value);
-        }
-      }).catch(() => undefined).finally(() => {
-        detectingRef.current = false;
-      });
-    }, 500);
-    return () => window.clearInterval(interval);
-  }, [scannerMode, cameraReady, barcodeDetectorAvailable]);
-
-  useEffect(() => () => {
-    stopCamera();
-  }, []);
-
-  async function handleFile(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    if (!barcodeDetectorAvailable) {
-      setError("Camera QR decode is not available on this browser. Open the QR link directly or paste it below.");
-      return;
-    }
-    try {
-      const Detector = (window as Window & { BarcodeDetector?: new (options?: { formats?: string[] }) => { detect: (source: ImageBitmapSource) => Promise<Array<{ rawValue?: string }>> } }).BarcodeDetector;
-      if (!Detector) return;
-      const bitmap = await createImageBitmap(file);
-      const detector = new Detector({ formats: ["qr_code"] });
-      const matches = await detector.detect(bitmap);
-      const value = matches[0]?.rawValue || "";
-      await openFromValue(value);
-    } catch {
-      setError("Unable to read QR from image. Try a clearer scan or paste the link manually.");
-    } finally {
-      event.target.value = "";
-    }
-  }
-
-  return <div className="cart-overlay" onClick={onClose}>
-    <div className="cart-sheet qr-scan-sheet" onClick={(e) => e.stopPropagation()}>
-      <div className="cart-head">
-        <div>
-          <h3>Scan order QR</h3>
-          <p>Open PO or SO status and jump to the current action page.</p>
-        </div>
-        <button type="button" className="ghost-button" onClick={onClose}>Close</button>
-      </div>
-      {barcodeDetectorAvailable && cameraAvailable ? <div className="summary-switch-bar">
-        <button className={scannerMode === "camera" ? "tab-button active" : "tab-button"} type="button" onClick={() => setScannerMode("camera")}>Live camera</button>
-        <button className={scannerMode === "manual" ? "tab-button active" : "tab-button"} type="button" onClick={() => { stopCamera(); setScannerMode("manual"); }}>Manual</button>
-      </div> : null}
-      <div className="form-grid">
-        {scannerMode === "camera" && barcodeDetectorAvailable && cameraAvailable ? <div className="wide-field qr-camera-panel">
-          <div className="qr-camera-frame">
-            <video ref={videoRef} className="qr-camera-video" playsInline muted />
-            {!cameraReady ? <div className="qr-camera-overlay">{cameraStarting ? "Starting camera..." : "Waiting for camera..."}</div> : null}
-          </div>
-          <p className="small-label">Point the QR inside the frame. It will open automatically after detection.</p>
-        </div> : null}
-        <label className="wide-field">Paste QR link or code
-          <input value={manualValue} onChange={(e) => setManualValue(e.target.value)} placeholder="https://... or AAPOORTI|Sales|SO-123" />
-        </label>
-        <div className="payment-card-actions wide-field bconnect-form-actions">
-          <button className="primary-button" type="button" onClick={() => void openFromValue(manualValue)}>Open status</button>
-        </div>
-        <label className="wide-field">Scan from image
-          <input type="file" accept="image/*" capture="environment" onChange={handleFile} />
-        </label>
-        {!barcodeDetectorAvailable || !cameraAvailable ? <p className="message success wide-field">Live in-app camera scanning is unavailable on this browser. Use image scan, paste the link, or open the QR in your phone camera.</p> : null}
-        {error ? <p className="message error wide-field">{error}</p> : null}
-      </div>
-    </div>
-  </div>;
+export function QrScanOverlay({onClose,onScan}:{onClose:()=>void;onScan:(target:OrderQrTarget)=>void}){
+ const [manualValue,setManualValue]=useState(''),[error,setError]=useState(''),[cameraReady,setCameraReady]=useState(false),[cameraStarting,setCameraStarting]=useState(false),[scannerMode,setScannerMode]=useState<'camera'|'manual'>('camera'),[attempt,setAttempt]=useState(0),[imageBusy,setImageBusy]=useState(false);
+ const videoRef=useRef<HTMLVideoElement|null>(null),stopRef=useRef<()=>void>(()=>{}),scan=useRef(onScan),alive=useRef(true);scan.current=onScan;
+ useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
+ function openFromValue(value:string){const parsed=parseOrderQrValue(value);if(!parsed){setError('QR not recognized. Scan a B CONNECT PO / SO QR or paste its link.');return false;}stopRef.current();setError('');scan.current(parsed);return true;}
+ const accept=useRef(openFromValue);accept.current=openFromValue;
+ useEffect(()=>{if(scannerMode!=='camera')return;const video=videoRef.current;if(!video)return;let active=true;setCameraReady(false);setCameraStarting(true);setError('');const stop=startBillCamera(video,value=>active&&accept.current(value),()=>{if(active){setCameraReady(true);setCameraStarting(false);}},message=>{if(active){setError(message);setCameraReady(false);setCameraStarting(false);}});stopRef.current=stop;return()=>{active=false;stop();};},[scannerMode,attempt]);
+ useEffect(()=>{const previous=document.activeElement;const key=(e:KeyboardEvent)=>{if(e.key==='Escape')onClose();};document.addEventListener('keydown',key);return()=>{document.removeEventListener('keydown',key);if(previous instanceof HTMLElement)previous.focus();};},[onClose]);
+ async function handleFile(event:ChangeEvent<HTMLInputElement>){const input=event.currentTarget,file=input.files?.[0];if(!file)return;stopRef.current();setScannerMode('manual');setImageBusy(true);setError('');try{const value=await decodeBillQrImage(file);if(alive.current)openFromValue(value);}catch{if(alive.current)setError('No readable QR found in this image. Try a clear, well-lit photo of the complete bill QR, or paste its link.');}finally{input.value='';if(alive.current)setImageBusy(false);}}
+ return <div className="cart-overlay" onClick={onClose}><section className="cart-sheet qr-scan-sheet" role="dialog" aria-modal="true" aria-label="Scan bill QR" onClick={e=>e.stopPropagation()}><div className="cart-head"><div><h3>Scan bill QR</h3><p>Point the camera at a PO / SO QR to open your next step.</p></div><button autoFocus type="button" className="ghost-button" onClick={onClose}>Close</button></div><div className="summary-switch-bar"><button type="button" className={scannerMode==='camera'?'tab-button active':'tab-button'} onClick={()=>{setScannerMode('camera');setAttempt(n=>n+1);}}>Live camera</button><button type="button" className={scannerMode==='manual'?'tab-button active':'tab-button'} onClick={()=>{stopRef.current();setScannerMode('manual');}}>Manual / image</button></div><div className="form-grid">{scannerMode==='camera'&&<div className="wide-field qr-camera-panel"><div className="qr-camera-frame"><video ref={videoRef} className="qr-camera-video" playsInline muted autoPlay/>{!cameraReady&&<div className="qr-camera-overlay" role="status">{cameraStarting?'Starting camera...':'Camera not started'}</div>}</div><p className="small-label">Allow camera access when your browser asks. QR images stay on this device.</p>{!cameraStarting&&<button type="button" className="ghost-button" onClick={()=>setAttempt(n=>n+1)}>Try camera again</button>}</div>}{error&&<p className="message error wide-field" role="alert">{error}</p>}<label className="wide-field">Paste QR link or code<input value={manualValue} onChange={e=>setManualValue(e.target.value)} placeholder="https://... or AAPOORTI|Sales|SO-123"/></label><div className="payment-card-actions wide-field bconnect-form-actions"><button type="button" className="primary-button" onClick={()=>openFromValue(manualValue)}>Open status</button></div><label className="wide-field">Scan from image<input type="file" accept="image/*" capture="environment" disabled={imageBusy} onChange={handleFile}/></label>{imageBusy&&<p className="wide-field" role="status">Reading QR image...</p>}</div></section></div>;
 }
 
 export function homeTaskCards(snapshot: AppSnapshot, user: AppUser) {

@@ -10,6 +10,9 @@
     { "source": "/guide/:path*", "destination": "/index.html" }
   ],
   "headers": [
+    { "source": "/service-worker.js", "headers": [
+      { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }
+    ] },
     { "source": "/guide/:path*", "headers": [
       { "key": "X-Robots-Tag", "value": "noindex, nofollow, noarchive" },
       { "key": "Referrer-Policy", "value": "no-referrer" },

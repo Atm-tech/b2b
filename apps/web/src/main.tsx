@@ -29,7 +29,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
 
 if (!isNativeApp()&&"serviceWorker" in navigator) {
   window.addEventListener("load", () => {
-    void navigator.serviceWorker.register("/service-worker.js");
+    void navigator.serviceWorker.register("/service-worker.js",{updateViaCache:"none"}).then(registration=>registration.update()).catch(()=>{});
   });
 }
 import "./uat.css";
