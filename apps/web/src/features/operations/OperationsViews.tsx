@@ -266,6 +266,7 @@ export function WarehouseOperationsView({
 }
 
 export function WarehouseOperationsViewV2({
+  billFocus,
   snapshot,
   currentUser,
   onUploadProof,
@@ -281,6 +282,7 @@ export function WarehouseOperationsViewV2({
   canManageDeliveryTagging = false,
   canManageWarehouseChecks = true
 }: {
+  billFocus?:{id:string;side:"Sales"|"Purchase";step?:string};
   snapshot: AppSnapshot;
   currentUser: AppUser;
   onUploadProof: (file: File) => Promise<unknown>;
@@ -364,6 +366,8 @@ export function WarehouseOperationsViewV2({
           ? "planned"
           : "check"
   ));
+  useEffect(()=>{if(!billFocus)return;setActiveTab(billFocus.side==='Purchase'?'in':'out');if(billFocus.side==='Purchase'&&['pickup','dealer','receive','planned','completed'].includes(billFocus.step||''))setInboundStep(billFocus.step as typeof inboundStep);if(billFocus.side==='Sales'&&['check','self','tag','bundle','planned','completed'].includes(billFocus.step||''))setOutboundStep(billFocus.step as typeof outboundStep);setExpandedReceive(v=>({...v,[billFocus.id]:true}));setExpandedSend(v=>({...v,[billFocus.id]:true}));},[billFocus?.id,billFocus?.side,billFocus?.step]);
+
   const [incomingDrafts, setIncomingDrafts] = useState<Record<string, { actualMrp?:string;receivedQuantity: string; actualWeightKg: string; containerWeightKg: string; weighingProofName: string; cashProofName: string; note: string }>>({});
   const [outgoingDrafts, setOutgoingDrafts] = useState<Record<string, { containerWeightKg: string; weighingProofName: string; assignedTo: string }>>({});
   const [receiveSummaryDrafts, setReceiveSummaryDrafts] = useState<Record<string, { proofName: string }>>({});
@@ -402,10 +406,11 @@ export function WarehouseOperationsViewV2({
   const consignmentById = new Map(snapshot.deliveryConsignments.map((item) => [item.id, item]));
 
   useEffect(() => {
+    if(billFocus){setActiveTab(billFocus.side==='Purchase'?'in':'out');return;}
     if (screen === "in") setActiveTab("in");
     else if (screen === "out") setActiveTab("out");
     else setActiveTab("home");
-  }, [screen]);
+  }, [screen,billFocus?.id,billFocus?.side]);
   useEffect(() => {
     writeStoredJson(persistKey, {
       activeTab,
@@ -482,9 +487,9 @@ export function WarehouseOperationsViewV2({
     : inboundDatePreset === "yesterday"
       ? { fromDate: yesterdayDate, toDate: yesterdayDate }
       : normalizeDateRange(inboundFromDate, inboundToDate);
-  const inboundGroupMatchesDate = (group: PurchaseGroup) => dateKeyInRange(indiaDateKey(new Date(groupDate(group))), activeInboundRange.fromDate, activeInboundRange.toDate);
+  const inboundGroupMatchesDate = (group: PurchaseGroup) => Boolean(billFocus) || dateKeyInRange(indiaDateKey(new Date(groupDate(group))), activeInboundRange.fromDate, activeInboundRange.toDate);
   const inboundTaskMatchesDate = (groups: PurchaseGroup[]) => groups.some((group) => inboundGroupMatchesDate(group));
-  const salesGroupMatchesDate = (group: SalesGroup) => dateKeyInRange(indiaDateKey(new Date(groupNewestCreatedAt(group.lines))), activeInboundRange.fromDate, activeInboundRange.toDate);
+  const salesGroupMatchesDate = (group: SalesGroup) => Boolean(billFocus) || dateKeyInRange(indiaDateKey(new Date(groupNewestCreatedAt(group.lines))), activeInboundRange.fromDate, activeInboundRange.toDate);
 
   function groupTotal(group: PurchaseGroup) {
     return group.lines.reduce((sum, line) => sum + line.totalAmount, 0);
@@ -571,7 +576,7 @@ export function WarehouseOperationsViewV2({
     .filter((item): item is { task: DeliveryTask; consignment: DeliveryConsignment } => Boolean(item.consignment));
   const outboundTaskMatchesDate = (task: DeliveryTask) => task.routeStops.some((stop) => {
     const createdAt = snapshot.salesOrders.find((order) => orderPublicId(order) === stop.orderId)?.createdAt;
-    return Boolean(createdAt) && dateKeyInRange(indiaDateKey(createdAt), activeInboundRange.fromDate, activeInboundRange.toDate);
+    return Boolean(billFocus) || Boolean(createdAt) && dateKeyInRange(indiaDateKey(createdAt), activeInboundRange.fromDate, activeInboundRange.toDate);
   });
   const activeOutboundDockets = outboundTaskDockets
     .filter((item) => item.task.status !== "Planned" && item.task.status !== "Delivered")
@@ -691,7 +696,7 @@ export function WarehouseOperationsViewV2({
         ? "inbound-completed"
       : "warehouse-inbound";
 
-  const completedDateControls = <>
+  const completedDateControls = billFocus?<p className="message success">Scanned bill: all recorded dates are included.</p>:<>
     <div className="date-filter-strip">
       <button className={inboundDatePreset === "today" ? "date-filter-pill active" : "date-filter-pill"} type="button" onClick={() => { setInboundDatePreset("today"); setInboundFromDate(todayDate); setInboundToDate(todayDate); }}>Today</button>
       <button className={inboundDatePreset === "yesterday" ? "date-filter-pill active" : "date-filter-pill"} type="button" onClick={() => { setInboundDatePreset("yesterday"); setInboundFromDate(yesterdayDate); setInboundToDate(yesterdayDate); }}>Yesterday</button>

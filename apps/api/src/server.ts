@@ -1,3 +1,4 @@
+import {createBillQrRouter} from './bill-qr.js';
 import {analystReadOnly} from './analyst-access.js';
 import {initialPasswordBoundary,createInitialPasswordRouter} from './initial-password-routes.js';
 import {createStockV2Router} from './stock-v2-routes.js';
@@ -402,6 +403,8 @@ app.post("/auth/logout", async (req, res) => wrap(res, async () => {
   }
   return { ok: true };
 }));
+
+app.use('/bill-qr',createBillQrRouter({getUser:getUserBySessionToken,transaction:executeDatabaseReadTransaction}));
 
 app.get("/snapshot", async (req, res) => {
   try {

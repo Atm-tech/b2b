@@ -644,3 +644,5 @@ export * from "./owner.js";
 export * from "./stock-pricing.js";
 
 export {salesComparisonRanges} from "./sales-comparison.js";
+
+export * from './bill-qr.js';
