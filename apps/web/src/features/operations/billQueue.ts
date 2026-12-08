@@ -1,6 +1,7 @@
 export type BillQueueLine={id:string;cartId?:string;createdAt:string;shopName?:string;supplierName?:string;quantity?:number;quantityOrdered?:number;totalAmount:number};
 export type BillQueueSort='oldest'|'newest'|'party'|'amount'|'quantity';
-export function billQueueDate(value:string){return new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(value));}
+const queueDateFormat=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'});
+export function billQueueDate(value:string){return queueDateFormat.format(new Date(value));}
 export function matchesBillQueue(lines:BillQueueLine[],filter:{search:string;from:string;to:string}){
  const words=filter.search.trim().toLowerCase().split(/\s+/).filter(Boolean),text=lines.map(l=>[l.id,l.cartId,l.shopName,l.supplierName].filter(Boolean).join(' ')).join(' ').toLowerCase();
  const date=lines.map(l=>billQueueDate(l.createdAt)).sort().at(-1)||'';
