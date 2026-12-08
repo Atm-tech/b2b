@@ -1559,6 +1559,7 @@ export async function getSnapshot(currentUser?: Pick<AppUser, "role" | "roles"> 
   const visibleOrderIds = new Set([...visiblePurchaseOrders, ...visibleSalesOrders].map((item) => item.id));
   const visibleCartIds = new Set([...visiblePurchaseOrders, ...visibleSalesOrders].map((item) => item.cartId).filter(Boolean) as string[]);
   const linksToVisibleOrder = (linkedOrderId: string) => visibleOrderIds.has(linkedOrderId) || visibleCartIds.has(linkedOrderId);
+  const analystPeriod=!!currentUser&&[currentUser.role,...currentUser.roles||[]].includes('Data Analyst');
   let snapshotWithoutMetrics = {
     settings,
     users,
@@ -1570,12 +1571,12 @@ export async function getSnapshot(currentUser?: Pick<AppUser, "role" | "roles"> 
     purchaseReturns,
     salesReturns,
     probationarySales,
-    payments: payments.filter((item) => linksToVisibleOrder(item.linkedOrderId)),
+    payments: payments.filter((item) => linksToVisibleOrder(item.linkedOrderId)||(analystPeriod&&includesOrderDate(item.createdAt))),
     receiptChecks,
     inventoryLots,
     stockSummary,
     ledgerEntries: ledgerEntries.filter((item) => linksToVisibleOrder(item.linkedOrderId)),
-    deliveryTasks: deliveryTasks.filter((item) => item.linkedOrderIds.some((id) => linksToVisibleOrder(id))),
+    deliveryTasks: deliveryTasks.filter((item) => item.linkedOrderIds.some((id) => linksToVisibleOrder(id))||(analystPeriod&&includesOrderDate(item.createdAt))),
     deliveryDockets,
     deliveryConsignments,
     goodsWarrants,

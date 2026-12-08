@@ -27,7 +27,7 @@ import type {State,Editor} from './types';
 
 export const sharedStockPages=['Sales','SalesOrders','PurchaseOrders','Purchases','Returns','Stock','Payments','Ledger','Analytics','Pending','Parties','CurrentDelivery','NewAssignment','Receipts','Dispatch','Catalog','Special prices','ErrorLog','Notes','Reports','PurchaseReturns'];
 type Result={state:State;revision:number};
-type Props={data:Result;shared?:AppSnapshot;user:AppUser;token:string;warehouse:string;editor:Editor;setEditor:(editor:Editor)=>void;mutate:(action:string,payload:unknown)=>Promise<Result>;refresh:()=>Promise<void>};
+type Props={data:Result;shared?:AppSnapshot;user:AppUser;token:string;warehouse:string;editor:Editor;setEditor:(editor:Editor)=>void;mutate:(action:string,payload:unknown)=>Promise<Result>;refresh:()=>Promise<void>;liveRefresh?:()=>Promise<void>};
 export function LegacyStockPages(props:Props){
  const {user,token,warehouse,editor,setEditor,mutate:mutateServer,refresh}=props;
  const [bulkFile,setBulkFile]=useState<File|null>(null),[reportSide,setReportSide]=useState<'Sales'|'Purchase'>('Sales');
@@ -89,7 +89,7 @@ export function LegacyStockPages(props:Props){
  async function warehouseUpdate(id:string,body:any){const o=orderFor(id),workClaimId=claims.current.get(o.id)||await claim(o.id);if(body.status==='Ready for Dispatch'){await mutate('order-ready',{orderId:o.id,workClaimId});}else{const lines=o.lines.filter(l=>(l.id===id||o.id===id)&&l.quantity>l.fulfilled+l.cancelled).map(l=>({lineId:l.id,quantity:l.quantity-l.fulfilled-l.cancelled}));await mutate('dispatch',{orderId:o.id,reference:'DSP-'+crypto.randomUUID(),workClaimId,lines});}return true;}
  async function createTask(body:any){await mutate('delivery-task',{...body,linkedOrderIds:(body.linkedOrderIds||[body.linkedOrderId]).map((id:string)=>current.current.data.state.orders.some(o=>o.id===id||o.lines.some(l=>l.id===id))?orderFor(id).id:id)});return true;}
  let page;
- if(editor.module==='Overview'&&[user.role,...user.roles].includes('Data Analyst'))page=<AnalystWorkspace snapshot={snapshot} workspace="New" claims={props.data.state.workClaims} events={props.data.state.movements.filter(m=>m.kind==='Receipt'||m.kind==='Dispatch').map(m=>({actorId:m.actor||0,kind:m.kind as 'Receipt'|'Dispatch',reference:m.reference,quantity:Math.abs(m.quantity),at:m.createdAt,warehouseId:warehouse}))}/>;
+ if(editor.module==='Overview'&&[user.role,...user.roles].includes('Data Analyst'))page=<AnalystWorkspace snapshot={snapshot} workspace="New" onLiveRefresh={props.liveRefresh||refresh} claims={props.data.state.workClaims} events={props.data.state.movements.filter(m=>m.kind==='Receipt'||m.kind==='Dispatch').map(m=>({actorId:m.actor||0,kind:m.kind as 'Receipt'|'Dispatch',reference:m.reference,quantity:Math.abs(m.quantity),at:m.createdAt,warehouseId:warehouse}))}/>;
  else if(editor.module==='Overview')page=<>{!isSalesTeamManager(user)&&<div className="personal-home-analytics"><SalesAnalyticsPage snapshot={snapshot} user={user} token={token} compact/></div>}<SalesTeamDashboard snapshot={snapshot} user={user} onDateRange={()=>void refresh()}/></>;
  else if(['Sales','Purchases'].includes(editor.module)){
   const purchase=editor.module==='Purchases',cartId=editor.values.cartId||fallbackCart.current,requests=cartRequests;

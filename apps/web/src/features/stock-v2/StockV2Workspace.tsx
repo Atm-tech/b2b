@@ -23,7 +23,7 @@ export function StockV2Workspace({user,token,editor,setEditor,warehouse,setWareh
  const config={headers:{authorization:`Bearer ${token}`}};
  const message=(e:any)=>String(e.response?.data?.message||e.message||'Unable to complete this action.');
  useEffect(()=>{let live=true;api.get('/stock-v2/warehouses',config).then(r=>{if(live){setWarehouses(r.data);if(!warehouse&&r.data[0])setWarehouse(r.data[0].id);}}).catch(e=>{if(live)setError(message(e));});return()=>{live=false;};},[token,user.id]);
- async function refresh(){const w=warehouse,n=++requestId.current;if(!w)return;setError('');try{const r=await api.get(`/stock-v2/${encodeURIComponent(w)}`,config);if(scope.current===w&&n===requestId.current)setData(current=>current&&current.revision>r.data.revision?current:r.data);}catch(e){if(scope.current===w)setError(message(e));}}
+ async function refresh(strict=false){const w=warehouse,n=++requestId.current;if(!w)return;setError('');try{const r=await api.get(`/stock-v2/${encodeURIComponent(w)}`,config);if(scope.current===w&&n===requestId.current)setData(current=>current&&current.revision>r.data.revision?current:r.data);}catch(e){if(scope.current===w)setError(message(e));if(strict)throw e;}}
  useEffect(()=>{setData(null);void refresh();return()=>{requestId.current++;};},[warehouse,token]);
  useEffect(()=>{const t=window.setInterval(()=>{if(document.visibilityState==='visible')void refresh();},30000);return()=>window.clearInterval(t);},[warehouse,token]);
  const s=data?.state,v=editor.values,rows=editor.lines;
@@ -94,7 +94,7 @@ export function StockV2Workspace({user,token,editor,setEditor,warehouse,setWareh
  {error&&sharedStockPages.includes(editor.module)&&<p className="message error" role="alert">{error}</p>}
  {notice&&sharedStockPages.includes(editor.module)&&<p className="message success" role="status">{notice}</p>}
  {editor.module==='Overview'&&<FeatureCatalogue views={navigation.entries.map(entry=>entry.view)} user={user} onOpen={view=>{const entry=navigation.entries.find(entry=>entry.view===view);if(entry)open(entry.module);}}/>}
- {s&&data&&(personalHome||sharedStockPages.includes(editor.module))&&editor.action!=='stock-tools'?<LegacyStockPages key={warehouse+':'+editor.module} data={data} shared={sharedSnapshot} user={user} token={token} warehouse={warehouse} editor={editor} setEditor={setEditor} mutate={mutate} refresh={refresh}/>:<>
+ {s&&data&&(personalHome||sharedStockPages.includes(editor.module))&&editor.action!=='stock-tools'?<LegacyStockPages key={warehouse+':'+editor.module} data={data} shared={sharedSnapshot} user={user} token={token} warehouse={warehouse} editor={editor} setEditor={setEditor} mutate={mutate} refresh={refresh} liveRefresh={()=>refresh(true)}/>:<>
  <section className="panel v2-module-panel" aria-label={editor.module==='Overview'?'Stock summary':label(editor.module)}>
  {editor.action==='stock-tools'&&<button type="button" className="ghost-button" onClick={()=>setEditor({...editor,action:''})}>Back to {label(editor.module)}</button>}
  <div className="section-head"><div><span className="eyebrow">B CONNECT &middot; Stock controlled</span><h2>{editor.module==='Overview'?'Stock summary':label(editor.module)}</h2></div>{s&&<small>{s.variants.length} variants | {s.stock.reduce((n,t)=>n+t.onHand,0).toLocaleString('en-IN')} units on hand</small>}</div>
