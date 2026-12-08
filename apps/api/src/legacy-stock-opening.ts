@@ -28,8 +28,11 @@ type Db={query:(sql:string,args?:any[])=>Promise<{rows:any[]}>};
 export async function importLegacyOpening(db:Db,warehouse:string,expectedHash:string,apply=false){
  await db.query('SELECT pg_advisory_xact_lock(48291018)');
  await db.query('LOCK TABLE products,inventory_lots IN SHARE ROW EXCLUSIVE MODE');
+ await db.query('CREATE TABLE IF NOT EXISTS legacy_stock_history_orders(order_id TEXT PRIMARY KEY,warehouse_id TEXT NOT NULL,product_sku TEXT NOT NULL,source_hash TEXT NOT NULL)');
+ await db.query('CREATE TABLE IF NOT EXISTS legacy_stock_baselines(warehouse_id TEXT NOT NULL,product_sku TEXT NOT NULL,cutoff TIMESTAMPTZ NOT NULL,source_hash TEXT NOT NULL,PRIMARY KEY(warehouse_id,product_sku))');
  const marker='legacy-closing:'+warehouse+':'+expectedHash;
- if((await db.query('SELECT value_json FROM settings WHERE key=$1',[marker])).rows.length)return {alreadyApplied:true};
+ const previous=(await db.query('SELECT value_json FROM settings WHERE key=$1',[marker])).rows[0]?.value_json;
+ if(previous){if(apply)await setBaseline(db,warehouse,expectedHash,previous);return {alreadyApplied:true};}
  const state=(await db.query('SELECT state FROM stock_v2_workspaces WHERE warehouse_id=$1 FOR UPDATE',[warehouse])).rows[0]?.state as StockV2;
  if(!state||state.opening?.sourceSha256!==expectedHash)throw Error('Opening file fingerprint differs from the approved source.');
  const products=(await db.query('SELECT * FROM products')).rows as Product[];
@@ -53,5 +56,17 @@ export async function importLegacyOpening(db:Db,warehouse:string,expectedHash:st
  const actual=(await db.query('SELECT product_sku,SUM(quantity_available+quantity_reserved+quantity_blocked) quantity FROM inventory_lots WHERE warehouse_id=$1 AND product_sku=ANY($2::text[]) GROUP BY product_sku',[warehouse,plan.rows.map(r=>r.sku)])).rows;
  if(plan.rows.some(row=>Math.abs(Number(actual.find(r=>r.product_sku===row.sku)?.quantity||0)-row.quantity)>0.000001))throw Error('Post-import stock reconciliation failed.');
  await db.query('INSERT INTO settings(key,value_json) VALUES($1,$2::jsonb)',[marker,JSON.stringify(audit)]);
+ await setBaseline(db,warehouse,expectedHash,audit);
  return {...summary,applied:true};
+}
+
+async function setBaseline(db:Db,warehouse:string,hash:string,audit:any){
+ if(audit.source?.sourceSha256!==hash||!Number.isFinite(Date.parse(audit.source?.cutoff))||!Array.isArray(audit.mapping))throw Error('Closing baseline audit is invalid.');
+ await db.query(`INSERT INTO legacy_stock_baselines(warehouse_id,product_sku,cutoff,source_hash) SELECT $2,x.sku,$3::timestamptz,$4 FROM jsonb_to_recordset($1::jsonb) AS x(sku text) ON CONFLICT(warehouse_id,product_sku) DO NOTHING`,[JSON.stringify(audit.mapping),warehouse,audit.source.cutoff,hash]);
+ const historyMarker='legacy-closing:'+warehouse+':'+hash+':reservation-history';
+ if(!(await db.query('SELECT key FROM settings WHERE key=$1',[historyMarker])).rows.length){
+  await db.query(`INSERT INTO legacy_stock_history_orders(order_id,warehouse_id,product_sku,source_hash) SELECT o.id,o.warehouse_id,o.product_sku,$2 FROM sales_orders o JOIN legacy_stock_baselines b ON b.warehouse_id=o.warehouse_id AND b.product_sku=o.product_sku WHERE b.warehouse_id=$1 AND b.source_hash=$2 AND o.created_at<=b.cutoff ON CONFLICT(order_id) DO NOTHING`,[warehouse,hash]);
+  await db.query(`INSERT INTO settings(key,value_json) VALUES($1,jsonb_build_object('capturedAt',NOW(),'sourceHash',$2::text))`,[historyMarker,hash]);
+ }
+
 }

@@ -7,6 +7,8 @@ type Client=Pick<PoolClient,"query">;
 type Actor=Pick<AppUser,"id"|"username"|"role"|"roles">;
 export type ReservationLine={warehouseId:string;productSku:string;quantity:number};
 export async function initializeSalesControls(client:Client|Pool){await client.query(`
+ CREATE TABLE IF NOT EXISTS legacy_stock_history_orders(order_id TEXT PRIMARY KEY,warehouse_id TEXT NOT NULL,product_sku TEXT NOT NULL,source_hash TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS legacy_stock_baselines(warehouse_id TEXT NOT NULL,product_sku TEXT NOT NULL,cutoff TIMESTAMPTZ NOT NULL,source_hash TEXT NOT NULL,PRIMARY KEY(warehouse_id,product_sku));
  CREATE TABLE IF NOT EXISTS sales_cart_holds(id UUID PRIMARY KEY,owner_id BIGINT NOT NULL,lines JSONB NOT NULL DEFAULT '[]',version INTEGER NOT NULL DEFAULT 1,state TEXT NOT NULL DEFAULT 'Draft',expires_at TIMESTAMPTZ NOT NULL DEFAULT NOW()+INTERVAL '30 minutes',order_id TEXT,updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
  CREATE TABLE IF NOT EXISTS sales_control_requests(id UUID PRIMARY KEY,owner_id BIGINT NOT NULL,kind TEXT NOT NULL,target TEXT NOT NULL,payload JSONB NOT NULL,signature TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'Pending',reason TEXT NOT NULL,decided_by BIGINT,decision_note TEXT,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),decided_at TIMESTAMPTZ);
  CREATE TABLE IF NOT EXISTS sales_stock_watches(id UUID PRIMARY KEY,owner_id BIGINT NOT NULL,warehouse_id TEXT NOT NULL,product_sku TEXT NOT NULL,quantity DOUBLE PRECISION NOT NULL,notified BOOLEAN NOT NULL DEFAULT FALSE,UNIQUE(owner_id,warehouse_id,product_sku));
@@ -21,13 +23,13 @@ export function validateReservationLines(value:unknown):ReservationLine[]{
 export async function salesAvailable(c:Client,warehouse:string,sku:string,excludeHold?:string){
  const result=await c.query(`SELECT
  COALESCE((SELECT SUM(quantity_available) FROM inventory_lots WHERE warehouse_id=$1 AND product_sku=$2),0)
- -COALESCE((SELECT SUM(quantity) FROM sales_orders WHERE warehouse_id=$1 AND product_sku=$2 AND status NOT IN ('Out for Delivery','Delivered','Closed','Cancelled')),0)
+ -COALESCE((SELECT SUM(quantity) FROM sales_orders o WHERE warehouse_id=$1 AND product_sku=$2 AND status NOT IN ('Out for Delivery','Delivered','Closed','Cancelled') AND NOT EXISTS(SELECT 1 FROM legacy_stock_history_orders h WHERE h.order_id=o.id)),0)
  -COALESCE((SELECT SUM((line->>'quantity')::double precision) FROM sales_cart_holds h CROSS JOIN LATERAL jsonb_array_elements(h.lines) line WHERE h.state='Draft' AND h.expires_at>NOW() AND ($3::uuid IS NULL OR h.id<>$3) AND line->>'warehouseId'=$1 AND line->>'productSku'=$2),0) AS available`,[warehouse,sku,excludeHold||null]);
  return Math.max(0,Number(result.rows[0].available));
 }
 export async function salesHeldByProduct(c:Client){
  const result=await c.query(`SELECT warehouse_id,product_sku,SUM(quantity) quantity FROM (
- SELECT warehouse_id,product_sku,quantity FROM sales_orders WHERE status NOT IN ('Out for Delivery','Delivered','Closed','Cancelled')
+ SELECT warehouse_id,product_sku,quantity FROM sales_orders o WHERE status NOT IN ('Out for Delivery','Delivered','Closed','Cancelled') AND NOT EXISTS(SELECT 1 FROM legacy_stock_history_orders h WHERE h.order_id=o.id)
  UNION ALL SELECT line->>'warehouseId',line->>'productSku',(line->>'quantity')::double precision FROM sales_cart_holds h CROSS JOIN LATERAL jsonb_array_elements(h.lines) line WHERE h.state='Draft' AND expires_at>NOW()) entries GROUP BY warehouse_id,product_sku`);return result.rows;
 }
 async function event(c:Client,u:Actor,action:string,target:string,payload:unknown){await c.query('INSERT INTO sales_control_events(id,actor_id,actor_username,action,target,payload) VALUES($1,$2,$3,$4,$5,$6)',[randomUUID(),u.id,u.username,action,target,payload]);}
