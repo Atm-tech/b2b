@@ -1,3 +1,4 @@
+import {useScannedBillWork} from './BillActionScope';
 import {useOperationsClient} from '../app/operationsClient';
 import {publishWorkflowState,requestWorkflowPoll,subscribeWorkflowState} from '../app/workflowPolling';
 import {useCallback,useEffect,useRef,useState,type ReactNode} from 'react';
@@ -6,6 +7,7 @@ import {rememberWorkflow,forgetWorkflow,type WorkflowKey,type WorkflowState} fro
 import {notify} from '../app/feedback';
 export function WorkflowItem({kind,id,label,children}:{kind:string;id:string;label?:string;children:ReactNode}){
  const {api}=useOperationsClient();
+ const scanned=useScannedBillWork(id),attempted=useRef('');
  const [state,setState]=useState<WorkflowState|null>(null),[opened,setOpened]=useState<number|null>(null),[busy,setBusy]=useState(false),[reason,setReason]=useState(''),[history,setHistory]=useState<{previous_channel:string;channel:string;version:number;reason:string;actor_name:string;created_at:string}[]|null>(null);
  const key:WorkflowKey={kind,id};const token=window.localStorage.getItem(TOKEN_KEY)||'';
  const surface=useRef<HTMLElement|null>(null),intersects=useRef(true),openedRef=useRef(opened);openedRef.current=opened;
@@ -19,6 +21,8 @@ export function WorkflowItem({kind,id,label,children}:{kind:string;id:string;lab
  },[kind,id,token,apply]);
  useEffect(()=>{const reset=(event:Event)=>{const key=(event as CustomEvent).detail;if(key.kind===kind&&(key.id===id||key.id===state?.id))setOpened(null);};window.addEventListener('workflow-channel-reset',reset);return()=>window.removeEventListener('workflow-channel-reset',reset);},[kind,id,state?.id]);
  async function open(takeover=false){if(busy)return;setBusy(true);try{const {data}=await api.post<WorkflowState>('/workflow-channel/'+(takeover?'takeover':'select'),{...key,channel:'App',version:state?.version,reason},{headers:{authorization:'Bearer '+token}});rememberWorkflow(data);if(takeover)window.dispatchEvent(new window.CustomEvent('workflow-channel-reset',{detail:key}));publishWorkflowState({...data,whatsappUrl:state?.whatsappUrl},token);setState({...data,whatsappUrl:state?.whatsappUrl});setOpened(data.version);setReason('');notify(takeover?'Taken over in App. Recheck the saved work before continuing.':'Opened in App.','success');}catch(e:any){notify(e.response?.data?.message||e.message||'Unable to open work.','error');void load().catch(()=>{});}finally{setBusy(false);}}
+ useEffect(()=>{if(!scanned||!state||state.channel||busy)return;const key=kind+'|'+id+'|'+state.version;if(attempted.current===key)return;attempted.current=key;void open();},[scanned,state?.channel,state?.version,busy,kind,id]);
+ useEffect(()=>{if(scanned&&opened!==null)surface.current?.scrollIntoView?.({block:'center',behavior:'smooth'});},[scanned,opened]);
  async function openWhatsApp(){
   if(busy||!state?.whatsappUrl)return;
   const url=state.whatsappUrl,popup=window.open('','_blank');if(popup)popup.opener=null;

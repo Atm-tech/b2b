@@ -3,13 +3,14 @@ export type BillQrTarget={side:'Sales'|'Purchase';orderId:string};
 export type BillQrAction={view:string;step?:string};
 export type BillQrResult={target:BillQrTarget;workspace:'old'|'new';warehouseId:string;createdAt:string;state:'action'|'wait'|'done';message:string;milestone:string;milestones:{label:string;state:'done'|'current'|'waiting'}[];action?:BillQrAction};
 export type BillQrFacts={target:BillQrTarget;workspace:'old'|'new';warehouseId:string;createdAt:string;ownerId:number;cancelled:boolean;historical:boolean;warehouseDone:boolean;warehouseReady:boolean;deliveryRequired:boolean;deliveryDone:boolean;tasks:{id:string;assignedTo:string;status:string;cashDue:boolean}[];selfCollection:boolean;paymentBefore:boolean;due:number;unverified:number;collectors:string[];billingDue:boolean;dockets:boolean;consignment:boolean;claimedBy?:number};
-export function resolveBillQr(f:BillQrFacts,u:Pick<AppUser,'id'|'username'|'role'|'roles'|'warehouseIds'>):BillQrResult{
+function resolveBillQrForRoles(f:BillQrFacts,u:Pick<AppUser,'id'|'username'|'role'|'roles'|'warehouseIds'>):BillQrResult{
  const roles=[u.role,...u.roles||[]],has=(...names:string[])=>roles.some(r=>names.includes(r)),admin=has('Admin'),isSales=f.target.side==='Sales',mine=f.tasks.filter(t=>t.assignedTo.split(',').map(n=>n.trim().toLowerCase()).includes(u.username.toLowerCase())),collector=f.collectors.includes(u.username.toLowerCase()),financeDone=f.due<=0.01&&!f.unverified;
  const paymentReady=f.paymentBefore||(isSales?(f.deliveryRequired?f.deliveryDone:f.warehouseDone):f.warehouseDone);
  const cashDue=f.tasks.some(t=>t.cashDue);
  const finished=f.warehouseDone&&(!f.deliveryRequired||f.deliveryDone)&&financeDone&&!f.billingDue&&!cashDue;
+ const needsPlanning=isSales&&f.deliveryRequired&&!f.warehouseDone&&f.dockets&&!f.tasks.length,needsAcceptance=isSales&&f.deliveryRequired&&!f.warehouseDone&&f.tasks.length>0&&f.tasks.every(t=>t.status==='Planned');
  const warehouseLabel=isSales?'Warehouse picking / dispatch':'Warehouse receipt / GRC';
- const milestone=f.cancelled?'Cancelled':f.historical?'Historical at stock closing':!isSales&&f.deliveryRequired&&!f.deliveryDone?'Supplier pickup / transport':!f.warehouseDone?warehouseLabel:f.deliveryRequired&&!f.deliveryDone?'Delivery execution':f.billingDue?'Accounts billing':cashDue&&f.deliveryDone?'Cash handover':!financeDone?(f.unverified?'Accounts payment verification':'Payment / collection'):'Completed';
+ const milestone=f.cancelled?'Cancelled':f.historical?'Historical at stock closing':!isSales&&f.deliveryRequired&&!f.deliveryDone?'Supplier pickup / transport':needsPlanning?'Delivery planning / assignment':needsAcceptance?'Assigned pickup / staff acceptance':!f.warehouseDone?warehouseLabel:f.deliveryRequired&&!f.deliveryDone?'Delivery execution':f.billingDue?'Accounts billing':cashDue&&f.deliveryDone?'Cash handover':!financeDone?(f.unverified?'Accounts payment verification':'Payment / collection'):'Completed';
  const steps=[{label:'Order booked',done:true},{label:warehouseLabel,done:f.warehouseDone},...(f.deliveryRequired?[{label:isSales?'Delivery':'Supplier pickup',done:f.deliveryDone}]:[]),...(cashDue?[{label:'Cash handover',done:false}]:[]),{label:'Payment reconciled',done:financeDone},...(f.workspace==='new'?[{label:'Movement billing',done:!f.billingDue}]:[])];
  if(!isSales&&f.deliveryRequired)[steps[1],steps[2]]=[steps[2],steps[1]];
  let first=true;const milestones=steps.map(s=>({label:s.label,state:s.done?'done' as const:first?(first=false,'current' as const):'waiting' as const}));
@@ -19,7 +20,8 @@ export function resolveBillQr(f:BillQrFacts,u:Pick<AppUser,'id'|'username'|'role
  if(has('Data Analyst','Owner','Genesis Operator')&&!admin)return wait('Read-only status: this login has no operational step on this bill.');
  if(!admin&&u.warehouseIds?.length&&!u.warehouseIds.includes(f.warehouseId)&&has('Warehouse Manager','Delivery Manager','Delivery','In Delivery','Out Delivery'))return wait('Wait: this bill is outside your assigned warehouse.');
  if(has('Warehouse Manager')||admin){
-  if(!f.warehouseDone&&!( !isSales&&f.deliveryRequired&&!f.deliveryDone&&(admin||has('Delivery Manager')))){if(f.claimedBy&&f.claimedBy!==u.id)return wait('Wait: another staff member currently owns this warehouse job.');if(!isSales&&f.deliveryRequired&&!f.deliveryDone)return wait('Wait for the assigned supplier pickup to reach the warehouse.');return act(isSales?'Next: check, prepare and hand over the remaining bill quantities.':'Next: physically receive this PO and record the GRC.',isSales?'WarehouseDispatch':'Receipts',isSales?(f.selfCollection?'self':'check'):(f.selfCollection?'receive':'dealer'));}
+  if(!f.warehouseDone&&(needsPlanning||needsAcceptance)&&!admin&&!has('Delivery Manager'))return wait(needsPlanning?'Your goods check is done. Wait for Delivery Manager to bundle and assign this bill.':'Wait for the assigned delivery staff to accept the pickup before warehouse handover.');
+  if(!f.warehouseDone&&!((needsPlanning||needsAcceptance)&&(admin||has('Delivery Manager')))&&!( !isSales&&f.deliveryRequired&&!f.deliveryDone&&(admin||has('Delivery Manager')))){if(f.claimedBy&&f.claimedBy!==u.id)return wait('Wait: another staff member currently owns this warehouse job.');if(!isSales&&f.deliveryRequired&&!f.deliveryDone)return wait('Wait for the assigned supplier pickup to reach the warehouse.');return act(isSales?'Next: check, prepare and hand over the remaining bill quantities.':'Next: physically receive this PO and record the GRC.',isSales?'WarehouseDispatch':'Receipts',isSales?(f.selfCollection?'self':'check'):(f.selfCollection?'receive':'dealer'));}
   if(!admin&&!has('Delivery Manager','Accounts','Delivery','In Delivery','Out Delivery','Collection Agent'))return done('Already done: your warehouse step is complete. The bill is now at '+milestone+'.');
  }
  if((has('Delivery Manager')||admin)&&f.deliveryRequired){
@@ -63,4 +65,12 @@ export function focusBillSnapshot(s:AppSnapshot,target:BillQrTarget,preserveDeli
  const relatedIds=new Set([...ids,...s.purchaseOrders.filter(related).flatMap(o=>[o.id,o.cartId||o.id]),...s.salesOrders.filter(related).flatMap(o=>[o.id,o.cartId||o.id])]);
  const dockets=s.deliveryDockets.filter(d=>relatedIds.has(d.salesOrderId));
  return {...s,purchaseOrders:s.purchaseOrders.filter(related),salesOrders:s.salesOrders.filter(related),payments:s.payments.filter(p=>relatedIds.has(p.linkedOrderId)),ledgerEntries:s.ledgerEntries.filter(l=>relatedIds.has(l.linkedOrderId)),deliveryTasks:tasks,receiptChecks:s.receiptChecks.filter(r=>relatedIds.has(r.purchaseOrderId)),deliveryDockets:dockets,deliveryConsignments:s.deliveryConsignments.filter(c=>c.docketIds.some(id=>dockets.some(d=>d.id===id))),notes:s.notes.filter(n=>relatedIds.has(n.entityId))};
+}
+
+/** Prefer work in the scanned module only when the authenticated actor has that capability. */
+export function resolveBillQr(f:BillQrFacts,u:Pick<AppUser,'id'|'username'|'role'|'roles'|'warehouseIds'>,module?:string):BillQrResult{
+ const roles=[u.role,...u.roles||[]],admin=roles.includes('Admin');
+ const requested=(!module?[]:(['Receipts','Dispatch','WarehouseDispatch'].includes(module)?['Warehouse Manager']:['Delivery'].includes(module)?['Delivery Manager']:['CurrentDelivery','NewAssignment'].includes(module)?['Delivery','In Delivery','Out Delivery']:['Payments','Billing'].includes(module)?['Accounts','Collection Agent']:[]));
+ const available=(requested||[])?.filter(r=>roles.includes(r as AppUser['role'])||admin&&['Warehouse Manager','Delivery Manager','Accounts'].includes(r));
+ return resolveBillQrForRoles(f,available?.length?{...u,role:available[0] as AppUser['role'],roles:available as AppUser['role'][]}:u);
 }

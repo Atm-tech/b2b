@@ -49,3 +49,11 @@ test('focused bill keeps all lines and complete combined delivery route while re
 });
 
 test('supplier handover and a completed stop do not send staff back into completed transport',()=>{const f={target:{side:'Purchase',orderId:'PO1'},deliveryDone:true,tasks:[{id:'T',assignedTo:'staff',status:'Handed Over',cashDue:false}]};assert.equal(scan('In Delivery',f).state,'done');assert.equal(scan('Warehouse Manager',f).action.view,'Receipts');assert.equal(scan('Out Delivery',{...f,target:base.target,warehouseDone:true,due:100}).state,'done');});
+
+test('scan prefers pending work in the current module without granting an unowned capability',()=>{
+ const multi=actor('Warehouse Manager',['Accounts']);assert.equal(resolveBillQr({...base,unverified:1},multi,'Payments').action.view,'Payments');assert.equal(resolveBillQr({...base,unverified:1},multi,'WarehouseDispatch').action.view,'WarehouseDispatch');assert.equal(resolveBillQr({...base,unverified:1},actor('Sales'),'Payments').state,'wait');assert.equal(resolveBillQr({...base,unverified:1},actor('Admin'),'Payments').action.view,'Payments');
+});
+
+test('warehouse scan waits between completed packing and the assigned agent pickup, then opens handover',()=>{
+ assert.equal(scan('Warehouse Manager',{warehouseReady:true,dockets:true}).state,'wait');assert.equal(scan('Warehouse Manager',{warehouseReady:true,dockets:true}).milestone,'Delivery planning / assignment');const task={id:'T',assignedTo:'staff',status:'Planned',cashDue:false};assert.equal(scan('Warehouse Manager',{warehouseReady:true,dockets:true,tasks:[task]}).state,'wait');assert.equal(scan('Warehouse Manager',{warehouseReady:true,dockets:true,tasks:[{...task,status:'Picked'}]}).action.view,'WarehouseDispatch');assert.equal(scan('Admin',{warehouseReady:true,dockets:true}).action.view,'Delivery');
+});

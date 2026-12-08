@@ -1,3 +1,4 @@
+import {BillActionScope} from './components/BillActionScope';
 import {BillQrOverlay} from './components/BillQrOverlay';
 import {focusBillSnapshot,type BillQrResult} from '@aapoorti-b2b/domain';
 import {RoleAnalysis} from './features/analytics/RoleAnalysis';
@@ -284,6 +285,8 @@ function App() {
   const [salesUpdateOrderId, setSalesUpdateOrderId] = useState("");
   const [salesEditorDirty, setSalesEditorDirty] = useState(false);
   const [scanOverlayOpen, setScanOverlayOpen] = useState(false);
+  const [scanModule,setScanModule]=useState<string>();
+  useEffect(()=>{const scan=(e:Event)=>{setScanModule((e as CustomEvent).detail?.module);setScanOverlayOpen(true);};window.addEventListener('bconnect-scan-bill',scan);return()=>window.removeEventListener('bconnect-scan-bill',scan);},[]);
   const [billAutoOpen,setBillAutoOpen]=useState(false),[billFocus,setBillFocus]=useState<(BillQrResult&{openedView:ViewKey})|null>(null);
   const [orderStatusTarget, setOrderStatusTarget] = useState<OrderQrTarget | null>(null);
   useEffect(()=>{setBillFocus(null);setOrderStatusTarget(null);},[sessionToken]);
@@ -605,7 +608,7 @@ function App() {
 
   useEffect(() => {
     if(!pendingQrTarget||!currentUser||!snapshot)return;
-    setOrderStatusTarget(pendingQrTarget);setBillAutoOpen(true);
+    setScanModule(undefined);setOrderStatusTarget(pendingQrTarget);setBillAutoOpen(true);
     clearOrderQrTargetFromLocation();setPendingQrTarget(null);
   },[pendingQrTarget,currentUser,snapshot]);
 
@@ -655,6 +658,8 @@ function App() {
       if(!background)setError(axios.isAxiosError(submitError) ? String(submitError.response?.data?.message || submitError.message || "Unable to refresh. Your last loaded records are retained.") : "Unable to refresh. Your last loaded records are retained.");
     } finally {if(snapshotFetch.current===controller)snapshotFetch.current=null;}
   }
+
+  useEffect(()=>{const load=(event:Event)=>{if(!currentUser||document.body.classList.contains('bconnect-new-version'))return;const detail=(event as CustomEvent<{fromDate:string;toDate:string;tasks:Promise<unknown>[]}>).detail;detail.tasks.push((async()=>{await refresh(currentUser,{fromDate:detail.fromDate,toDate:detail.toDate});if(Date.now()<snapshotRetryAfter.current)throw Error('Bill range refresh failed');})());};window.addEventListener('bconnect-bill-range',load);return()=>window.removeEventListener('bconnect-bill-range',load);},[currentUser,sessionToken]);
 
   useEffect(() => {
     if (!currentUser || !sessionToken || isOwnerAccount(currentUser) || ["SalesStatus","SalesAnalytics","UatTester"].includes(activeView)) return;
@@ -1015,7 +1020,7 @@ function App() {
   const warehouseScope = userWarehouseScope(currentUser);
   const applyWarehouseScope = isWarehouseScoped(currentUser);
 
-  function openOrderStatus(target:OrderQrTarget,navigate=false){setOrderStatusTarget(target);setBillAutoOpen(navigate);}
+  function openOrderStatus(target:OrderQrTarget,navigate=false,module=activeView as string){setScanModule(module);setOrderStatusTarget(target);setBillAutoOpen(navigate);}
   async function openBillAction(result:BillQrResult){
     if(!result.action||result.state!=='action')return;
     let view=result.action.view as ViewKey;
@@ -1037,7 +1042,7 @@ function App() {
   function handleQrScan(target: OrderQrTarget) {
     setScanOverlayOpen(false);
     clearOrderQrTargetFromLocation();
-    openOrderStatus(target, true);
+    openOrderStatus(target, true,scanModule||activeView);
   }
   const warehousesView = applyWarehouseScope ? snapshot.warehouses.filter((item) => warehouseScope.has(item.id)) : snapshot.warehouses;
   const purchaseOrdersView = applyWarehouseScope ? snapshot.purchaseOrders.filter((item) => warehouseScope.has(item.warehouseId)) : snapshot.purchaseOrders;
@@ -1589,7 +1594,7 @@ function App() {
             ))}
           </nav>
         </aside> : null}
-        <div className="content-shell">{billFocus&&activeView===billFocus.openedView&&<div className="bill-action-banner"><div><strong>{billFocus.target.side==='Sales'?'SO':'PO'} / {billFocus.target.orderId}</strong><p>{billFocus.message}</p></div><button type="button" className="ghost-button" onClick={()=>openOrderStatus(billFocus.target,true)}>Check next milestone</button><button type="button" className="ghost-button" onClick={()=>setBillFocus(null)}>Show full queue</button></div>}{isSalesTeamManager(currentUser)&&smApprovalFocus?<div className="payment-card-actions"><span>{smApprovalFocus.type} ? {smApprovalFocus.reference}</span><button className="ghost-button" onClick={()=>setSMApprovalFocus(null)}>Show all requests</button></div>:null}
+        <BillActionScope target={billFocus&&activeView===billFocus.openedView?billFocus.target:undefined} snapshot={actionSnapshot}><div className="content-shell">{billFocus&&activeView===billFocus.openedView&&<div className="bill-action-banner"><div><strong>{billFocus.target.side==='Sales'?'SO':'PO'} / {billFocus.target.orderId}</strong><p>{billFocus.message}</p></div><button type="button" className="ghost-button" onClick={()=>openOrderStatus(billFocus.target,true)}>Check next milestone</button><button type="button" className="ghost-button" onClick={()=>setBillFocus(null)}>Show full queue</button></div>}{isSalesTeamManager(currentUser)&&smApprovalFocus?<div className="payment-card-actions"><span>{smApprovalFocus.type} ? {smApprovalFocus.reference}</span><button className="ghost-button" onClick={()=>setSMApprovalFocus(null)}>Show all requests</button></div>:null}
           {activeView!=="UatTester"&&!isDataAnalyst&&!isWhatsAppWorkspaceUser&&!isGenesisOperator(currentUser)?<UatGuideBanner token={sessionToken} user={currentUser} onOpen={()=>navigateToView("UatTester")}/>:null}
           {activeView==="UatTester"?<UatTester token={sessionToken} user={currentUser} onOpen={navigateToView}/>:null}
           {workflowKind&&workflowId?<WorkflowItem kind={workflowKind} id={workflowId}><p>Opened from WhatsApp. Continue this SO / DCO / case in the matching queue below.</p></WorkflowItem>:null}
@@ -1903,10 +1908,10 @@ function App() {
           {activeView === "VoiceTrainer" ? <VoiceTrainingView sessionToken={sessionToken} onMessage={setMessage} onError={setError} /> : null}
           {activeView === "Notes" ? (isAdminUser ? <Panel title="Notes Feed" eyebrow="Audit trail"><DataTable headers={["Entity","ID","Note","By","Visibility"]} rows={snapshot.notes.map((n) => [n.entityType, n.entityId, n.note, n.createdBy, n.visibility])} /></Panel> : <TwoCol left={<Panel title="Add Note" eyebrow="Authorized viewers"><form className="form-grid" onSubmit={(e) => { e.preventDefault(); void post("/notes", noteForm, "Note added.", () => setNoteForm({ entityType: "Purchase Order", entityId: "", note: "", visibility: "Operational" })); }}><label>Entity<select value={noteForm.entityType} onChange={(e) => setNoteForm((c) => ({ ...c, entityType: e.target.value as NoteRecord["entityType"] }))}><option>Purchase Order</option><option>Receipt</option><option>Sales Order</option><option>Payment</option><option>Delivery</option><option>Inventory</option><option>Party</option></select></label><label>ID<input value={noteForm.entityId} onChange={(e) => setNoteForm((c) => ({ ...c, entityId: e.target.value }))} /></label><label>Visibility<select value={noteForm.visibility} onChange={(e) => setNoteForm((c) => ({ ...c, visibility: e.target.value as NoteRecord["visibility"] }))}><option>Restricted</option><option>Operational</option><option>Management</option></select></label><label className="wide-field">Note<textarea value={noteForm.note} onChange={(e) => setNoteForm((c) => ({ ...c, note: e.target.value }))} /></label><button className="primary-button" type="submit">Add note</button></form></Panel>} right={<Panel title="Notes Feed" eyebrow="Audit trail"><DataTable headers={["Entity","ID","Note","By","Visibility"]} rows={snapshot.notes.map((n) => [n.entityType, n.entityId, n.note, n.createdBy, n.visibility])} /></Panel>} />) : null}
           </Suspense>
-        </div>
+        </div></BillActionScope>
       </section>
-      {scanOverlayOpen ? <QrScanOverlay onClose={() => setScanOverlayOpen(false)} onScan={handleQrScan} /> : null}
-      {orderStatusTarget ? <BillQrOverlay target={orderStatusTarget} token={sessionToken} autoOpen={billAutoOpen} onClose={()=>setOrderStatusTarget(null)} onAction={openBillAction}/> : null}
+      {scanOverlayOpen ? createPortal(<div className="bill-scanner-portal"><QrScanOverlay onClose={() => setScanOverlayOpen(false)} onScan={handleQrScan} /></div>,document.body) : null}
+      {orderStatusTarget ? createPortal(<div className="bill-scanner-portal"><BillQrOverlay module={scanModule||activeView} target={orderStatusTarget} token={sessionToken} autoOpen={billAutoOpen} onClose={()=>setOrderStatusTarget(null)} onAction={openBillAction}/></div>,document.body) : null}
       {!isWhatsAppWorkspaceUser ? <AssistantPanel
         snapshot={actionSnapshot}
         currentUser={currentUser}

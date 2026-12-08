@@ -1,3 +1,4 @@
+import {useScannedBillIds} from '../../components/BillActionScope';
 import {WorkspaceTabs} from "../../components/ui";
 import {PendingAge,usePendingClock} from "../../components/PendingAge";
 import {oldestFirst} from "../../utils/pendingAge";
@@ -488,6 +489,9 @@ export function SalesPaymentsView({
   const [collectionDrafts, setCollectionDrafts] = useState<Record<string, { amount: string; mode: PaymentMode; cashTiming: string; referenceNumber: string; voucherNumber: string; utrNumber: string; proofName: string; verificationNote: string; operationDate: string }>>({});
   const [searchText, setSearchText] = useState("");
   const [expandedOrderId, setExpandedOrderId] = useState("");
+  const scannedIds=useScannedBillIds();
+  const scannedSalesId=snapshot.salesOrders.find(o=>scannedIds.has(o.cartId||o.id))?.cartId||snapshot.salesOrders.find(o=>scannedIds.has(o.id))?.id;
+  useEffect(()=>{if(scannedSalesId)setExpandedOrderId(scannedSalesId);},[scannedSalesId]);
 
   function getDraft(payment: AppSnapshot["payments"][number]) {
     return drafts[payment.id] || {
@@ -865,6 +869,9 @@ function sanitizeExcelPayeeName(value: string) {
 
   const [deliveryAssignments, setDeliveryAssignments] = useState<Record<string, string>>({});
   const [expandedAccountsOrder, setExpandedAccountsOrder] = useState("");
+  const scannedIds=useScannedBillIds();
+  const scannedOrder=[...purchaseOrderRows,...salesOrderRows].find(o=>scannedIds.has(o.id));
+  useEffect(()=>{if(!scannedOrder)return;setExpandedAccountsOrder(scannedOrder.side.toLowerCase()+'-'+scannedOrder.id);setOpenAccountsSections(v=>({...v,posting:true,orders:true,record:true,pending:true}));},[scannedOrder?.id,scannedOrder?.side]);
   const [advanceSearch, setAdvanceSearch] = useState("");
   const [advanceMakerError, setAdvanceMakerError] = useFeedbackState("error");
   const [advanceMakerSupplierFix, setAdvanceMakerSupplierFix] = useState<null | { supplierId: string; supplierName: string; message: string }>(null);

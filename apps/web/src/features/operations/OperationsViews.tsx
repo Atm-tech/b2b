@@ -1,3 +1,6 @@
+import {useBillQueueRange} from './useBillQueueRange';
+import {useScannedBillIds} from '../../components/BillActionScope';
+import {matchesBillQueue,compareBillQueue,type BillQueueSort} from './billQueue';
 import {useOperationsClient} from '../../app/operationsClient';
 import {ReadyDocketPicker} from './ReadyDocketPicker';
 import {CopyOrderReference} from "../../components/CopyOrderReference";
@@ -366,17 +369,19 @@ export function WarehouseOperationsViewV2({
           ? "planned"
           : "check"
   ));
-  useEffect(()=>{if(!billFocus)return;setActiveTab(billFocus.side==='Purchase'?'in':'out');if(billFocus.side==='Purchase'&&['pickup','dealer','receive','planned','completed'].includes(billFocus.step||''))setInboundStep(billFocus.step as typeof inboundStep);if(billFocus.side==='Sales'&&['check','self','tag','bundle','planned','completed'].includes(billFocus.step||''))setOutboundStep(billFocus.step as typeof outboundStep);setExpandedReceive(v=>({...v,[billFocus.id]:true}));setExpandedSend(v=>({...v,[billFocus.id]:true}));},[billFocus?.id,billFocus?.side,billFocus?.step]);
+  useEffect(()=>{if(!billFocus)return;setActiveTab(billFocus.side==='Purchase'?'in':'out');if(billFocus.side==='Purchase'&&['pickup','dealer','receive','planned','completed'].includes(billFocus.step||''))setInboundStep(billFocus.step as typeof inboundStep);if(billFocus.side==='Sales'&&['check','self','tag','bundle','planned','completed'].includes(billFocus.step||''))setOutboundStep(billFocus.step as typeof outboundStep);setExpandedReceive(v=>({...v,[billFocus.id]:true}));setExpandedSend(v=>({...v,[billFocus.id]:true}));const tasks=snapshot.deliveryTasks.filter(t=>t.side===billFocus.side&&[t.linkedOrderId,...t.linkedOrderIds||[]].includes(billFocus.id));const taskIds=Object.fromEntries(tasks.map(t=>[t.id,true]));const stops=Object.fromEntries(tasks.map(t=>[t.id+':'+billFocus.id,true]));setExpandedReceive(v=>({...v,...taskIds}));setExpandedSend(v=>({...v,...taskIds}));setExpandedSendStop(v=>({...v,...stops}));setExpandedReceiveVendor(v=>({...v,...stops}));setCommandOrderId('');setWarehouseCommand('');},[billFocus?.id,billFocus?.side,billFocus?.step]);
 
   const [incomingDrafts, setIncomingDrafts] = useState<Record<string, { actualMrp?:string;receivedQuantity: string; actualWeightKg: string; containerWeightKg: string; weighingProofName: string; cashProofName: string; note: string }>>({});
   const [outgoingDrafts, setOutgoingDrafts] = useState<Record<string, { containerWeightKg: string; weighingProofName: string; assignedTo: string }>>({});
   const [receiveSummaryDrafts, setReceiveSummaryDrafts] = useState<Record<string, { proofName: string }>>({});
   const [sendSummaryDrafts, setSendSummaryDrafts] = useState<Record<string, { proofName: string }>>({});
   const [consignmentDraft, setConsignmentDraft] = useState(persisted.consignmentDraft || { docketIds: [] as string[], warehouseId: "", assignedTo: ["out"] as string[] });
-  const [inboundDatePreset, setInboundDatePreset] = useState<"today" | "yesterday" | "custom">("today");
+  const [inboundDatePreset, setInboundDatePreset] = useState<"all" | "today" | "yesterday" | "custom">("all");
   const [inboundFromDate, setInboundFromDate] = useState(indiaDateKey());
   const [inboundToDate, setInboundToDate] = useState(indiaDateKey());
   const [inboundDateOpen, setInboundDateOpen] = useState(false);
+  const [queueSearch,setQueueSearch]=useState(''),[queueSort,setQueueSort]=useState<BillQueueSort>('oldest');
+  useEffect(()=>{setSelectedInboundGroups([]);setSelectedOutboundGroups([]);setSelectedPlannedOutboundTaskIds([]);setConsignmentDraft(v=>({...v,docketIds:[]}));},[queueSearch,inboundDatePreset,inboundFromDate,inboundToDate]);
   const [inboundCustomFromDraft, setInboundCustomFromDraft] = useState(indiaDateKey());
   const [inboundCustomToDraft, setInboundCustomToDraft] = useState(indiaDateKey());
   useEffect(()=>{const reset=(event:Event)=>{const {kind,id}=(event as CustomEvent).detail;if(!String(kind).startsWith('warehouse-'))return;const task=snapshot.deliveryTasks.find(t=>t.id===id||t.consignmentId===id);const roots=new Set([id,...(task?[task.id,task.consignmentId||'',...task.linkedOrderIds,...task.routeStops.map(st=>st.orderId)]:[])]);const ids=new Set([...roots,...snapshot.purchaseOrders.filter(o=>roots.has(o.cartId||o.id)).map(o=>o.id),...snapshot.salesOrders.filter(o=>roots.has(o.cartId||o.id)).map(o=>o.id)]);const clean=<T,>(value:Record<string,T>)=>Object.fromEntries(Object.entries(value).filter(([key])=>!ids.has(key)&&![...roots].some(root=>root&&key.startsWith(root+':'))));
@@ -395,9 +400,8 @@ export function WarehouseOperationsViewV2({
   };
   const sameDeliveryUsers = (left: string[], right: string[]) => left.length === right.length && left.every((item, index) => item === right[index]);
   const selectedOptions = (event: ChangeEvent<HTMLSelectElement>) => Array.from(event.target.selectedOptions).map((option) => option.value);
-  const openDockets = snapshot.deliveryDockets.filter((item) => item.status === "Ready" && !item.consignmentId);
-  const selectedDockets = openDockets.filter((item) => consignmentDraft.docketIds.includes(item.id));
-  const selectedDocketWeight = selectedDockets.reduce((sum, item) => sum + item.weightKg, 0);
+
+
   const receiptByOrderId = new Map(snapshot.receiptChecks.map((item) => [item.purchaseOrderId, item]));
   const supplierById = new Map(snapshot.counterparties.filter((item) => item.type === "Supplier").map((item) => [item.id, item]));
   const customerById = new Map(snapshot.counterparties.filter((item) => item.type === "Shop").map((item) => [item.id, item]));
@@ -461,7 +465,7 @@ export function WarehouseOperationsViewV2({
     groups.set(key, [...(groups.get(key) || []), order]);
     return groups;
   }, new Map<string, PurchaseOrder[]>()).entries()).map(([id, lines]) => ({ id, lines }));
-  const salesGroups: SalesGroup[] = Array.from(snapshot.salesOrders.reduce((groups, order) => {
+  const salesGroups: SalesGroup[] = Array.from(snapshot.salesOrders.filter(o=>!o.historicalAtClosing).reduce((groups, order) => {
     const key = orderPublicId(order);
     groups.set(key, [...(groups.get(key) || []), order]);
     return groups;
@@ -482,14 +486,25 @@ export function WarehouseOperationsViewV2({
   const todayDate = indiaDateKey();
   const yesterdayDate = indiaYesterdayDateKey();
   const completedPurchaseGroups = purchaseGroups.filter((group) => purchaseGroupCompleted(group));
-  const activeInboundRange = inboundDatePreset === "today"
+  const activeInboundRange = inboundDatePreset === "all"?{fromDate:"",toDate:""}:inboundDatePreset === "today"
     ? { fromDate: todayDate, toDate: todayDate }
     : inboundDatePreset === "yesterday"
       ? { fromDate: yesterdayDate, toDate: yesterdayDate }
-      : normalizeDateRange(inboundFromDate, inboundToDate);
-  const inboundGroupMatchesDate = (group: PurchaseGroup) => Boolean(billFocus) || dateKeyInRange(indiaDateKey(new Date(groupDate(group))), activeInboundRange.fromDate, activeInboundRange.toDate);
-  const inboundTaskMatchesDate = (groups: PurchaseGroup[]) => groups.some((group) => inboundGroupMatchesDate(group));
-  const salesGroupMatchesDate = (group: SalesGroup) => Boolean(billFocus) || dateKeyInRange(indiaDateKey(new Date(groupNewestCreatedAt(group.lines))), activeInboundRange.fromDate, activeInboundRange.toDate);
+      : {fromDate:inboundFromDate,toDate:inboundToDate};
+  const rangeLoad=useBillQueueRange(activeInboundRange.fromDate,activeInboundRange.toDate,!billFocus);
+  const queueFilter={search:queueSearch,from:activeInboundRange.fromDate,to:activeInboundRange.toDate};
+  const queueGroupMatches=(group:PurchaseGroup|SalesGroup)=>Boolean(billFocus)||matchesBillQueue(group.lines,queueFilter);
+  const queueCompare=(a:PurchaseGroup|SalesGroup,b:PurchaseGroup|SalesGroup)=>compareBillQueue(a.lines,b.lines,queueSort);
+  const taskLines=(task:DeliveryTask)=>[...snapshot.purchaseOrders,...snapshot.salesOrders].filter(o=>[task.linkedOrderId,...task.linkedOrderIds||[]].includes(o.cartId||o.id));
+  const taskMatches=(task:DeliveryTask)=>Boolean(billFocus)||[...purchaseGroups,...salesGroups].some(g=>[task.linkedOrderId,...task.linkedOrderIds||[]].includes(g.id)&&queueGroupMatches(g));
+  const taskCompare=(a:DeliveryTask,b:DeliveryTask)=>compareBillQueue(taskLines(a),taskLines(b),queueSort);
+  const consignmentLines=(c:DeliveryConsignment)=>{const ids=new Set(snapshot.deliveryDockets.filter(d=>c.docketIds.includes(d.id)).flatMap(d=>[d.salesOrderId,snapshot.salesOrders.find(o=>o.id===d.salesOrderId)?.cartId||d.salesOrderId]));return snapshot.salesOrders.filter(o=>ids.has(o.id)||ids.has(o.cartId||o.id));};
+  const consignmentMatches=(c:DeliveryConsignment)=>Boolean(billFocus)||salesGroups.some(g=>consignmentLines(c).some(l=>g.lines.some(o=>o.id===l.id))&&queueGroupMatches(g));
+  const inboundGroupMatchesDate=queueGroupMatches,salesGroupMatchesDate=queueGroupMatches;
+  const inboundTaskMatchesDate=(groups:PurchaseGroup[])=>groups.some(queueGroupMatches);
+  const openDockets=snapshot.deliveryDockets.filter(d=>d.status==='Ready'&&!d.consignmentId&&salesGroups.some(g=>g.lines.some(o=>o.id===d.salesOrderId||o.cartId===d.salesOrderId)&&queueGroupMatches(g))).sort((a,b)=>compareBillQueue(snapshot.salesOrders.filter(o=>o.id===a.salesOrderId),snapshot.salesOrders.filter(o=>o.id===b.salesOrderId),queueSort));
+  const selectedDockets = openDockets.filter((item) => consignmentDraft.docketIds.includes(item.id));
+  const selectedDocketWeight = selectedDockets.reduce((sum, item) => sum + item.weightKg, 0);
 
   function groupTotal(group: PurchaseGroup) {
     return group.lines.reduce((sum, line) => sum + line.totalAmount, 0);
@@ -538,7 +553,7 @@ export function WarehouseOperationsViewV2({
   const receivedGroups = purchaseGroups
     .filter((group) => purchaseGroupCompleted(group))
     .filter((group) => inboundGroupMatchesDate(group))
-    .sort((left, right) => groupDate(right) - groupDate(left));
+    .sort(queueCompare);
   const inboundTaskDockets = snapshot.deliveryTasks
     .filter((task) => task.side === "Purchase")
     .map((task) => ({
@@ -548,23 +563,23 @@ export function WarehouseOperationsViewV2({
     .filter((item) => item.groups.length > 0);
   const plannedInboundDockets = inboundTaskDockets
     .filter((item) => item.task.status === "Planned" && item.groups.some((group) => group.lines.some((line) => Math.max(line.quantityOrdered - line.quantityReceived, 0) > 0)))
-    .sort((left, right) => oldestFirst(taskSince(left.task),taskSince(right.task)));
+    .filter(item=>taskMatches(item.task)).sort((a,b)=>taskCompare(a.task,b.task));
   const completedInboundDockets = inboundTaskDockets
     .filter((item) => inboundTaskMatchesDate(item.groups) && item.groups.every((group) => group.lines.every((line) => Math.max(line.quantityOrdered - line.quantityReceived, 0) <= 0 || line.status === "Closed")))
-    .sort((left, right) => new Date(right.task.createdAt).getTime() - new Date(left.task.createdAt).getTime());
+    .filter(item=>taskMatches(item.task)).sort((a,b)=>taskCompare(a.task,b.task));
   const receivingInboundDockets = inboundTaskDockets
     .filter((item) => item.task.status !== "Planned" && item.task.status !== "Delivered" && item.groups.some((group) => group.lines.some((line) => Math.max(line.quantityOrdered - line.quantityReceived, 0) > 0)))
-    .sort((left, right) => oldestFirst(taskSince(left.task),taskSince(right.task)));
+    .filter(item=>taskMatches(item.task)).sort((a,b)=>taskCompare(a.task,b.task));
   const baseDirectReceiveGroups = pendingReceiveGroups
-    .filter((group) => !groupNeedsPickupTask(group))
-    .sort((left, right) => groupDate(left) - groupDate(right));
+    .filter((group) => !groupNeedsPickupTask(group)&&queueGroupMatches(group))
+    .sort(queueCompare);
   const outgoingOrders = snapshot.salesOrders
-    .filter((item) => item.status === "Booked" || item.status === "Ready for Dispatch" || item.status === "Pending Pickup" || item.status === "Out for Delivery" || item.status === "Self Pickup")
+    .filter((item) => !item.historicalAtClosing&&(item.status === "Booked" || item.status === "Ready for Dispatch" || item.status === "Pending Pickup" || item.status === "Out for Delivery" || item.status === "Self Pickup"))
     .sort((left, right) => new Date(left.createdAt).getTime() - new Date(right.createdAt).getTime());
   const completedSalesGroups = salesGroups.filter((group) => salesGroupCompleted(group));
   const outgoingGroups = salesGroups
     .filter((group) => group.lines.some((line) => line.status === "Booked" || line.status === "Ready for Dispatch" || line.status === "Pending Pickup" || line.status === "Out for Delivery" || line.status === "Self Pickup"))
-    .sort((left, right) => Math.min(...left.lines.map((line) => new Date(line.createdAt).getTime())) - Math.min(...right.lines.map((line) => new Date(line.createdAt).getTime())));
+    .sort(queueCompare);
   const dispatchQueueOrders = canManageWarehouseChecks ? outgoingOrders : outgoingOrders.filter((item) => item.deliveryMode === "Delivery");
   const dispatchQueueGroups = canManageWarehouseChecks ? outgoingGroups : outgoingGroups.filter((group) => group.lines[0].deliveryMode === "Delivery");
   const outboundTaskDockets = snapshot.deliveryTasks
@@ -574,28 +589,25 @@ export function WarehouseOperationsViewV2({
       consignment: consignmentById.get(task.consignmentId || "")
     }))
     .filter((item): item is { task: DeliveryTask; consignment: DeliveryConsignment } => Boolean(item.consignment));
-  const outboundTaskMatchesDate = (task: DeliveryTask) => task.routeStops.some((stop) => {
-    const createdAt = snapshot.salesOrders.find((order) => orderPublicId(order) === stop.orderId)?.createdAt;
-    return Boolean(billFocus) || Boolean(createdAt) && dateKeyInRange(indiaDateKey(createdAt), activeInboundRange.fromDate, activeInboundRange.toDate);
-  });
+  const outboundTaskMatchesDate=taskMatches;
   const activeOutboundDockets = outboundTaskDockets
     .filter((item) => item.task.status !== "Planned" && item.task.status !== "Delivered")
-    .sort((left, right) => oldestFirst(taskSince(left.task),taskSince(right.task)));
+    .filter(item=>taskMatches(item.task)).sort((a,b)=>taskCompare(a.task,b.task));
   const plannedOutboundDockets = outboundTaskDockets
     .filter((item) => item.task.status === "Planned")
-    .sort((left, right) => oldestFirst(taskSince(left.task),taskSince(right.task)));
+    .filter(item=>taskMatches(item.task)).sort((a,b)=>taskCompare(a.task,b.task));
   const completedOutboundDockets = outboundTaskDockets
     .filter((item) => item.task.status === "Delivered" && outboundTaskMatchesDate(item.task))
-    .sort((left, right) => new Date(right.task.createdAt).getTime() - new Date(left.task.createdAt).getTime());
+    .filter(item=>taskMatches(item.task)).sort((a,b)=>taskCompare(a.task,b.task));
   const bundleReadyConsignments = snapshot.deliveryConsignments
-    .filter((item) => item.status === "Ready")
-    .sort((left, right) => new Date(left.createdAt).getTime() - new Date(right.createdAt).getTime());
+    .filter((item) => item.status === "Ready"&&consignmentMatches(item))
+    .sort((a,b)=>compareBillQueue(consignmentLines(a),consignmentLines(b),queueSort));
   const selfCollectionOutboundGroups = dispatchQueueGroups
-    .filter((group) => group.lines[0].deliveryMode === "Self Collection")
-    .sort((left, right) => Math.min(...left.lines.map((line) => new Date(line.createdAt).getTime())) - Math.min(...right.lines.map((line) => new Date(line.createdAt).getTime())));
+    .filter((group) => group.lines[0].deliveryMode === "Self Collection"&&queueGroupMatches(group))
+    .sort(queueCompare);
   const baseDirectOutboundGroups = dispatchQueueGroups
-    .filter((group) => group.lines[0].deliveryMode !== "Self Collection" && group.lines.every((line) => !docketBySalesOrderId.has(line.id)))
-    .sort((left, right) => Math.min(...left.lines.map((line) => new Date(line.createdAt).getTime())) - Math.min(...right.lines.map((line) => new Date(line.createdAt).getTime())));
+    .filter((group) => queueGroupMatches(group)&&group.lines[0].deliveryMode !== "Self Collection" && group.lines.every((line) => !docketBySalesOrderId.has(line.id)))
+    .sort(queueCompare);
   const directReceiveGroups = commandOrderId ? baseDirectReceiveGroups.filter((group) => group.id === commandOrderId) : baseDirectReceiveGroups;
   const directOutboundGroups = commandOrderId ? baseDirectOutboundGroups.filter((group) => group.id === commandOrderId) : baseDirectOutboundGroups;
   const commandCandidates = (activeTab === "in" ? baseDirectReceiveGroups : baseDirectOutboundGroups)
@@ -603,8 +615,8 @@ export function WarehouseOperationsViewV2({
     .slice(0, 12);
   const completedDirectOutboundGroups = completedSalesGroups
     .filter((group) => salesGroupMatchesDate(group))
-    .sort((left, right) => Math.max(...right.lines.map((line) => new Date(line.createdAt).getTime())) - Math.max(...left.lines.map((line) => new Date(line.createdAt).getTime())));
-  const inboundPickupPendingCount = sortGroupsForInboundTag(pendingReceiveGroups.filter((group) => !inboundTaskForGroup(group.id) && groupNeedsPickupTask(group))).length;
+    .sort(queueCompare);
+  const inboundPickupPendingCount = sortGroupsForInboundTag(pendingReceiveGroups.filter((group) => queueGroupMatches(group)&&!inboundTaskForGroup(group.id) && groupNeedsPickupTask(group))).length;
   const dealerReceiptPendingCount = directReceiveGroups.length;
   const inboundReceivePendingCount = receivingInboundDockets.length;
   const inboundPlannedPendingCount = plannedInboundDockets.length;
@@ -660,7 +672,7 @@ export function WarehouseOperationsViewV2({
     return snapshot.deliveryTasks.find((task) => task.side === "Purchase" && task.linkedOrderIds.includes(groupId));
   }
 
-  const inboundPickupGroups = sortGroupsForInboundTag(pendingReceiveGroups.filter((group) => !inboundTaskForGroup(group.id) && groupNeedsPickupTask(group)));
+  const inboundPickupGroups = sortGroupsForInboundTag(pendingReceiveGroups.filter((group) => queueGroupMatches(group)&&!inboundTaskForGroup(group.id) && groupNeedsPickupTask(group)));
   const inboundExportHeaders = inboundStep === "pickup" ? purchaseOrderExportHeaders() : inboundOpsExportHeaders();
   const inboundExportRowsData = inboundStep === "pickup"
     ? purchaseOrderExportRows(snapshot, inboundPickupGroups)
@@ -696,19 +708,7 @@ export function WarehouseOperationsViewV2({
         ? "inbound-completed"
       : "warehouse-inbound";
 
-  const completedDateControls = billFocus?<p className="message success">Scanned bill: all recorded dates are included.</p>:<>
-    <div className="date-filter-strip">
-      <button className={inboundDatePreset === "today" ? "date-filter-pill active" : "date-filter-pill"} type="button" onClick={() => { setInboundDatePreset("today"); setInboundFromDate(todayDate); setInboundToDate(todayDate); }}>Today</button>
-      <button className={inboundDatePreset === "yesterday" ? "date-filter-pill active" : "date-filter-pill"} type="button" onClick={() => { setInboundDatePreset("yesterday"); setInboundFromDate(yesterdayDate); setInboundToDate(yesterdayDate); }}>Yesterday</button>
-      <button className={inboundDatePreset === "custom" ? "date-filter-pill active" : "date-filter-pill"} type="button" onClick={() => { setInboundCustomFromDraft(activeInboundRange.fromDate); setInboundCustomToDraft(activeInboundRange.toDate); setInboundDateOpen(true); }}>Custom Date</button>
-    </div>
-    <article className="list-card date-range-card">
-      <div className="payment-meta-grid">
-        <div><span className="small-label">From</span><strong>{activeInboundRange.fromDate}</strong></div>
-        <div><span className="small-label">To</span><strong>{activeInboundRange.toDate}</strong></div>
-      </div>
-    </article>
-  </>;
+  const billQueueControls=<Panel title="Bill filters" eyebrow="SO / PO booking dates in IST">{rangeLoad.loading&&<p role="status">Loading bill dates...</p>}{rangeLoad.error&&<p role="alert">{rangeLoad.error} <button type="button" className="ghost-button" onClick={rangeLoad.retry}>Retry dates</button></p>}{billFocus?<p className="message success">Scanned bill: filters are bypassed to show its full action.</p>:<><div className="form-grid"><label>Search party / SO / PO<input type="search" value={queueSearch} onChange={e=>setQueueSearch(e.target.value)}/></label><label>Sort bills<select value={queueSort} onChange={e=>setQueueSort(e.target.value as BillQueueSort)}><option value="oldest">Oldest first</option><option value="newest">Newest first</option><option value="party">Party A-Z</option><option value="amount">Highest bill amount</option><option value="quantity">Highest quantity</option></select></label><label>From date<input type="date" value={inboundDatePreset==='all'?'':activeInboundRange.fromDate} onChange={e=>{setInboundDatePreset('custom');setInboundFromDate(e.target.value);if(inboundDatePreset!=='custom')setInboundToDate('');}}/></label><label>To date<input type="date" value={inboundDatePreset==='all'?'':activeInboundRange.toDate} onChange={e=>{setInboundDatePreset('custom');setInboundToDate(e.target.value);if(inboundDatePreset!=='custom')setInboundFromDate('');}}/></label></div><div className="date-filter-strip"><button type="button" className="ghost-button" aria-pressed={inboundDatePreset==='all'} onClick={()=>setInboundDatePreset('all')}>All dates</button><button type="button" className="ghost-button" aria-pressed={inboundDatePreset==='today'} onClick={()=>setInboundDatePreset('today')}>Today</button><button type="button" className="ghost-button" aria-pressed={inboundDatePreset==='yesterday'} onClick={()=>setInboundDatePreset('yesterday')}>Yesterday</button><button type="button" className="ghost-button" onClick={()=>{setQueueSearch('');setQueueSort('oldest');setInboundDatePreset('all');}}>Reset filters</button></div><p className="muted">Dates use IST. A matching bill keeps all its articles; a matching delivery keeps the complete route.</p></>}</Panel>;
 
   function optimizeInboundGroups(groups: PurchaseGroup[]) {
     return nearestNeighborOrder(groups, (group) => supplierById.get(group.lines[0]?.supplierId || ""));
@@ -720,7 +720,7 @@ export function WarehouseOperationsViewV2({
   }
 
   function sortGroupsForInboundTag(groups: PurchaseGroup[]) {
-    return optimizeInboundGroups([...groups].sort((left, right) => supplierAddress(left).localeCompare(supplierAddress(right), "en-IN")));
+    return [...groups].sort(queueCompare);
   }
 
   function customerAddress(order: SalesOrder) {
@@ -753,7 +753,7 @@ export function WarehouseOperationsViewV2({
   }
 
   function inboundSuggestionGroups() {
-    const candidates = sortGroupsForInboundTag(pendingReceiveGroups.filter((group) => !inboundTaskForGroup(group.id) && groupNeedsPickupTask(group)));
+    const candidates = sortGroupsForInboundTag(pendingReceiveGroups.filter((group) => queueGroupMatches(group)&&!inboundTaskForGroup(group.id) && groupNeedsPickupTask(group)));
     const buckets: PurchaseGroup[][] = [];
     for (const group of candidates) {
       const location = supplierById.get(group.lines[0]?.supplierId || "");
@@ -1319,6 +1319,7 @@ export function WarehouseOperationsViewV2({
 
   return (
     <section className="dashboard-grid warehouse-ops">
+      {billQueueControls}
       {canManageWarehouseChecks ? <details className="operations-other-tools"><summary>Find by PO / SO number</summary><Panel title="Warehouse command" eyebrow="Type IN or OUT, then the last 4 digits of PO / SO">
         <form className="form-grid" onSubmit={(event) => {
           event.preventDefault();
@@ -1457,7 +1458,7 @@ export function WarehouseOperationsViewV2({
               })}
             </div>
             <div className="wide-field stack-list warehouse-order-list">
-              {sortGroupsForInboundTag(pendingReceiveGroups.filter((group) => !inboundTaskForGroup(group.id) && groupNeedsPickupTask(group))).length === 0 ? <div className="empty-card">No self-collection inbound orders waiting for tagging.</div> : sortGroupsForInboundTag(pendingReceiveGroups.filter((group) => !inboundTaskForGroup(group.id) && groupNeedsPickupTask(group))).map((group) => <label className="list-card big-checkbox" key={group.id}>
+              {sortGroupsForInboundTag(pendingReceiveGroups.filter((group) => queueGroupMatches(group)&&!inboundTaskForGroup(group.id) && groupNeedsPickupTask(group))).length === 0 ? <div className="empty-card">No self-collection inbound orders waiting for tagging.</div> : sortGroupsForInboundTag(pendingReceiveGroups.filter((group) => queueGroupMatches(group)&&!inboundTaskForGroup(group.id) && groupNeedsPickupTask(group))).map((group) => <label className="list-card big-checkbox" key={group.id}>
                 <input type="checkbox" disabled={submittingInboundTag} checked={selectedInboundGroups.includes(group.id)} onChange={(e) => setSelectedInboundGroups((current) => e.target.checked ? [...new Set([...current, group.id])] : current.filter((item) => item !== group.id))} />
                 <span />
                 <div>
@@ -1519,7 +1520,7 @@ export function WarehouseOperationsViewV2({
               {canManageWarehouseChecks ? <button className="ghost-button" type="button" onClick={() => setInboundStep("receive")}>Go to pickup receipts</button> : null}
               <button className="ghost-button" type="button" onClick={() => setInboundStep("completed")}>View completed</button>
             </div>
-          </Panel></> : <>{completedDateControls}
+          </Panel></> : <>
             <div className="payment-card-actions">
               <button className="ghost-button" type="button" onClick={() => downloadReportCsv(inboundExportPrefix, inboundExportHeaders, inboundExportRowsData, activeInboundRange.fromDate, activeInboundRange.toDate)}>Download CSV</button>
               <button className="ghost-button" type="button" onClick={() => downloadReportPdf(inboundExportTitle, inboundExportPrefix, inboundExportHeaders, inboundExportRowsData, activeInboundRange.fromDate, activeInboundRange.toDate, [`Completed items: ${inboundCompletedCount}`, "Step: completed-inbound"])}>Download PDF</button>
@@ -1579,7 +1580,7 @@ export function WarehouseOperationsViewV2({
             <button className={outboundStep === "completed" ? "tab-button active" : "tab-button"} type="button" onClick={() => setOutboundStep("completed")}><LabelWithBadge label={canManageDeliveryTagging ? (canManageWarehouseChecks ? "6. Completed" : "4. Completed") : "4. Completed"} count={outboundCompletedCount} /></button>
           </div>
         </Panel>
-        {outboundStep === "completed" ? <>{completedDateControls}
+        {outboundStep === "completed" ? <>
           <div className="payment-card-actions">
             <button className="ghost-button" type="button" onClick={() => downloadReportCsv(outboundExportPrefix, outboundExportHeaders, outboundExportRowsData, activeInboundRange.fromDate, activeInboundRange.toDate)}>Download CSV</button>
             <button className="ghost-button" type="button" onClick={() => downloadReportPdf(outboundExportTitle, outboundExportPrefix, outboundExportHeaders, outboundExportRowsData, activeInboundRange.fromDate, activeInboundRange.toDate, [`Completed items: ${outboundCompletedCount}`, "Step: completed-outbound"])}>Download PDF</button>
@@ -1784,7 +1785,11 @@ export function DeliveryJobsView({
   onCreatePayment: (body: { side: "Sales"; linkedOrderId: string; amount: number; mode: PaymentMode; referenceNumber: string; proofName?: string; verificationStatus: "Submitted"; verificationNote?: string }) => Promise<void | boolean>;
 }) {
  const {selectWorkflowInApp}=useOperationsClient();
-  const myTasks = deliveryTasksForUser(snapshot,currentUser);
+  const scannedIds=useScannedBillIds();
+  const [queueSearch,setQueueSearch]=useState(''),[queueFrom,setQueueFrom]=useState(''),[queueTo,setQueueTo]=useState(''),[queueSort,setQueueSort]=useState<BillQueueSort>('oldest');
+  const rangeLoad=useBillQueueRange(queueFrom,queueTo,!scannedIds.size);
+  const linesForTask=(task:DeliveryTask)=>[...snapshot.salesOrders,...snapshot.purchaseOrders].filter(o=>[task.linkedOrderId,...task.linkedOrderIds||[]].includes(o.cartId||o.id));
+  const myTasks = deliveryTasksForUser(snapshot,currentUser).filter(t=>scannedIds.size||[...new Set(linesForTask(t).map(o=>o.cartId||o.id))].some(id=>matchesBillQueue(linesForTask(t).filter(o=>(o.cartId||o.id)===id),{search:queueSearch,from:queueFrom,to:queueTo}))).sort((a,b)=>compareBillQueue(linesForTask(a),linesForTask(b),queueSort));
   const now=usePendingClock();
   const orderDates=useMemo(()=>deliveryOrderDates([...snapshot.salesOrders,...snapshot.purchaseOrders]),[snapshot.salesOrders,snapshot.purchaseOrders]);
   const taskSince=(task:DeliveryTask)=>deliveryPendingSince(task,orderDates);
@@ -1959,7 +1964,7 @@ export function DeliveryJobsView({
     return `Goods picked. Move to ${liveWarehouseName(stop)}.`;
   }
 
-  const sortedTasks = [...myTasks].sort((left, right) => oldestFirst(taskSince(left),taskSince(right)));
+  const sortedTasks = myTasks;
   const currentAssignments = sortedTasks.filter((task) => {
     const draft = taskDraft(task);
     return draft.status !== "Planned" && isDeliveryTaskPending({ ...task, status: draft.status });
@@ -2294,6 +2299,8 @@ export function DeliveryJobsView({
 
   return (
     <section className="dashboard-grid">
+      <Panel title="Delivery bill filters" eyebrow="SO / PO booking dates in IST">{rangeLoad.loading&&<p role="status">Loading bill dates...</p>}{rangeLoad.error&&<p role="alert">{rangeLoad.error} <button type="button" className="ghost-button" onClick={rangeLoad.retry}>Retry dates</button></p>}{scannedIds.size?<p className="message success">Scanned bill: showing its complete delivery route.</p>:<><div className="form-grid"><label>Search party / SO / PO<input type="search" value={queueSearch} onChange={e=>setQueueSearch(e.target.value)}/></label><label>Sort bills<select value={queueSort} onChange={e=>setQueueSort(e.target.value as BillQueueSort)}><option value="oldest">Oldest first</option><option value="newest">Newest first</option><option value="party">Party A-Z</option><option value="amount">Highest bill amount</option><option value="quantity">Highest quantity</option></select></label><label>From date<input type="date" value={queueFrom} onChange={e=>setQueueFrom(e.target.value)}/></label><label>To date<input type="date" value={queueTo} onChange={e=>setQueueTo(e.target.value)}/></label></div><div className="payment-card-actions"><button type="button" className="ghost-button" onClick={()=>{setQueueFrom(indiaDateKey());setQueueTo(indiaDateKey());}}>Today</button><button type="button" className="ghost-button" onClick={()=>{setQueueFrom('');setQueueTo('');setQueueSearch('');setQueueSort('oldest');}}>All dates / reset</button></div></>}</Panel>
+
       <Panel title="My Delivery Jobs" eyebrow="Step by step">
       {showInternalTabs ? <div className="operations-work-tabs">
         <button className={deliveryTab === "current" ? "tab-button active" : "tab-button"} type="button" onClick={() => setDeliveryTab("current")}><LabelWithBadge label="Current Delivery" count={currentAssignments.length} /></button>
@@ -2305,7 +2312,7 @@ export function DeliveryJobsView({
         </div>
         <div className="stack-list payment-update-list">
           {deliveryTab === "current"
-            ? (currentAssignments.length > 0 ? <PaginatedList key="active" items={currentAssignments} getKey={task=>task.id} renderItem={task=><WorkflowItem kind="delivery-dco" id={task.id} label={task.to}><details className="operations-job"><summary><div><strong>{task.id}</strong><small>{task.routeStops.find(stop=>!stop.delivered)?.supplierName||task.to}</small></div><PendingAge since={taskSince(task)} now={now}/><span>{taskDraft(task).status} / Open job</span></summary>{renderTask(task)}</details></WorkflowItem>}/> : <div className="empty-card">No current active delivery. Start from New Assignment.</div>)
+            ? (currentAssignments.length > 0 ? <PaginatedList key="active" items={currentAssignments} getKey={task=>task.id} renderItem={task=><WorkflowItem kind="delivery-dco" id={task.id} label={task.to}><details className="operations-job" open={scannedIds.has(task.id)||undefined}><summary><div><strong>{task.id}</strong><small>{task.routeStops.find(stop=>!stop.delivered)?.supplierName||task.to}</small></div><PendingAge since={taskSince(task)} now={now}/><span>{taskDraft(task).status} / Open job</span></summary>{renderTask(task)}</details></WorkflowItem>}/> : <div className="empty-card">No current active delivery. Start from New Assignment.</div>)
             : (newAssignments.length === 0 ? <div className="empty-card">No new assignments.</div> : <PaginatedList key="new" items={newAssignments} getKey={task=>task.id} renderItem={task=><WorkflowItem kind="delivery-dco" id={task.id} label={task.to}>{renderTask(task,true)}</WorkflowItem>}/>)}
         </div>
       </Panel>
