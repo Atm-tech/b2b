@@ -1,3 +1,4 @@
+import {allocateFifo,type FifoAllocation} from './stock-v2-fifo.js';
 import type {ReturnHandover,StockOffer} from './stock-v2-pages.js';
 import type {StockWorkClaim} from './stock-v2-work.js';
 import { randomUUID } from 'node:crypto';
@@ -6,7 +7,7 @@ import {stockRateReference,type DeliveryTask,type DeliveryDocket,type DeliveryCo
 export type Variant = { details?:Record<string,string>;id:string; barcode:string; mrp:number; name:string; purchaseRate:number; sellingRate:number };
 export type OrderLine = { details?:Record<string,string>;id:string; variantId:string; quantity:number; rate:number; gstRate:number; fulfilled:number; cancelled:number };
 export type Order = { details?:Record<string,string>;id:string; side:'Purchase'|'Sales'; party:string; collectorUsername?:string;procurementRequestId?:string; createdBy:number; lines:OrderLine[]; createdAt:string };
-export type Movement = { condition?:'Normal'|'Expired'|'Damage';id:string; kind:'Opening'|'Receipt'|'Dispatch'|'Sales return'|'Purchase return'; variantId:string; quantity:number; orderId?:string; lineId?:string; rate:number; gstRate:number; reference:string; createdAt:string; actor:number };
+export type Movement = { allocations?:FifoAllocation[]; condition?:'Normal'|'Expired'|'Damage';id:string; kind:'Opening'|'Receipt'|'Dispatch'|'Sales return'|'Purchase return'; variantId:string; quantity:number; orderId?:string; lineId?:string; rate:number; gstRate:number; reference:string; createdAt:string; actor:number };
 export type Bill = { id:string; side:'Purchase'|'Sales'; orderId:string; movementIds:string[]; amount:number; reference:string; createdAt:string };
 export type Payment = { details?:Record<string,string>;createdBy?:number;id:string; orderId:string; amount:number; kind:'Payment'|'Refund';status:'Submitted'|'Verified'|'Rejected'; reference:string; createdAt:string;reviewNote?:string };
 export type Shortage={id:string;movementId:string;orderId:string;quantity:number;reason:string;status:'Reported'|'Approved'|'Rejected';createdBy:number;decidedBy?:number;note?:string};
@@ -33,7 +34,7 @@ export function applyStockV2(source:StockV2,action:string,b:any,actor:number):St
  const s:StockV2=structuredClone(source), now=new Date().toISOString();s.shortages||=[];s.stockRequests||=[];let ref='';
  const variant=(key:string)=>{const v=s.variants.find(v=>v.id===key);if(!v)throw Error('Select a Barcode + MRP variant.');return v;};
  const order=(key:string)=>{const o=s.orders.find(o=>o.id===key);if(!o)throw Error('Order not found in New version.');return o;};
- const movement=(kind:Movement['kind'],variantId:string,quantity:number,rate:number,reference:string,o?:Order,l?:OrderLine)=>{variant(variantId);const m:Movement={id:id('MOV'),kind,variantId,quantity,rate,gstRate:l?.gstRate||0,reference,orderId:o?.id,lineId:l?.id,createdAt:now,actor};s.movements.push(m);return m;};
+ const movement=(kind:Movement['kind'],variantId:string,quantity:number,rate:number,reference:string,o?:Order,l?:OrderLine)=>{variant(variantId);const allocations=quantity<0?allocateFifo(s,variantId,-quantity):undefined;const m:Movement={allocations,id:id('MOV'),kind,variantId,quantity,rate,gstRate:l?.gstRate||0,reference,orderId:o?.id,lineId:l?.id,createdAt:now,actor};s.movements.push(m);return m;};
  const uniqueReference=(key:string)=>{if(s.imports.includes(key))throw Error('This document has already been posted.');s.imports.push(key);};
  if(action==='catalog-import') {
   const reference=text(b.reference,'import reference');uniqueReference(`catalog:${reference.toLowerCase()}`);

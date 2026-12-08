@@ -86,7 +86,7 @@ export function WarehouseOperationsView({
   snapshot: AppSnapshot;
   currentUser: AppUser;
   onUploadProof: (file: File) => Promise<unknown>;
-  onReceive: (body: { purchaseOrderId: string; warehouseId: string; receivedQuantity: number; actualWeightKg: number; containerWeightKg?: number; weighingProofName?: string; note: string; confirmPartial: boolean }) => Promise<boolean | void>;
+  onReceive: (body: { purchaseOrderId: string; warehouseId: string; receivedQuantity: number; actualMrp?:number; actualWeightKg: number; containerWeightKg?: number; weighingProofName?: string; note: string; confirmPartial: boolean }) => Promise<boolean | void>;
   onUpdateSalesOrder: (id: string, body: { rate: number; paymentMode: PaymentMode; cashTiming?: string; deliveryMode: "Self Collection" | "Delivery"; note: string; status: SalesStatus; containerWeightKg?: number; weighingProofName?: string }) => Promise<boolean | void>;
   onCreateDeliveryTask: (body: { side: DeliveryTask["side"]; linkedOrderId: string; linkedOrderIds: string[]; mode: DeliveryTask["mode"]; transportType?: DeliveryTask["transportType"]; vehicleNumber?: string; freightAmount?: number; from: string; to: string; assignedTo: string; routeHint?: string; routeStops?: DeliveryTask["routeStops"]; paymentAction: DeliveryTask["paymentAction"]; cashCollectionRequired: boolean; status: DeliveryTask["status"] }) => Promise<boolean | void>;
   onCreateConsignment: (body: { docketIds: string[]; warehouseId: string; assignedTo: string; status: string }) => Promise<boolean | void>;
@@ -105,7 +105,7 @@ export function WarehouseOperationsView({
   const selectedDockets = openDockets.filter((item) => consignmentDraft.docketIds.includes(item.id));
   const selectedDocketWeight = selectedDockets.reduce((sum, item) => sum + item.weightKg, 0);
   const [expandedIncomingIds, setExpandedIncomingIds] = useState<Record<string, boolean>>({});
-  const [incomingDrafts, setIncomingDrafts] = useState<Record<string, { receivedQuantity: string; actualWeightKg: string; containerWeightKg: string; weighingProofName: string; cashProofName: string; note: string }>>({});
+  const [incomingDrafts, setIncomingDrafts] = useState<Record<string, { actualMrp?:string;receivedQuantity: string; actualWeightKg: string; containerWeightKg: string; weighingProofName: string; cashProofName: string; note: string }>>({});
   const [outgoingDrafts, setOutgoingDrafts] = useState<Record<string, { containerWeightKg: string; weighingProofName: string; assignedTo: string }>>({});
 
   async function uploadWeighingProof(draftKey: string, file: File | null, side: "incoming" | "outgoing") {
@@ -285,7 +285,7 @@ export function WarehouseOperationsViewV2({
   currentUser: AppUser;
   onUploadProof: (file: File) => Promise<unknown>;
   onUploadPaymentProof: (file: File) => Promise<unknown>;
-  onReceive: (body: { purchaseOrderId: string; warehouseId: string; receivedQuantity: number; actualWeightKg: number; containerWeightKg?: number; weighingProofName?: string; cashProofName?: string; note: string; confirmPartial: boolean }) => Promise<boolean | void>;
+  onReceive: (body: { purchaseOrderId: string; warehouseId: string; receivedQuantity: number; actualMrp?:number; actualWeightKg: number; containerWeightKg?: number; weighingProofName?: string; cashProofName?: string; note: string; confirmPartial: boolean }) => Promise<boolean | void>;
   onUpdateTask: (id: string, body: {
     linkedOrderIds: string[];
     consignmentId?: string;
@@ -364,7 +364,7 @@ export function WarehouseOperationsViewV2({
           ? "planned"
           : "check"
   ));
-  const [incomingDrafts, setIncomingDrafts] = useState<Record<string, { receivedQuantity: string; actualWeightKg: string; containerWeightKg: string; weighingProofName: string; cashProofName: string; note: string }>>({});
+  const [incomingDrafts, setIncomingDrafts] = useState<Record<string, { actualMrp?:string;receivedQuantity: string; actualWeightKg: string; containerWeightKg: string; weighingProofName: string; cashProofName: string; note: string }>>({});
   const [outgoingDrafts, setOutgoingDrafts] = useState<Record<string, { containerWeightKg: string; weighingProofName: string; assignedTo: string }>>({});
   const [receiveSummaryDrafts, setReceiveSummaryDrafts] = useState<Record<string, { proofName: string }>>({});
   const [sendSummaryDrafts, setSendSummaryDrafts] = useState<Record<string, { proofName: string }>>({});
@@ -842,6 +842,7 @@ export function WarehouseOperationsViewV2({
           </div>
           {canManageWarehouseChecks && !received && pendingQty > 0 ? <div className="form-grid top-gap">
             <label>Receive qty<input type="number" step="any" value={draft.receivedQuantity} onChange={(e) => setIncomingDrafts((current) => ({ ...current, [line.id]: { ...draft, receivedQuantity: e.target.value } }))} /></label>
+            <label>Actual pack MRP<input type="number" min="0.01" step="0.01" value={draft.actualMrp??String(snapshot.products.find(p=>p.sku===line.productSku)?.mrp||'')} onChange={e=>setIncomingDrafts(c=>({...c,[line.id]:{...draft,actualMrp:e.target.value}}))}/></label>
             <label>Cumulative gross weight<input type="number" step="any" value={draft.actualWeightKg} onChange={(e) => setIncomingDrafts((current) => ({ ...current, [line.id]: { ...draft, actualWeightKg: e.target.value } }))} /></label>
             <label>Container weight<input type="number" step="any" value={draft.containerWeightKg} onChange={(e) => setIncomingDrafts((current) => ({ ...current, [line.id]: { ...draft, containerWeightKg: e.target.value } }))} /></label>
             <label>Weighing photo<input type="file" accept="image/*" onChange={(e) => void uploadWeighingProof(line.id, e.target.files?.[0] || null, "incoming")} /></label>
@@ -878,6 +879,7 @@ export function WarehouseOperationsViewV2({
               purchaseOrderId: line.id,
               warehouseId: line.warehouseId,
               receivedQuantity,
+              actualMrp:draft.actualMrp?Number(draft.actualMrp):undefined,
               actualWeightKg: Number(draft.actualWeightKg || 0),
               containerWeightKg: Number(draft.containerWeightKg || 0),
               weighingProofName: draft.weighingProofName || undefined,

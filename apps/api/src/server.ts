@@ -1,3 +1,4 @@
+import {analystReadOnly} from './analyst-access.js';
 import {initialPasswordBoundary,createInitialPasswordRouter} from './initial-password-routes.js';
 import {createStockV2Router} from './stock-v2-routes.js';
 import {createPosRouter} from './pos-routes.js';
@@ -373,6 +374,7 @@ app.use("/uat",createUatRouter({getUser:getUserBySessionToken,transaction:execut
 app.use(uatBoundary({getUser:getUserBySessionToken,transaction:executeDatabaseReadTransaction}));
 app.use(genesisBoundary(getUserBySessionToken));
 app.use(salesTeamResponseBoundary(getUserBySessionToken,executeDatabaseTransaction));
+app.use(analystReadOnly(getUserBySessionToken));
 app.use('/stock-v2',createStockV2Router({getUser:getUserBySessionToken,transaction:executeDatabaseTransaction}));
 app.use("/workflow-channel",createWorkflowChannelRouter({getUser:getUserBySessionToken,transaction:executeDatabaseTransaction}));
 app.use(workflowMutationBoundary({getUser:getUserBySessionToken,transaction:executeDatabaseTransaction}));
@@ -1079,6 +1081,7 @@ app.post("/receipt-checks", async (req, res) => wrap(res, async () => {
       purchaseOrderId: requiredString(req.body?.purchaseOrderId, "Purchase order"),
       warehouseId: requiredString(req.body?.warehouseId, "Warehouse"),
       receivedQuantity: requiredNumber(req.body?.receivedQuantity, "Received quantity"),
+      actualMrp: optionalNumber(req.body?.actualMrp),
       actualWeightKg: requiredNumber(req.body?.actualWeightKg, "Actual weight"),
       containerWeightKg: optionalNumber(req.body?.containerWeightKg) ?? 0,
       weighingProofName: optionalString(req.body?.weighingProofName),

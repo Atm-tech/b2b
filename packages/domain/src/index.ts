@@ -301,6 +301,7 @@ export type SalesStatus = "Draft" | "Booked" | "Ready for Dispatch" | "Pending P
 export type SalesBillingType = "B2B" | "B2C";
 
 export type SalesOrder = {
+  historicalAtClosing?: boolean;
   id: string;
   cartId?: string;
   shopId: string;
@@ -480,6 +481,7 @@ export type ProbationarySaleRecord = {
 };
 
 export type InventoryLot = {
+  receiptReference?: string;
   lotId: string;
   sourceOrderId: string;
   sourceType: "Purchase" | "Sales Return";

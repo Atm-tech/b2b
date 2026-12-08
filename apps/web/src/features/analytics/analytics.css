@@ -1,0 +1,2 @@
+.analyst-workspace{display:grid;gap:18px;min-width:0}.analyst-workspace .segmented-tabs{display:flex;flex-wrap:wrap;gap:10px}.analyst-workspace .table-pagination{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px}.analyst-workspace .panel{min-width:0;margin:0}
+.analyst-workspace .form-grid>button{align-self:end;justify-self:start}

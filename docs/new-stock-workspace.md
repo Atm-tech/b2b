@@ -89,3 +89,15 @@ The one-time `scripts/import-legacy-opening.mts --apply` imports the verified Ne
 Sales cards retain their layout and stock-first sorting with an Out of stock badge. Purchase rates, cost-derived margins and below-cost confirmation text are hidden from sales entry and search; purchasing screens retain their purchase fields.
 
 For reconciled Old products, the import records a per-SKU cutoff. The IDs of existing sales dated at or before that physical closing cutoff are captured once as history and do not reserve the new baseline. New orders, including backdated entries, and active cart holds continue to reserve stock. Products outside the import retain their existing reservation rules.
+
+## FIFO and barcode/MRP isolation
+
+New dispatches record allocations to original Opening/Receipt movement IDs, quantities, receipt references, timestamps and unit costs. Consumption follows receipt date within the exact variant; another barcode or MRP is never substituted. Stock shows remaining receipt lots; the FIFO dispatch split table shows each source lot. Blocked Damage/Expired returns stay outside available FIFO lots. Existing unallocated movements are replayed in order for compatibility.
+
+Old PO entry no longer overwrites an existing stocked MRP. A new barcode/MRP SKU is reused or created. GRC allows actual pack MRP and records its GRC reference on the resulting lot; confirmed receipt time governs new FIFO ordering. The one-time `split-legacy-barcodes.mts --apply` separates the five previously grouped opening barcode identities, retains audit backups, and validates all 548 source identities. Changed product MRPs are preserved while the original closing stock is placed in its own correct MRP variant. Catalogue variant options and stock chips show barcode, MRP and quantities separately.
+
+## Operations analyst
+
+`ana` is a Data Analyst with initial password `1234` and mandatory first-login password change. Provisioning is marked once and never resets a personal password. The API denies operational writes for analyst accounts, while allowing authentication, personal draft storage and client error reporting.
+
+The Old and New Home views include Team performance and Order tracker tabs, date range, warehouse/person filters, newest-first grouped SO/PO counts, party/order/article search, current status, fulfilment owner where assigned and the next pending action. Sales completion is derived from actual delivery/receipt statuses; dispatch is not counted as final delivery. Historical closing records are labelled separately and excluded from operational completion rates. Warehouse statistics show recorded receipt/dispatch jobs and units, real receipt flags where recorded and current New claims. Missing activity attribution/checks are labelled Not recorded. Delivery/collection staff also show assigned, delivered and in-progress jobs, cash handover pending, recorded pickup-to-drop average and verified sales receipts recorded by that person. These figures measure recorded throughput and completion, not attendance or active working hours.

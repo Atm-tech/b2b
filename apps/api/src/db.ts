@@ -1,3 +1,5 @@
+import {resolveMrpProduct,initializeBarcodeMrp} from './barcode-mrp.js';
+import {initializeAnalystAccount} from './analyst-access.js';
 import {initializeStaffRoster,matchesStaffPassword} from './staff-roster.js';
 import {initializeStockV2} from './stock-v2-routes.js';
 import {initializeTerminalSessions,claimTerminalSession,terminalSessionStatus} from './terminal-sessions.js';
@@ -117,6 +119,7 @@ const ready = initializeDatabase().then(()=>{databaseState='ready';},error=>{dat
 async function initializeDatabase() {
   await pool.query(schemaSql);
   await initializeStockV2(pool);
+  await initializeBarcodeMrp(pool);
   await initializeTerminalSessions(pool);
   await pool.query(salesOrderHistorySql);
   await ensureCompatibilityColumns();
@@ -150,6 +153,7 @@ async function initializeDatabase() {
   await pool.query(indexSql);
   await seedDatabase();
   await withTransaction(initializeStaffRoster);
+  await withTransaction(initializeAnalystAccount);
   await syncWhatsAppCatalogMinimums();
   await reconcileFinancialTotals();
   await backfillProductWeights();
@@ -1046,6 +1050,7 @@ async function mapInventoryLots(client?: DbClient): Promise<InventoryLot[]> {
   const rows = await query<Record<string, unknown>>("SELECT * FROM inventory_lots ORDER BY created_at DESC", [], client);
   return rows.rows.map((row) => ({
     lotId: stringValue(row.lot_id),
+    receiptReference: stringValue(row.receipt_reference),
     sourceOrderId: stringValue(row.source_order_id),
     sourceType: stringValue(row.source_type) as InventoryLot["sourceType"],
     warehouseId: stringValue(row.warehouse_id),
@@ -1055,7 +1060,7 @@ async function mapInventoryLots(client?: DbClient): Promise<InventoryLot[]> {
     quantityBlocked: numberValue(row.quantity_blocked),
     status: stringValue(row.status) as InventoryLot["status"],
     returnCondition: row.return_condition ? stringValue(row.return_condition) as InventoryLot["returnCondition"] : undefined,
-    createdAt: isoValue(row.created_at)
+    createdAt: isoValue(row.received_at||row.created_at)
   }));
 }
 
@@ -1568,7 +1573,11 @@ export async function getSnapshot(currentUser?: Pick<AppUser, "role" | "roles"> 
     return dateKey >= fromDate && dateKey <= toDate;
   };
   const visiblePurchaseOrders = purchaseOrders.filter((item) => includesOrderDate(item.createdAt));
-  const visibleSalesOrders = salesOrders.filter((item) => includesOrderDate(item.createdAt));
+  let visibleSalesOrders = salesOrders.filter((item) => includesOrderDate(item.createdAt));
+  if(currentUser&&[currentUser.role,...currentUser.roles||[]].includes('Data Analyst')){
+    const historical=new Set((await query<{order_id:string}>('SELECT order_id FROM legacy_stock_history_orders WHERE order_id=ANY($1::text[])',[visibleSalesOrders.map(o=>o.id)])).rows.map(r=>r.order_id));
+    visibleSalesOrders=visibleSalesOrders.map(o=>({...o,historicalAtClosing:historical.has(o.id)}));
+  }
   const visibleOrderIds = new Set([...visiblePurchaseOrders, ...visibleSalesOrders].map((item) => item.id));
   const visibleCartIds = new Set([...visiblePurchaseOrders, ...visibleSalesOrders].map((item) => item.cartId).filter(Boolean) as string[]);
   const linksToVisibleOrder = (linkedOrderId: string) => visibleOrderIds.has(linkedOrderId) || visibleCartIds.has(linkedOrderId);
@@ -2291,7 +2300,7 @@ export async function createPurchaseOrder(payload: {
     }
     if (typeof payload.mrp === "number" && payload.mrp > 0) {
       if (payload.mrp < payload.rate) throw new Error("MRP cannot be lower than purchase rate.");
-      await query("UPDATE products SET mrp = $1, rsp = $2 WHERE sku = $3", [payload.mrp, payload.rate, payload.productSku], client);
+      payload={...payload,productSku:await resolveMrpProduct(client,payload.productSku,payload.mrp)};
     }
     if (payload.location) {
       await updateCounterpartyLocation(payload.supplierId, payload.location, client);
@@ -2847,7 +2856,7 @@ async function reserveInventory(warehouseId: string, productSku: string, quantit
   const lots = await query<Record<string, unknown>>(
     `SELECT * FROM inventory_lots
      WHERE warehouse_id = $1 AND product_sku = $2 AND quantity_available > 0
-     ORDER BY created_at ASC`,
+     ORDER BY COALESCE(received_at,created_at) ASC,lot_id ASC`,
     [warehouseId, productSku],
     client
   );
@@ -2873,7 +2882,7 @@ async function consumeInventory(warehouseId: string, productSku: string, quantit
   const lots = await query<Record<string, unknown>>(
     `SELECT * FROM inventory_lots
      WHERE warehouse_id = $1 AND product_sku = $2 AND quantity_available > 0
-     ORDER BY created_at ASC`,
+     ORDER BY COALESCE(received_at,created_at) ASC,lot_id ASC`,
     [warehouseId, productSku],
     client
   );
@@ -3367,6 +3376,7 @@ export async function createReceiptCheck(payload: {
   purchaseOrderId: string;
   warehouseId: string;
   receivedQuantity: number;
+  actualMrp?: number;
   actualWeightKg: number;
   containerWeightKg?: number;
   weighingProofName?: string;
@@ -3383,6 +3393,8 @@ export async function createReceiptCheck(payload: {
     const product = await one<Record<string, unknown>>("SELECT * FROM products WHERE sku = $1", [stringValue(order.product_sku)], client);
     if (!product) throw new Error("Product not found.");
 
+    const receiptSku=payload.actualMrp===undefined?stringValue(order.product_sku):await resolveMrpProduct(client,stringValue(order.product_sku),payload.actualMrp);
+    const grcNumber=makeId('GRC');
     const orderedQuantity = numberValue(order.quantity_ordered);
     const totalReceivedBefore = numberValue(order.quantity_received);
     const totalReceivedNow = totalReceivedBefore + payload.receivedQuantity;
@@ -3413,7 +3425,7 @@ export async function createReceiptCheck(payload: {
         grc_number, purchase_order_id, warehouse_id, receiver_id, ordered_quantity, received_quantity, pending_quantity,
         actual_weight_kg, container_weight_kg, net_weight_kg, weighing_proof_name, expected_weight_kg, weight_variance_kg, partial_receipt, flagged, notes_json, created_at
       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16::jsonb, $17)`,
-      [makeId("GRC"), payload.purchaseOrderId, payload.warehouseId, currentUser.id, orderedQuantity, payload.receivedQuantity, pendingQuantity, payload.actualWeightKg, containerWeightKg, netWeightKg, payload.weighingProofName?.trim() || null, expectedWeightKg, weightVarianceKg, partialReceipt, flagged, JSON.stringify([payload.note.trim()]), createdAt],
+      [grcNumber, payload.purchaseOrderId, payload.warehouseId, currentUser.id, orderedQuantity, payload.receivedQuantity, pendingQuantity, payload.actualWeightKg, containerWeightKg, netWeightKg, payload.weighingProofName?.trim() || null, expectedWeightKg, weightVarianceKg, partialReceipt, flagged, JSON.stringify([payload.note.trim()]), createdAt],
       client
     );
 
@@ -3424,13 +3436,13 @@ export async function createReceiptCheck(payload: {
     );
     await query(
       `INSERT INTO inventory_lots (
-        lot_id, source_order_id, source_type, warehouse_id, product_sku, quantity_available, quantity_reserved, quantity_blocked, status, created_at
-      ) VALUES ($1, $2, 'Purchase', $3, $4, $5, 0, $6, $7, $8)`,
-      [makeId("LOT"), payload.purchaseOrderId, payload.warehouseId, stringValue(order.product_sku), flagged ? 0 : payload.receivedQuantity, flagged ? payload.receivedQuantity : 0, flagged ? "Blocked" : "Available", createdAt],
+        lot_id, source_order_id, source_type, warehouse_id, product_sku, quantity_available, quantity_reserved, quantity_blocked, status, created_at, receipt_reference
+      ) VALUES ($1, $2, 'Purchase', $3, $4, $5, 0, $6, $7, $8, $9)`,
+      [makeId("LOT"), payload.purchaseOrderId, payload.warehouseId, receiptSku, flagged ? 0 : payload.receivedQuantity, flagged ? payload.receivedQuantity : 0, flagged ? "Blocked" : "Available", createdAt,grcNumber],
       client
     );
     if (!flagged) {
-      await reconcileProbationarySales(payload.warehouseId, stringValue(order.product_sku), payload.receivedQuantity, client, createdAt);
+      await reconcileProbationarySales(payload.warehouseId, receiptSku, payload.receivedQuantity, client, createdAt);
     }
     const linkedOrderId = stringValue(order.cart_id) || payload.purchaseOrderId;
     const linkedTasks = await query<Record<string, unknown>>(

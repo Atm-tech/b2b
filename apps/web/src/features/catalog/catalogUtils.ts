@@ -109,7 +109,7 @@ export function buildCatalogDisplayProducts(items: AppSnapshot["products"]) {
     });
     const uniqueVariants = Array.from(
       sortedVariants.reduce((map, variant) => {
-        const label = normalizeStaplesWeightLabel(variant);
+        const label = JSON.stringify([normalizeStaplesWeightLabel(variant),variant.barcode||"",Number(variant.mrp||0)]);
         const current = map.get(label);
         if (!current) {
           map.set(label, variant);
@@ -160,7 +160,7 @@ export function catalogVariantOptionLabel(
   const sameWeightVariants = variants.filter((item) => normalizeStaplesWeightLabel(item) === baseLabel);
   if (sameWeightVariants.length <= 1) return baseLabel;
   const detail = variant.shortName || variant.articleName || variant.itemName || variant.name || variant.sku;
-  return `${baseLabel} - ${detail}`;
+  return `${baseLabel} - MRP ${Number(variant.mrp||0).toFixed(2)}${variant.barcode?` / ${variant.barcode}`:""} - ${detail}`;
 }
 
 export function productDisplayLabel(product: AppSnapshot["products"][number]) {

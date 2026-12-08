@@ -1459,6 +1459,7 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
                         </label>
                       </div> : null}
                     </div>
+                    {item.variants.length>1&&new Set(item.variants.map(v=>JSON.stringify([v.barcode||'',Number(v.mrp||0)]))).size>1?<div className="product-stock-chips" aria-label="MRP stock split">{item.variants.map(v=><span key={v.sku} className="stock-chip">{v.barcode||v.sku} / MRP {Number(v.mrp||0).toFixed(2)} / {orderForm.warehouseId?getWarehouseStock(v.sku,orderForm.warehouseId):getAvailableStock(v.sku)} units</span>)}</div>:null}
                     <div className="product-pricing compact">
                       {isPurchase?<strong>{`PUR ${getLastPurchaseRate(product).toFixed(2)}`}</strong>:null}
                       <span>{Number(product.mrp || 0) > 0 ? `MRP ${Number(product.mrp).toFixed(2)}` : "MRP pending"}</span>
