@@ -1,3 +1,4 @@
+import {MixChart,PerformanceDial,Bars} from '../analytics/ModuleVisuals';
 import {useEffect,useRef,useState} from 'react';
 import type {AppUser,UatRun,UatSetup} from '@aapoorti-b2b/domain';
 import {api,formatDateTimeIst,getVisibleViewsForMode,type ViewKey} from '../../app/shared';
@@ -30,6 +31,7 @@ export function UatTester({token,user,onOpen}:{token:string;user:AppUser;onOpen:
  function stepPage(page:number){setNavPosition({step:step?.id||'',page});}
  function openModule(view:string){if(user.username==='sm'&&view==='WarehouseDispatch')return;onOpen(view as ViewKey);}
  return <Panel title="UAT workflow tester" eyebrow={admin?'Admin':'Guided test'}>
+  {[user.role,...user.roles||[]].includes('Data Analyst')&&<section className="ana-module-visuals"><div className="ana-chart-grid"><MixChart title="UAT evidence state" items={['passed','action','blocked','waiting'].map(label=>({label,value:steps.filter(s=>s.state===label).length}))}/><PerformanceDial label="UAT evidence completion" value={steps.length?steps.filter(s=>s.state==='passed').length/steps.length*100:null} note="Passed evidence checks / steps in this test run. This is a test workflow, not production staff performance."/></div><Bars title="Test steps assigned by login ID" items={[...new Set(steps.map(s=>s.username))].map(label=>({label,value:steps.filter(s=>s.username===label).length}))}/></section>}
   <div className="uat-toolbar"><span>{run?`${run.label} · ${run.status}`:'Prepare a guided test run'}</span><button type="button" className="ghost-button" onClick={refresh} disabled={busy}>Check evidence now</button></div>
   {error||message?<p role="alert" className="message error">{message||error}</p>:null}{loading?<p role="status">Checking saved workflow evidence…</p>:null}
   {!run||run.status==='Closed'?admin&&setup?<form className="form-grid uat-setup" onSubmit={e=>{e.preventDefault();void action('/uat',{label,warehouseId,assignments,requestId:requestId.current},data=>{setRun(data);requestId.current=crypto.randomUUID();});}}>

@@ -21,6 +21,9 @@ export function SidebarVectorIcon({ view }: { view: SidebarView }) {
       return <span className="sidebar-vector-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path {...common} d="M5 4v6a3 3 0 0 0 3 3h8a3 3 0 0 1 3 3v4"/><circle {...common} cx="5" cy="4" r="2"/><circle {...common} cx="12" cy="13" r="2"/><circle {...common} cx="19" cy="20" r="2"/></svg></span>;
     case "ErrorLog":
       return <span className="sidebar-vector-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path {...common} d="M6 3h12v18H6zM9 7h6M9 11h6M9 15h3M15 15v2M15 19h.01" /></svg></span>;
+    case "WarehouseAnalysis":
+    case "CollectionAnalysis":
+    case "DeliveryAnalysis":
     case "SalesAnalytics":
       return <span className="sidebar-vector-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path {...common} d="M4 4v16h17M8 15v-4M13 15V7M18 15V4" /></svg></span>;
     case "Overview":

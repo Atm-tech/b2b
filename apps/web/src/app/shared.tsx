@@ -76,6 +76,7 @@ export function writeStoredJson(key: string, value: unknown) {
 }
 
 export type ViewKey =
+  | "WarehouseAnalysis" | "CollectionAnalysis" | "DeliveryAnalysis"
   | "WarehouseDispatch"
   | "ReturnReceiving"
   | "ErrorLog"
@@ -121,7 +122,7 @@ export const roleViews: Record<UserRole, ViewKey[]> = {
   Accounts: ["Overview", "Parties", "Purchases", "SalesOrders", "Payments", "ExcelMaker", "GoodsWarrants", "Ledger", "Stock", "Notes"],
   Sales: ["Overview", "Parties", "Sales", "SalesOrders", "WhatsApp", "SalesReturns", "Ledger", "Notes"],
   "Collection Agent": ["Overview", "Payments", "SalesReturns", "Notes"],
-  "Data Analyst": ["Overview", "Purchases", "SalesOrders", "Stock"],
+  "Data Analyst": ["Overview", "Purchases", "SalesOrders", "Stock", "WarehouseAnalysis", "CollectionAnalysis", "DeliveryAnalysis"],
   "In Delivery": ["Overview", "CurrentDelivery", "NewAssignment", "Notes"],
   "Out Delivery": ["Overview", "CurrentDelivery", "NewAssignment", "Payments", "SalesReturns", "Notes"],
   Delivery: ["Overview", "CurrentDelivery", "NewAssignment", "Payments", "SalesReturns", "Notes"]
@@ -137,13 +138,14 @@ export const simpleRoleViews: Record<UserRole, ViewKey[]> = {
   Accounts: ["Overview", "Parties", "Purchases", "SalesOrders", "Payments", "ExcelMaker", "GoodsWarrants", "Ledger"],
   Sales: ["Overview", "Parties", "Sales", "SalesOrders", "WhatsApp", "SalesReturns"],
   "Collection Agent": ["Overview", "Payments", "SalesReturns"],
-  "Data Analyst": ["Overview", "Purchases", "SalesOrders", "Stock"],
+  "Data Analyst": ["Overview", "Purchases", "SalesOrders", "Stock", "WarehouseAnalysis", "CollectionAnalysis", "DeliveryAnalysis"],
   "In Delivery": ["Overview", "CurrentDelivery", "NewAssignment"],
   "Out Delivery": ["Overview", "CurrentDelivery", "NewAssignment", "Payments", "SalesReturns"],
   Delivery: ["Overview", "CurrentDelivery", "NewAssignment", "Payments", "SalesReturns"]
 };
 
 export const labels: Record<ViewKey, string> = {
+  WarehouseAnalysis:"Warehouse analysis", CollectionAnalysis:"Collection analysis", DeliveryAnalysis:"Delivery analysis",
   WarehouseDispatch:"Dispatch",
   ReturnReceiving:"Returns",
   ErrorLog:"Error Log Book",

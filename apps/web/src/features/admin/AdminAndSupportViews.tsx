@@ -1,3 +1,5 @@
+import type {StaffEvent} from '../analytics/analysisModel';
+import {OrderStaffVisuals,InventoryStaffVisuals} from '../analytics/StaffVisuals';
 import {ReportVisuals,InventoryVisuals,PeriodPresets} from '../analytics/ModuleVisuals';
 import {PaginatedList} from "../../components/PaginatedList";
 import { PaginatedTable } from "../../components/PaginatedTable";
@@ -254,6 +256,7 @@ export function isStaplesNonBrandedCategory(category: string, subCategory: strin
 
 export function AnalystPurchaseView({ snapshot, orders, onLoadDateRange, visual=false }: { snapshot: AppSnapshot; orders: PurchaseOrder[]; visual?:boolean; onLoadDateRange?: (range: { fromDate: string; toDate: string }) => void }) {
   const [openId, setOpenId] = useState("");
+  const [staff,setStaff]=useState("");
   const [partySearch, setPartySearch] = useState("");
   const [settlementFilter, setSettlementFilter] = useState<"All" | "Unsettled" | "Settled">("All");
   const [workflowFilter, setWorkflowFilter] = useState("All");
@@ -271,6 +274,7 @@ export function AnalystPurchaseView({ snapshot, orders, onLoadDateRange, visual=
       const status = purchaseWorkflowStatus(snapshot, group.id);
       return {
         id: group.id,
+        ownerId: first?.purchaserId,
         party: first?.supplierName || "Supplier",
         createdAt: first?.createdAt || "",
         products: group.lines.map((line) => line.productSku),
@@ -294,7 +298,7 @@ export function AnalystPurchaseView({ snapshot, orders, onLoadDateRange, visual=
       return new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime();
     });
   const workflowOptions = Array.from(new Set(allGroups.map((group) => group.status))).sort((left, right) => left.localeCompare(right, "en-IN"));
-  const filteredGroups = allGroups.filter((item) => {
+  const groupsInRange = allGroups.filter((item) => {
     const dateKey = indiaDateKey(new Date(item.createdAt));
     const matchesParty = `${item.party} ${item.id}`.toLowerCase().includes(partySearch.trim().toLowerCase());
     const matchesSettlement = settlementFilter === "All" || (settlementFilter === "Settled" ? item.pending <= 0 : item.pending > 0);
@@ -303,6 +307,7 @@ export function AnalystPurchaseView({ snapshot, orders, onLoadDateRange, visual=
     const matchesTo = !toDate || dateKey <= toDate;
     return matchesParty && matchesSettlement && matchesWorkflow && matchesFrom && matchesTo;
   });
+  const filteredGroups=groupsInRange.filter(g=>!staff||String(g.ownerId)===staff);
   const headers = ["PO / Cart", "Supplier", "Date", "Products", "Taxable", "GST", "Total", "Paid", "Pending", "Settlement", "Workflow", "Warehouse", "Delivery"];
   const rows = filteredGroups.map((item) => [
     item.id,
@@ -321,6 +326,7 @@ export function AnalystPurchaseView({ snapshot, orders, onLoadDateRange, visual=
   ]);
   return (
     <Panel title="Purchase Report" eyebrow="Party, settlement, and date filters">
+      {visual&&<>{snapshot&&<OrderStaffVisuals snapshot={snapshot} ids={groupsInRange.map(g=>g.id)} selected={staff} onSelect={setStaff} side="Purchase"/>}<ReportVisuals records={filteredGroups} side="Purchase"/></>}
       {visual&&<><PeriodPresets onChange={range=>{setFromDate(range.fromDate);setToDate(range.toDate);onLoadDateRange?.(range);}}/></>}
       <div className="form-grid">
         <label>Search party / PO
@@ -349,9 +355,9 @@ export function AnalystPurchaseView({ snapshot, orders, onLoadDateRange, visual=
       <div className="payment-card-actions top-gap">
         <button className="primary-button" type="button" disabled={!fromDate || !toDate} onClick={() => onLoadDateRange?.({ fromDate, toDate })}>Load selected dates</button>
         <button className="ghost-button" type="button" onClick={() => downloadStatusWorkbook("purchase-report", headers, rows, fromDate || "all", toDate || "all")}>Download Excel (status sheets)</button>
-        <button className="ghost-button" type="button" onClick={() => { setPartySearch(""); setSettlementFilter("All"); setWorkflowFilter("All"); setFromDate(""); setToDate(""); }}>Reset filters</button>
+        <button className="ghost-button" type="button" onClick={() => { setStaff(""); setPartySearch(""); setSettlementFilter("All"); setWorkflowFilter("All"); setFromDate(""); setToDate(""); }}>Reset filters</button>
       </div>
-      {visual&&<ReportVisuals records={filteredGroups} side="Purchase"/>}
+
       <div className="report-accordion-list">
         {filteredGroups.length === 0 ? <div className="empty-card">No purchase orders matched the selected filters.</div> : <PaginatedList items={filteredGroups} getKey={item=>String(item.id)} searchable={false} resetKey={JSON.stringify([partySearch,settlementFilter,workflowFilter,fromDate,toDate])} renderItem={(item) => {
           const cancelled = item.status === "Cancelled";
@@ -394,6 +400,7 @@ export function AnalystPurchaseView({ snapshot, orders, onLoadDateRange, visual=
 
 export function AnalystSalesView({ snapshot, orders, onLoadDateRange, visual=false }: { snapshot?: AppSnapshot; orders: SalesOrder[]; visual?:boolean; onLoadDateRange?: (range: { fromDate: string; toDate: string }) => void }) {
   const [openId, setOpenId] = useState("");
+  const [staff,setStaff]=useState("");
   const [partySearch, setPartySearch] = useState("");
   const [settlementFilter, setSettlementFilter] = useState<"All" | "Unsettled" | "Settled">("All");
   const [workflowFilter, setWorkflowFilter] = useState("All");
@@ -411,6 +418,7 @@ export function AnalystSalesView({ snapshot, orders, onLoadDateRange, visual=fal
       const status = group.lines.every((line) => line.status === "Cancelled") ? "Cancelled" : snapshot ? `${salesFulfillmentStatus(group.lines)} / Payment ${salesPaymentStatus(snapshot, group.id)}` : salesStatusLabel(first?.status || "Booked");
       return {
         id: group.id,
+        ownerId: first?.salesmanId,
         party: first?.shopName || "Customer",
         createdAt: first?.createdAt || "",
         products: group.lines.map((line) => line.productSku),
@@ -434,7 +442,7 @@ export function AnalystSalesView({ snapshot, orders, onLoadDateRange, visual=fal
       return new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime();
     });
   const workflowOptions = Array.from(new Set(allGroups.map((group) => group.status))).sort((left, right) => left.localeCompare(right, "en-IN"));
-  const filteredGroups = allGroups.filter((item) => {
+  const groupsInRange = allGroups.filter((item) => {
     const dateKey = indiaDateKey(new Date(item.createdAt));
     const matchesParty = `${item.party} ${item.id}`.toLowerCase().includes(partySearch.trim().toLowerCase());
     const matchesSettlement = settlementFilter === "All" || (settlementFilter === "Settled" ? item.pending <= 0 : item.pending > 0);
@@ -443,6 +451,7 @@ export function AnalystSalesView({ snapshot, orders, onLoadDateRange, visual=fal
     const matchesTo = !toDate || dateKey <= toDate;
     return matchesParty && matchesSettlement && matchesWorkflow && matchesFrom && matchesTo;
   });
+  const filteredGroups=groupsInRange.filter(g=>!staff||String(g.ownerId)===staff);
   const headers = ["SO / Cart", "Customer", "Date", "Products", "Taxable", "GST", "Total", "Paid", "Pending", "Settlement", "Workflow", "Delivery", "Fulfillment"];
   const rows = filteredGroups.map((item) => [
     item.id,
@@ -461,6 +470,7 @@ export function AnalystSalesView({ snapshot, orders, onLoadDateRange, visual=fal
   ]);
   return (
     <Panel title="Sales Report" eyebrow="Party, settlement, and date filters">
+      {visual&&<>{snapshot&&<OrderStaffVisuals snapshot={snapshot} ids={groupsInRange.map(g=>g.id)} selected={staff} onSelect={setStaff} side="Sales"/>}<ReportVisuals records={filteredGroups} side="Sales"/></>}
       {visual&&<><PeriodPresets onChange={range=>{setFromDate(range.fromDate);setToDate(range.toDate);onLoadDateRange?.(range);}}/></>}
       <div className="form-grid">
         <label>Search customer / SO
@@ -489,10 +499,10 @@ export function AnalystSalesView({ snapshot, orders, onLoadDateRange, visual=fal
       <div className="payment-card-actions">
         <button className="primary-button" type="button" disabled={!fromDate || !toDate} onClick={() => onLoadDateRange?.({ fromDate, toDate })}>Load selected dates</button>
         <button className="ghost-button" type="button" onClick={() => downloadStatusWorkbook("sales-report", headers, rows, fromDate || "all", toDate || "all")}>Download Excel (status sheets)</button>
-        <button className="ghost-button" type="button" onClick={() => { setPartySearch(""); setSettlementFilter("All"); setWorkflowFilter("All"); setFromDate(""); setToDate(""); }}>Reset filters</button>
+        <button className="ghost-button" type="button" onClick={() => { setStaff(""); setPartySearch(""); setSettlementFilter("All"); setWorkflowFilter("All"); setFromDate(""); setToDate(""); }}>Reset filters</button>
         {snapshot ? <button className="ghost-button" type="button" onClick={() => downloadDailySalesReportPdf(snapshot, orders)}>Daily PDF</button> : null}
       </div>
-      {visual&&<ReportVisuals records={filteredGroups} side="Sales"/>}
+
       <div className="report-accordion-list">
         {filteredGroups.length === 0 ? <div className="empty-card">No sales orders matched the selected filters.</div> : <PaginatedList items={filteredGroups} getKey={item=>String(item.id)} searchable={false} resetKey={JSON.stringify([partySearch,settlementFilter,workflowFilter,fromDate,toDate])} renderItem={(item) => {
           const cancelled = item.status === "Cancelled";
@@ -600,16 +610,16 @@ export function PartyVitalsList({ snapshot, parties, type }: { snapshot: AppSnap
   );
 }
 
-export function AnalystInventoryView({ snapshot }: { snapshot: AppSnapshot }) {
+export function AnalystInventoryView({ snapshot, events }: { snapshot: AppSnapshot;events?:StaffEvent[] }) {
   const stockHeaders = ["Warehouse", "SKU", "Product", "Available", "Reserved", "Blocked"];
   const stockRows = snapshot.stockSummary.map((item) => [item.warehouseName, item.productSku, item.productName, item.availableQuantity, item.reservedQuantity, item.blockedQuantity] as Array<string | number>);
   const lotHeaders = ["Lot", "Order", "Warehouse", "SKU", "Available", "Blocked"];
   const lotRows = snapshot.inventoryLots.map((item) => [item.lotId, item.sourceOrderId, item.warehouseId, item.productSku, item.quantityAvailable, item.quantityBlocked] as Array<string | number>);
   return (
-    <TwoCol
-      left={<Panel title="Inventory Summary" eyebrow="Analyst view"><InventoryVisuals snapshot={snapshot}/><div className="payment-card-actions"><button className="ghost-button" type="button" onClick={() => downloadCsvFile("inventory-summary.csv", stockHeaders, stockRows)}>Download CSV</button></div><DataTable headers={stockHeaders} rows={stockRows} /></Panel>}
+    <div className="ana-inventory-analysis"><InventoryStaffVisuals snapshot={snapshot} events={events}/><InventoryVisuals snapshot={snapshot}/><TwoCol
+      left={<Panel title="Inventory Summary" eyebrow="Analyst view"><div className="payment-card-actions"><button className="ghost-button" type="button" onClick={() => downloadCsvFile("inventory-summary.csv", stockHeaders, stockRows)}>Download CSV</button></div><DataTable headers={stockHeaders} rows={stockRows} /></Panel>}
       right={<Panel title="Inventory Lots" eyebrow="Traceability"><div className="payment-card-actions"><button className="ghost-button" type="button" onClick={() => downloadCsvFile("inventory-lots.csv", lotHeaders, lotRows)}>Download CSV</button></div><DataTable headers={lotHeaders} rows={lotRows} /></Panel>}
-    />
+    /></div>
   );
 }
 
