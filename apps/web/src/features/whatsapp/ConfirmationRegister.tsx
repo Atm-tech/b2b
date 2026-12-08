@@ -1,3 +1,5 @@
+import {useVisiblePolling} from '../../components/useVisiblePolling';
+import {PaginatedList,useQueueDraft} from '../../components/PaginatedList';
 import { useFeedbackState } from "../../app/feedback";
 ﻿import { useCallback, useEffect, useRef, useState } from "react";
 import axios from "axios";
@@ -12,8 +14,8 @@ type Confirmation = {
 };
 type Action = (id: string, action: string, body: Record<string, unknown>) => Promise<void>;
 function ConfirmationCard({item,busy,act}:{item:Confirmation;busy:boolean;act:Action}) {
-  const [date,setDate]=useState("");
-  const [note,setNote]=useState("");
+  const [date,setDate]=useQueueDraft("ConfirmationCard.date","");
+  const [note,setNote]=useQueueDraft("ConfirmationCard.note","");
   const awaiting=item.status==='Awaiting Retailer';
   const overdue=awaiting&&Boolean(item.due_at&&Date.parse(item.due_at)<Date.now());
   return <article className="panel shortage-card">
@@ -52,7 +54,7 @@ export function ConfirmationRegister({sessionToken}:{sessionToken:string}) {
     catch(error){if(current===sequence.current)setError(report(error));}
     finally{if(current===sequence.current)setLoading(false);}
   },[sessionToken]);
-  useEffect(()=>{void refresh();const timer=window.setInterval(()=>void refresh(),30_000);return()=>{window.clearInterval(timer);sequence.current++;};},[refresh]);
+  const pollHost=useVisiblePolling(refresh,30_000,()=>{sequence.current++;});
   const act:Action=async(id,action,body)=>{
     busyRef.current=true;setBusy(true);++sequence.current;setError("");
     try {const {data}=await api.post<{items:Confirmation[]}>(`/whatsapp/confirmations/${encodeURIComponent(id)}/${action}`,body,{headers:{authorization:`Bearer ${sessionToken}`}});setItems(data.items);}
@@ -61,13 +63,13 @@ export function ConfirmationRegister({sessionToken}:{sessionToken:string}) {
   };
   const awaiting=items.filter(item=>item.status==='Awaiting Retailer');
   const visible=items.filter(item=>`${item.retailer_name} ${item.salesman_name} ${item.draft_id}`.toLowerCase().includes(filter.toLowerCase()));
-  return <div className="shortage-register"><Panel title="Retailer confirmation follow-up" eyebrow="Sales ownership / WhatsApp Admin oversight">
+  return <div className="shortage-register"><Panel title="Retailer confirmation follow-up" eyebrow="Sales ownership / WhatsApp Admin oversight"><span ref={pollHost} aria-hidden="true"/>
     <div className="section-heading"><p><strong>{awaiting.length} awaiting confirmation</strong> / {awaiting.filter(item=>!item.due_at).length} need a date / {awaiting.filter(item=>item.due_at&&Date.parse(item.due_at)<Date.now()).length} overdue</p><button className="ghost-button" disabled={busy} onClick={()=>void refresh()}>Refresh confirmations</button></div>
     
     {error?<p role="alert">{error}</p>:null}
     {loading?<p role="status">Loading confirmations...</p>:null}
     <div className="form-grid"><label className="wide-field">Find a confirmation<input value={filter} onChange={event=>setFilter(event.target.value)} placeholder="Retailer, Sales owner or order reference" /></label></div>
     {!loading&&!items.length&&!error?<p>No retailer confirmations need follow-up.</p>:null}
-    <div className="stacked-sections">{visible.map(item=><ConfirmationCard key={item.draft_id} item={item} busy={busy} act={act}/>)}</div>
+    <div className="stacked-sections">{<PaginatedList resetKey={filter} items={visible} getKey={item=>item.draft_id} renderItem={item=><ConfirmationCard key={item.draft_id} item={item} busy={busy} act={act}/>}/>}</div>
   </Panel></div>;
 }

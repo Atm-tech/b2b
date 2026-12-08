@@ -114,14 +114,14 @@ export function DataTable({ headers, rows, rowClassName }: { headers: string[]; 
         {query ? <button type="button" className="ghost-button" onClick={() => setQuery("")}>Clear search</button> : null}
       </div>
     <div className="table-wrap" role="region" aria-label={`${headers[0] || "Records"} table`} tabIndex={0}>
-      <PaginatedTable resetKey={query}>
+      <PaginatedTable resetKey={query} rows={filtered.length?filtered:undefined} renderRow={(row,index)=><tr key={`${row[0]}-${index}`} className={rowClassName?.(row)}>{row.map((cell,cellIndex)=><td key={`${index}-${cellIndex}`}>{cell}</td>)}</tr>}>
         <thead>
           <tr>{headers.map((header) => <th key={header} scope="col">{header}</th>)}</tr>
         </thead>
         <tbody>
           {filtered.length === 0
             ? <tr><td className="bconnect-empty-state" colSpan={headers.length}>{query ? "No matching records. Try another search." : "No records yet."}</td></tr>
-            : filtered.map((row, index) => <tr key={`${row[0]}-${index}`} className={rowClassName?.(row)}>{row.map((cell, cellIndex) => <td key={`${index}-${cellIndex}`}>{cell}</td>)}</tr>)}
+            : null}
         </tbody>
       </PaginatedTable>
     </div>

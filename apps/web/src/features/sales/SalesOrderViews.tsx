@@ -136,7 +136,7 @@ export function SalesOrderSummary({ snapshot, currentUser, orders, onUpdateSo, o
   const filteredGroups = groups.filter((group) => `${group.id} ${group.lines[0]?.shopName || ""} ${group.lines.map((line) => productNameBySku(snapshot.products, line.productSku)).join(" ")}`.toLowerCase().includes(searchText.trim().toLowerCase()));
   const filteredCollectionGroups = collectionGroups.filter((group) => `${group.id} ${group.shopName}`.toLowerCase().includes(searchText.trim().toLowerCase()));
   const salesExportHeaders = viewMode === "orders" ? salesOrderExportHeaders() : salesCollectionExportHeaders();
-  const salesExportRows = viewMode === "orders"
+  const salesExportRows = () => viewMode === "orders"
     ? salesOrderExportRows(snapshot, filteredGroups)
     : salesCollectionExportRows(snapshot, filteredCollectionGroups);
   const salesExportTitle = viewMode === "orders" ? "Sales Orders Report" : "Sales Collection Queue Report";
@@ -209,8 +209,8 @@ export function SalesOrderSummary({ snapshot, currentUser, orders, onUpdateSo, o
         <label className="wide-field">Search SO / customer<input value={searchText} onChange={(e) => setSearchText(e.target.value)} placeholder="SO number or customer name" /></label>
       </div>
       <div className="payment-card-actions">
-        <button className="ghost-button" type="button" onClick={() => downloadStatusWorkbook(salesExportPrefix, salesExportHeaders, salesExportRows, activeRange.fromDate, activeRange.toDate)}>Download Excel (status sheets)</button>
-        <button className="ghost-button" type="button" onClick={() => downloadReportPdf(salesExportTitle, salesExportPrefix, salesExportHeaders, salesExportRows, activeRange.fromDate, activeRange.toDate, [viewMode === "orders" ? `Orders: ${filteredGroups.length}` : `Collections: ${filteredCollectionGroups.length}`])}>Download PDF</button>
+        <button className="ghost-button" type="button" onClick={() => downloadStatusWorkbook(salesExportPrefix, salesExportHeaders, salesExportRows(), activeRange.fromDate, activeRange.toDate)}>Download Excel (status sheets)</button>
+        <button className="ghost-button" type="button" onClick={() => downloadReportPdf(salesExportTitle, salesExportPrefix, salesExportHeaders, salesExportRows(), activeRange.fromDate, activeRange.toDate, [viewMode === "orders" ? `Orders: ${filteredGroups.length}` : `Collections: ${filteredCollectionGroups.length}`])}>Download PDF</button>
       </div>
       </section>
       {viewMode === "orders" ? <>

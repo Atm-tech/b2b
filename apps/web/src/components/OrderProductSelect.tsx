@@ -43,8 +43,9 @@ export function OrderProductSelect({ products, value, onChange, disabled }: {
       </div> : null}
     </div>
     <select aria-label="Product" value={value} disabled={disabled} onChange={(event) => { onChange(event.target.value); setSearch(""); }}>
-      {selected && !matches.some((product) => product.sku === value) ? <option value={selected.sku}>{selected.label} (selected)</option> : null}
-      {matches.map((product) => <option key={product.sku} value={product.sku}>{product.label}</option>)}
+      {selected && !suggestions.some((product) => product.sku === value) ? <option value={selected.sku}>{selected.label} (selected)</option> : null}
+      {suggestions.map((product) => <option key={product.sku} value={product.sku}>{product.label}</option>)}
+      {matches.length>50?<option disabled>Type in search to find more products ({matches.length} matches)</option>:null}
       {!matches.length ? <option disabled value="">No products found</option> : null}
     </select>
     {search.trim() ? <small role="status">{matches.length ? `${matches.length} product(s) found` : "No products found. Try another name or SKU."}</small> : null}

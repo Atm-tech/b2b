@@ -1165,7 +1165,7 @@ export function GoodsWarrantView({
       </Panel>}
       right={<Panel title="Voucher Register" eyebrow={`${snapshot.goodsWarrants.length} records`}>
         {snapshot.goodsWarrants.length === 0 ? <div className="empty-card">No vouchers generated yet.</div> : <div className="report-accordion-list">
-          {snapshot.goodsWarrants.map((item) => (
+          {<PaginatedList items={snapshot.goodsWarrants} getKey={item=>String(item.id)} renderItem={(item) => (
             <article key={item.id} className="list-card report-accordion-card">
               <div className="report-accordion-toggle goods-warrant-row">
                 <div className="report-accordion-main">
@@ -1202,7 +1202,7 @@ export function GoodsWarrantView({
                 </div>
               </div> : null}
             </article>
-          ))}
+          )}/>}
         </div>}
       </Panel>}
     />
@@ -1387,12 +1387,12 @@ export function StandaloneExcelMaker() {
           ))}
         </div>
         {previewWorkbookRows.length > 0 ? <div className="table-wrap top-gap">
-          <PaginatedTable>
+          <PaginatedTable rows={previewWorkbookRows} renderRow={(row, index) => <tr key={`preview-row-${index}`}>{row.map((cell, cellIndex) => <td key={`${index}-${cellIndex}`}>{cell}</td>)}</tr>}>
             <thead>
               <tr>{paymentSheetHeaders.map((header) => <th key={header}>{header}</th>)}</tr>
             </thead>
             <tbody>
-              {previewWorkbookRows.map((row, index) => <tr key={`preview-row-${index}`}>{row.map((cell, cellIndex) => <td key={`${index}-${cellIndex}`}>{cell}</td>)}</tr>)}
+
             </tbody>
           </PaginatedTable>
         </div> : <p className="small-label top-gap">Preview will appear after valid party details are entered.</p>}

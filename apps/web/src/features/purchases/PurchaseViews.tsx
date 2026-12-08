@@ -186,7 +186,7 @@ export function PurchaserPurchaseSummary({ snapshot, currentUser, orders, onUpda
     return dateKeyInRange(indiaDateKey(payment.createdAt), activeRange.fromDate, activeRange.toDate) && `${payment.linkedOrderId} ${order?.supplierName || ""} ${payment.referenceNumber || ""} ${payment.utrNumber || ""}`.toLowerCase().includes(searchText.trim().toLowerCase());
   });
   const purchaseExportHeaders = viewMode === "orders" ? purchaseOrderExportHeaders() : purchasePaymentExportHeaders();
-  const purchaseExportRowsData = viewMode === "orders" ? purchaseOrderExportRows(snapshot, filteredGroups) : purchasePaymentExportRows(snapshot, filteredCompletedPayments);
+  const purchaseExportRowsData = () => viewMode === "orders" ? purchaseOrderExportRows(snapshot, filteredGroups) : purchasePaymentExportRows(snapshot, filteredCompletedPayments);
   const purchaseExportTitle = viewMode === "orders" ? "Purchase Orders Report" : "Purchase Payments Report";
   const purchaseExportPrefix = viewMode === "orders" ? "purchase-orders" : "purchase-payments";
 
@@ -226,8 +226,8 @@ export function PurchaserPurchaseSummary({ snapshot, currentUser, orders, onUpda
         <label className="wide-field">Search PO / supplier<input value={searchText} onChange={(e) => setSearchText(e.target.value)} placeholder="PO number or supplier name" /></label>
       </div>
       <div className="payment-card-actions">
-        <button className="ghost-button" type="button" onClick={() => downloadStatusWorkbook(purchaseExportPrefix, purchaseExportHeaders, purchaseExportRowsData, activeRange.fromDate, activeRange.toDate)}>Download Excel (status sheets)</button>
-        <button className="ghost-button" type="button" onClick={() => downloadReportPdf(purchaseExportTitle, purchaseExportPrefix, purchaseExportHeaders, purchaseExportRowsData, activeRange.fromDate, activeRange.toDate, [viewMode === "orders" ? `Orders: ${filteredGroups.length}` : `Payments: ${filteredCompletedPayments.length}`])}>Download PDF</button>
+        <button className="ghost-button" type="button" onClick={() => downloadStatusWorkbook(purchaseExportPrefix, purchaseExportHeaders, purchaseExportRowsData(), activeRange.fromDate, activeRange.toDate)}>Download Excel (status sheets)</button>
+        <button className="ghost-button" type="button" onClick={() => downloadReportPdf(purchaseExportTitle, purchaseExportPrefix, purchaseExportHeaders, purchaseExportRowsData(), activeRange.fromDate, activeRange.toDate, [viewMode === "orders" ? `Orders: ${filteredGroups.length}` : `Payments: ${filteredCompletedPayments.length}`])}>Download PDF</button>
       </div>
       </section>
       {viewMode === "orders" ? <>

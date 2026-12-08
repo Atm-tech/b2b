@@ -326,3 +326,9 @@
 .sales-chart figcaption .analytics-change.positive { color: #11613e; background: #d5f5e3; }
 .sales-chart figcaption .analytics-change.negative { color: #a32432; background: #ffe1e5; }
 .sales-chart figcaption .analytics-change.neutral { color: #324e68; background: #e2ebf4; }
+
+/* Paginated queue wrappers fill the original grid without growing hidden cards. */
+.operations-paged-list{min-width:0;grid-column:1/-1}
+.catalog-search-sheet-results>.operations-paged-list{width:100%}
+.operations-paged-list>.ana-id-grid>div{min-width:0}
+.operations-paged-list>.ana-id-grid>div>.ana-id-card{width:100%;height:100%}

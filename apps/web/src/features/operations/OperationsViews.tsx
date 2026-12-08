@@ -135,7 +135,7 @@ export function WarehouseOperationsView({
       </Panel>
       <Panel title="Incoming Orders" eyebrow="Oldest first">
         <div className="stack-list payment-update-list">
-          {incomingOrderGroups.length === 0 ? <div className="empty-card">No incoming orders pending.</div> : incomingOrderGroups.map((group) => {
+          {incomingOrderGroups.length === 0 ? <div className="empty-card">No incoming orders pending.</div> : <PaginatedList items={incomingOrderGroups} getKey={item=>item.id} renderItem={(group) => {
             const first = group.lines[0];
             const totalPendingQty = group.lines.reduce((sum, order) => sum + Math.max(order.quantityOrdered - order.quantityReceived, 0), 0);
             const cumulativeWeight = group.lines.reduce((sum, order) => sum + Math.max(order.expectedWeightKg * (Math.max(order.quantityOrdered - order.quantityReceived, 0) / Math.max(order.quantityOrdered, 1)), 0), 0);
@@ -188,7 +188,7 @@ export function WarehouseOperationsView({
                 </div>
               </form> : null}
             </article>;
-          })}
+          }}/>}
         </div>
       </Panel>
       <Panel title="Outgoing Orders" eyebrow="Payment check before release">
@@ -249,7 +249,7 @@ export function WarehouseOperationsView({
           </div>
         </form>
         <div className="stack-list payment-update-list top-gap">
-          {snapshot.deliveryConsignments.length === 0 ? <div className="empty-card">No consignments yet.</div> : snapshot.deliveryConsignments.map((item) => (
+          {snapshot.deliveryConsignments.length === 0 ? <div className="empty-card">No consignments yet.</div> : <PaginatedList items={snapshot.deliveryConsignments} getKey={item=>item.id} renderItem={(item) => (
             <article className="list-card payment-update-card" key={item.id}>
               <div className="payment-update-head">
                 <div><strong>{item.id}</strong><p>{Array.from(new Set(snapshot.deliveryDockets.filter(docket=>item.docketIds.includes(docket.id)).map(docket=>{const order=snapshot.salesOrders.find(order=>order.id===docket.salesOrderId);return order?.cartId||order?.id||docket.salesOrderId;}))).join(', ')}</p></div>
@@ -262,7 +262,7 @@ export function WarehouseOperationsView({
                 <div><span className="small-label">Dockets</span><strong>{item.docketIds.length}</strong></div>
               </div>
             </article>
-          ))}
+          )}/>}
         </div>
       </Panel>
     </section>

@@ -1,3 +1,4 @@
+import {PaginatedList} from '../../components/PaginatedList';
 import {currentDevicePosition} from "../../app/nativeRuntime";
 import type { SpecialPrice } from "../sales/SpecialPricesManager";
 import { useSalesReservation } from "../sales/useSalesReservation";
@@ -319,7 +320,8 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
   }).sort(sortProducts);
   const catalogProducts = buildCatalogDisplayProducts(filteredProducts).sort((left, right) => sortProducts(resolveCatalogProduct(left), resolveCatalogProduct(right)));
   useEffect(()=>setNewCatalogPage(1),[search,activeDivision,activeDepartment,activeSection,catalogSort,catalogScope,brandFilter]);
-  const shownCatalogProducts=props.stockWorkspace?catalogProducts.slice((newCatalogPage-1)*10,newCatalogPage*10):catalogProducts;
+  const currentCatalogPage=Math.min(newCatalogPage,Math.max(1,Math.ceil(catalogProducts.length/10)));
+  const shownCatalogProducts=catalogProducts.slice((currentCatalogPage-1)*10,currentCatalogPage*10);
   const searchSuggestions = search.trim() === ""
     ? []
     : buildCatalogDisplayProducts(
@@ -1147,7 +1149,7 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
 
   const mainPanel = (
         <Panel title={title} eyebrow={eyebrow}>
-          {props.stockWorkspace&&props.stockWorkspace.requests.length>0?<div className="message" role="status">{props.stockWorkspace.requests.map((r,i)=><p key={r.id||`${r.variantId}:${i}`}>{products.find(p=>p.sku===r.variantId)?.name||r.variantId}: {r.requestedTotal} wanted / SM {r.status}</p>)}</div>:null}
+          {props.stockWorkspace&&props.stockWorkspace.requests.length>0?<div className="message" role="status">{<PaginatedList items={props.stockWorkspace.requests} getKey={r=>r.id||r.variantId} renderItem={(r,i)=><p key={r.id||`${r.variantId}:${i}`}>{products.find(p=>p.sku===r.variantId)?.name||r.variantId}: {r.requestedTotal} wanted / SM {r.status}</p>}/>}</div>:null}
           {props.salesControlsToken ? <p className={reservation.error?"message error":"message"} role="status">{reservation.error||reservation.status||"Stock will be reserved when you add products to your cart."}</p> : null}
           <div className={`${cartLines.length > 0 ? "catalog-shell checkout-visible" : "catalog-shell"} enterprise-catalog ${isPurchase ? "purchase-catalog" : "sales-catalog"}`}>
             {flowStep !== "catalog" ? <div ref={flowCardRef} className={`flow-card${!isPurchase ? " sales-flow-card" : ""}`}>
@@ -1296,14 +1298,14 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
                   <strong>{indexedSearchProducts.length} item{indexedSearchProducts.length === 1 ? "" : "s"}</strong>
                 </div>
                 <div className="catalog-search-sheet-results">
-                  {indexedSearchProducts.length > 0 ? indexedSearchProducts.map((item) => {
+                  {indexedSearchProducts.length > 0 ? <PaginatedList searchable={false} resetKey={normalizedSearch} items={indexedSearchProducts} getKey={item=>item.key} renderItem={(item) => {
                     const product = resolveCatalogProduct(item);
                     return <button key={`indexed-${item.key}`} type="button" className="search-suggestion-item catalog-search-sheet-item" onClick={() => applyIndexedSearch(item)}>
                       <span className="catalog-result-heading"><strong>{item.displayName}</strong>{product.isSeasonal ? <em>Seasonal</em> : null}{product.offerLabel || product.offerPrice ? <em>Offer</em> : null}</span>
                       <span>{product.sku} / {product.brand || "Unbranded"} / {product.subCategory || product.category || "General"}</span>
                       <span className="catalog-result-prices">Sale {productSalePrice(product).toFixed(2)}{isPurchase?` / Purchase ${productPurchasePrice(product).toFixed(2)} / Margin ${productMargin(product).toFixed(2)}`:""}{product.offerLabel?` / ${product.offerLabel}`:""}</span>
                     </button>;
-                  }) : <div className="search-suggestion-item empty-suggestion"><strong>No matching product found</strong><span>Try a broader name, barcode, or brand.</span></div>}
+                  }}/> : <div className="search-suggestion-item empty-suggestion"><strong>No matching product found</strong><span>Try a broader name, barcode, or brand.</span></div>}
                 </div>
               </div>
             </div> : null}
@@ -1400,7 +1402,7 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
               </div>
             </div>
 
-            {props.stockWorkspace?<nav className="table-pagination" aria-label="Article pages"><button type="button" className="ghost-button" disabled={newCatalogPage<=1} onClick={()=>setNewCatalogPage(p=>p-1)}>Previous articles</button><span>Page {newCatalogPage} of {Math.max(1,Math.ceil(catalogProducts.length/10))} / 10 articles per page</span><button type="button" className="ghost-button" disabled={newCatalogPage*10>=catalogProducts.length} onClick={()=>setNewCatalogPage(p=>p+1)}>Next articles</button></nav>:null}
+            {<nav className="table-pagination" aria-label="Article pages"><button type="button" className="ghost-button" disabled={currentCatalogPage<=1} onClick={()=>setNewCatalogPage(p=>p-1)}>Previous articles</button><span>Page {currentCatalogPage} of {Math.max(1,Math.ceil(catalogProducts.length/10))} / 10 articles per page</span><button type="button" className="ghost-button" disabled={currentCatalogPage*10>=catalogProducts.length} onClick={()=>setNewCatalogPage(p=>p+1)}>Next articles</button></nav>}
             <div className="catalog-grid">
               {shownCatalogProducts.map((item) => {
                 const product = resolveCatalogProduct(item);

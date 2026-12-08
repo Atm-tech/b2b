@@ -1,3 +1,4 @@
+import {DataTable} from '../../components/ui';
 import {BillWorkProgress} from '../../components/BillWorkProgress';
 import {HeaderBillScanner} from '../../components/HeaderBillScanner';
 import {LegacyStockPages,sharedStockPages} from './LegacyStockPages';
@@ -5,7 +6,6 @@ import {SidebarVectorIcon} from '../../components/navigation';
 import {useEffect,useRef,useState,type CSSProperties} from 'react';
 import {isManagedSalesAccount,isSalesTeamManager,stockRateReference,stockRateSpread,type AppUser,type AppSnapshot} from '@aapoorti-b2b/domain';
 import {stockFirstCatalog,cartStockRequest,reconcileStockRequests} from './stockCatalog';
-import * as XLSX from 'xlsx';
 import {api,displayLabel,getVisibleViewsForMode,preferredSimpleMode,type ViewKey} from '../../app/shared';
 import {FeatureCatalogue} from '../../components/FeatureCatalogue';
 import {stockNavigation} from './navigation';
@@ -13,8 +13,9 @@ import {freshEditor,type Editor,type State} from './types';
 import './stock-v2.css';
 
 const permitted:Record<string,string[]>={Catalog:['Admin','Accounts','Purchaser'],Stock:['Admin','Accounts'],Sales:['Admin','Sales'],Purchases:['Admin','Purchaser'],Dispatch:['Admin','Warehouse Manager','Out Delivery','Delivery Manager'],Receipts:['Admin','Warehouse Manager','In Delivery','Delivery Manager'],Billing:['Admin','Accounts'],Payments:['Admin','Accounts','Collection Agent','Sales','Purchaser'],Returns:['Admin','Accounts','Warehouse Manager'],Shortages:['Admin','Accounts','Warehouse Manager','Sales']};
-const table=(headers:string[],rows:(string|number)[][])=><div className="v2-table"><table><thead><tr>{headers.map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{rows.map((r,i)=><tr key={i}>{r.map((c,j)=><td key={j}>{c}</td>)}</tr>)}{!rows.length&&<tr><td colSpan={headers.length}>No New version records yet.</td></tr>}</tbody></table></div>;
-const amount=(n:number)=>n.toLocaleString('en-IN',{style:'currency',currency:'INR'});
+const table=(headers:string[],rows:(string|number)[][])=><div className="v2-table"><DataTable headers={headers} rows={rows}/></div>;
+const amountFormat=new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'});
+const amount=(n:number)=>amountFormat.format(n);
 export function StockV2Workspace({billFocus,onClearBillFocus,user,token,editor,setEditor,warehouse,setWarehouse,busyChanged,sharedSnapshot,onSharedOpen}:{billFocus?:import('@aapoorti-b2b/domain').BillQrResult;onClearBillFocus?:()=>void;onSharedOpen?:(view:ViewKey)=>void;sharedSnapshot?:AppSnapshot;user:AppUser;token:string;editor:Editor;setEditor:(e:Editor)=>void;warehouse:string;setWarehouse:(w:string)=>void;busyChanged:(b:boolean)=>void}){
  const [warehouses,setWarehouses]=useState<{id:string;name:string}[]>([]),[data,setData]=useState<{state:State;revision:number}|null>(null),[error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false);
  const dataRef=useRef(data);dataRef.current=data;
@@ -71,7 +72,7 @@ export function StockV2Workspace({billFocus,onClearBillFocus,user,token,editor,s
   if(m==='Returns')return post('return',v);
   if(m==='Shortages'){const {decision,claimId,note,...report}=v;return post('shortage',report);}
  }
- async function importFile(file:File){try{const book=XLSX.read(await file.arrayBuffer(),{type:'array',raw:true});const raw=XLSX.utils.sheet_to_json<Record<string,unknown>>(book.Sheets[book.SheetNames[0]],{defval:''});if(!raw.length||raw.length>500)throw Error('Import must contain 1–500 lines.');
+ async function importFile(file:File){try{const XLSX=await import('xlsx');const book=XLSX.read(await file.arrayBuffer(),{type:'array',raw:true});const raw=XLSX.utils.sheet_to_json<Record<string,unknown>>(book.Sheets[book.SheetNames[0]],{defval:''});if(!raw.length||raw.length>500)throw Error('Import must contain 1–500 lines.');
   const lines=raw.map((r,i)=>{const lineId=String(r.lineId||'').trim();const barcode=String(r.barcode||'').trim();const mrp=String(r.mrp??'').trim();const matches=o?.lines.filter(l=>s?.variants.find(p=>p.id===l.variantId)?.barcode===barcode)||[];const source=lineId?o?.lines.find(l=>l.id===lineId):matches.length===1?matches[0]:undefined;
    if(!source)throw Error(`Row ${i+2}: supply a valid lineId (required for multiple MRPs of one barcode).`);
    if(r.quantity===''||r.rate===''||!Number.isFinite(Number(r.quantity))||!Number.isFinite(Number(r.rate))||Number(r.quantity)<0||Number(r.rate)<0||!mrp||!Number.isFinite(Number(mrp))||Number(mrp)<=0)throw Error(`Row ${i+2}: quantity, rate and MRP are required numbers.`);
@@ -80,14 +81,14 @@ export function StockV2Workspace({billFocus,onClearBillFocus,user,token,editor,s
   setEditor({...editor,lines,importName:file.name});setNotice('ERP file loaded for review. Confirm physical receipt to post stock.');
  }catch(e){setError(message(e));}}
  async function importStockFile(file:File){try{
-  const book=XLSX.read(await file.arrayBuffer(),{type:'array',raw:true});const raw=XLSX.utils.sheet_to_json<Record<string,unknown>>(book.Sheets[book.SheetNames[0]],{defval:''});if(!raw.length||raw.length>5000)throw Error('Import must contain 1–5,000 rows.');
+  const XLSX=await import('xlsx');const book=XLSX.read(await file.arrayBuffer(),{type:'array',raw:true});const raw=XLSX.utils.sheet_to_json<Record<string,unknown>>(book.Sheets[book.SheetNames[0]],{defval:''});if(!raw.length||raw.length>5000)throw Error('Import must contain 1–5,000 rows.');
   const mapped=raw.map((row,i):Record<string,string>=>{const r=Object.fromEntries(Object.entries(row).map(([k,v])=>[k.trim().toLowerCase().replace(/[^a-z0-9]/g,''),v]));const barcode=String(r.barcode??'').trim(),mrp=String(r.mrp??'').trim();if(!barcode||!mrp||Number(mrp)<=0||!Number.isFinite(Number(mrp)))throw Error(`Row ${i+2}: barcode and positive MRP are required.`);
    if(editor.module==='Catalog'){const name=String(r.articlename||r.name||'').trim(),purchaseRate=String(r.purrate??r.purchaserate??''),sellingRate=String(r.sellingrate??r.saleprice??stockRateReference(Number(purchaseRate)));if(!name||purchaseRate===''||!Number.isFinite(Number(purchaseRate)))throw Error(`Row ${i+2}: article name and purchase rate required.`);return {name,barcode,mrp,purchaseRate,sellingRate};}
    const p=s?.variants.find(p=>p.barcode===barcode&&p.mrp===Number(mrp));if(!p)throw Error(`Row ${i+2}: ${barcode}, MRP ${mrp} is missing from New catalog. Import the catalog first.`);const quantity=String(r.closqty??r.closingquantity??r.quantity??''),unbilledQuantity=String(r.unbilledquantity??0);if(quantity===''||!Number.isFinite(Number(quantity))||Number(quantity)<0)throw Error(`Row ${i+2}: invalid closing quantity.`);return {variantId:p.id,quantity,unbilledQuantity};
   });
   setEditor({...editor,action:editor.module==='Catalog'?'catalog-import':editor.action,lines:mapped,importName:file.name,values:{...v,reference:v.reference||file.name}});setNotice(`${mapped.length} rows loaded. Review before confirming; nothing has been posted.`);
  }catch(e){setError(message(e));}}
- function downloadTemplate(){if(!o)return;const rows=o.lines.filter(l=>l.quantity>l.fulfilled+l.cancelled).map(l=>({lineId:l.id,barcode:s?.variants.find(p=>p.id===l.variantId)?.barcode,mrp:s?.variants.find(p=>p.id===l.variantId)?.mrp,quantity:l.quantity-l.fulfilled-l.cancelled,rate:l.rate}));const b=XLSX.utils.book_new();XLSX.utils.book_append_sheet(b,XLSX.utils.json_to_sheet(rows),'ERP Receipt');XLSX.writeFile(b,`${o.id}-receipt-template.xlsx`);}
+ async function downloadTemplate(){if(!o)return;const XLSX=await import('xlsx');const rows=o.lines.filter(l=>l.quantity>l.fulfilled+l.cancelled).map(l=>({lineId:l.id,barcode:s?.variants.find(p=>p.id===l.variantId)?.barcode,mrp:s?.variants.find(p=>p.id===l.variantId)?.mrp,quantity:l.quantity-l.fulfilled-l.cancelled,rate:l.rate}));const b=XLSX.utils.book_new();XLSX.utils.book_append_sheet(b,XLSX.utils.json_to_sheet(rows),'ERP Receipt');XLSX.writeFile(b,`${o.id}-receipt-template.xlsx`);}
  if(!warehouse)return <section className="stock-v2"><h1>New version</h1><p>{error||'No warehouse is assigned. Ask an administrator to assign warehouse access.'}</p></section>;
  const label=(module:string)=>{const entry=navigation.entries.find(entry=>entry.module===module);return entry?displayLabel(entry.view,user)||module:module;};
  const icon=(module:string)=>navigation.entries.find(entry=>entry.module===module)?.view||module;

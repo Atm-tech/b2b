@@ -1,3 +1,4 @@
+import {PaginatedList} from '../../components/PaginatedList';
 import {WorkspaceTabs} from "../../components/ui";
 import type {
 AppSnapshot,
@@ -445,7 +446,7 @@ export function AccountsOverviewLegacy({ snapshot, onOpen }: { snapshot: AppSnap
 
       <Panel title="Priority Queue" eyebrow="Follow-up first">
         <div className="accounts-priority-list">
-          {liveQueue.length === 0 ? <div className="empty-card">No pending accounting queue.</div> : liveQueue.map((item) => (
+          {liveQueue.length === 0 ? <div className="empty-card">No pending accounting queue.</div> : <PaginatedList items={liveQueue} getKey={item=>item.type+":"+item.orderId} renderItem={(item) => (
             <button key={`${item.type}-${item.orderId}`} type="button" className="accounts-priority-card" onClick={() => onOpen(item.view)}>
               <div className="accounts-priority-main">
                 <span className="small-label">{item.type}</span>
@@ -458,7 +459,7 @@ export function AccountsOverviewLegacy({ snapshot, onOpen }: { snapshot: AppSnap
                 <span>{formatShortDate(item.date)}</span>
               </div>
             </button>
-          ))}
+          )}/>}
         </div>
       </Panel>
 
@@ -570,7 +571,7 @@ export function AccountsLedgerView({ snapshot }: { snapshot: AppSnapshot }) {
         {groupedParties.length > 8 ? <button className="ghost-button" type="button" onClick={() => setShowAll((current) => !current)}>{showAll ? "Show top 8" : "Show all parties"}</button> : null}
       </div>
       <div className="stack-list payment-update-list top-gap">
-        {visibleGroups.length === 0 ? <div className="empty-card">No open parties found.</div> : visibleGroups.map((group) => <article className="list-card payment-update-card" key={group.key}>
+        {visibleGroups.length === 0 ? <div className="empty-card">No open parties found.</div> : <PaginatedList items={visibleGroups} getKey={group=>group.key} renderItem={(group) => <article className="list-card payment-update-card" key={group.key}>
           <div className="payment-update-head">
             <div>
               <strong>{group.partyName}</strong>
@@ -587,7 +588,7 @@ export function AccountsLedgerView({ snapshot }: { snapshot: AppSnapshot }) {
           <div className="payment-card-actions top-gap">
             <button className="ghost-button" type="button" onClick={() => downloadCsvFile(safePdfFileName(`${group.partyName}-${group.side}-ledger.csv`), ["Side", "Order", "Party", "Goods", "Paid", "Pending", "Created"], partyCsvRows(group))}>Download CSV</button>
           </div>
-        </article>)}
+        </article>}/>}
       </div>
     </Panel>
       <Panel title="Order Financial State" eyebrow="Pending vs settled">
@@ -753,7 +754,7 @@ export function AccountsLedgerWorkspace({ snapshot }: { snapshot: AppSnapshot })
         {groupedParties.length > 6 ? <button className="ghost-button" type="button" onClick={() => setShowAll((current) => !current)}>{showAll ? "Show top 6" : "Show all parties"}</button> : null}
       </div>
       <div className="stack-list payment-update-list top-gap">
-        {visibleGroups.length === 0 ? <div className="empty-card">{normalizedSearch ? "No party matched the search." : "No open parties found."}</div> : visibleGroups.map((group) => <article className="list-card payment-update-card" key={group.key}>
+        {visibleGroups.length === 0 ? <div className="empty-card">{normalizedSearch ? "No party matched the search." : "No open parties found."}</div> : <PaginatedList items={visibleGroups} getKey={group=>group.key} renderItem={(group) => <article className="list-card payment-update-card" key={group.key}>
           <div className="payment-update-head">
             <div>
               <strong>{group.partyName}</strong>
@@ -789,7 +790,7 @@ export function AccountsLedgerWorkspace({ snapshot }: { snapshot: AppSnapshot })
               </div>
             </article>)}
           </div> : null}
-        </article>)}
+        </article>}/>}
       </div>
     </Panel>
     <Panel title="Order Financial State" eyebrow="Pending vs settled">
@@ -1010,7 +1011,7 @@ export function AccountsOverview({
           <button className="ghost-button" type="button" onClick={() => onOpen("Payments")}>Open Payments</button>
         </div>
         <div className="accounts-home-list">
-          {pendingPurchaseQueue.length === 0 ? <div className="empty-card">No pending supplier payment.</div> : pendingPurchaseQueue.map((item) => (
+          {pendingPurchaseQueue.length === 0 ? <div className="empty-card">No pending supplier payment.</div> : <PaginatedList items={pendingPurchaseQueue} getKey={item=>item.id} renderItem={(item) => (
             <button key={item.id} type="button" className="accounts-home-row" onClick={() => onOpen("Payments")}>
               <div className="accounts-home-main">
                 <span className="small-label">{item.id}</span>
@@ -1033,7 +1034,7 @@ export function AccountsOverview({
               </div>
               <span className={`status-pill ${statusPillClass(item.status)}`}>{item.status}</span>
             </button>
-          ))}
+          )}/>}
         </div>
       </article>
 
@@ -1046,7 +1047,7 @@ export function AccountsOverview({
           <button className="ghost-button" type="button" onClick={() => onOpen("SalesOrders")}>Open Sales</button>
         </div>
         <div className="accounts-home-list">
-          {pendingSalesQueue.length === 0 ? <div className="empty-card">No pending customer collection.</div> : pendingSalesQueue.map((item) => (
+          {pendingSalesQueue.length === 0 ? <div className="empty-card">No pending customer collection.</div> : <PaginatedList items={pendingSalesQueue} getKey={item=>item.id} renderItem={(item) => (
             <button key={item.id} type="button" className="accounts-home-row" onClick={() => onOpen("SalesOrders")}>
               <div className="accounts-home-main">
                 <span className="small-label">{item.id}</span>
@@ -1069,7 +1070,7 @@ export function AccountsOverview({
               </div>
               <span className={`status-pill ${statusPillClass(item.status)}`}>{item.status}</span>
             </button>
-          ))}
+          )}/>}
         </div>
       </article>
     </WorkspaceTabs>

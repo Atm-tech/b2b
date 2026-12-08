@@ -495,20 +495,10 @@ export async function buildTablePdfBlob(title: string, subtitleLines: string[], 
   return doc.output("blob");
 }
 
-export function formatCurrencyInr(value: number) {
-  return new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency: "INR",
-    maximumFractionDigits: 0
-  }).format(Number.isFinite(value) ? value : 0);
-}
-
-export function formatShortNumber(value: number) {
-  return new Intl.NumberFormat("en-IN", {
-    notation: "compact",
-    maximumFractionDigits: value >= 1000 ? 1 : 0
-  }).format(Number.isFinite(value) ? value : 0);
-}
+const currencyInrFormat=new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:0});
+const shortNumberFormats=[0,1].map(maximumFractionDigits=>new Intl.NumberFormat("en-IN",{notation:"compact",maximumFractionDigits}));
+export function formatCurrencyInr(value:number){return currencyInrFormat.format(Number.isFinite(value)?value:0);}
+export function formatShortNumber(value:number){return shortNumberFormats[value>=1000?1:0].format(Number.isFinite(value)?value:0);}
 
 export function formatShortDate(value?: string) {
   if (!value) return "Pending";
@@ -577,12 +567,8 @@ export function subtractOneDayFromNextMonth(dateKey: string) {
   return date.toISOString().slice(0, 10);
 }
 
-export function formatMoney(value: number) {
-  return new Intl.NumberFormat("en-IN", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2
-  }).format(Number.isFinite(value) ? value : 0);
-}
+const moneyFormat=new Intl.NumberFormat("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
+export function formatMoney(value:number){return moneyFormat.format(Number.isFinite(value)?value:0);}
 
 export function escapeHtml(value: string) {
   return value

@@ -1,3 +1,5 @@
+import {useVisiblePolling} from '../../components/useVisiblePolling';
+import {PaginatedList,useQueueDraft} from '../../components/PaginatedList';
 import { PaginatedTable } from "../../components/PaginatedTable";
 import { useFeedbackState } from "../../app/feedback";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -13,12 +15,12 @@ const empty: Register = { cases: [], canPurchase: false, canManage: false };
 function message(error: unknown) { return axios.isAxiosError(error) ? String(error.response?.data?.message || error.message) : error instanceof Error ? error.message : "The action could not be completed."; }
 
 function ShortageCard({ item, register, snapshot, busy, onAction }: { item: ShortageCase; register: Register; snapshot: AppSnapshot; busy: boolean; onAction: (id: string, action: string, body: Record<string, unknown>) => Promise<void> }) {
-  const [supplierId, setSupplierId] = useState("");
-  const [expectedAt, setExpectedAt] = useState("");
-  const [note, setNote] = useState("");
-  const [choice, setChoice] = useState("Split");
-  const [rates, setRates] = useState<Record<string, string>>({});
-  const [taxes, setTaxes] = useState<Record<string, string>>({});
+  const [supplierId, setSupplierId] = useQueueDraft("ShortageCard.supplierId","");
+  const [expectedAt, setExpectedAt] = useQueueDraft("ShortageCard.expectedAt","");
+  const [note, setNote] = useQueueDraft("ShortageCard.note","");
+  const [choice, setChoice] = useQueueDraft("ShortageCard.choice","Split");
+  const [rates, setRates] = useQueueDraft<Record<string, string>>("ShortageCard.rates",{});
+  const [taxes, setTaxes] = useQueueDraft<Record<string, string>>("ShortageCard.taxes",{});
   const overdue = Boolean(item.next_action_at && Date.parse(item.next_action_at) < Date.now());
   const pendingLines = item.lines.filter(line => line.purchaseQuantity > 0);
   const suppliers = snapshot.counterparties.filter(party => party.type === "Supplier");
@@ -28,10 +30,10 @@ function ShortageCard({ item, register, snapshot, busy, onAction }: { item: Shor
     <p className="helper-text">Original order: {item.draft_id}<br />Draft PO reference: {item.id}{item.purchase_order_id ? `  /  Approved PO: ${item.purchase_order_id}` : ""}</p>
     <p><strong>Retailer choice:</strong> {item.retailer_choice}  /  <strong>Purchase:</strong> {item.purchase_status}</p>
     <p className={overdue ? "error-text" : "helper-text"}>{item.next_action_at ? `${overdue ? "Action due: " : "Next action: "}${formatDateTimeIst(item.next_action_at)}` : "Follow-up date required"}{item.expected_at ? `  /  Expected stock: ${formatDateTimeIst(item.expected_at)}` : ""}</p>
-    <div className="table-wrap"><PaginatedTable><thead><tr><th>Product</th><th>Requested</th><th>Available portion</th><th>Pending balance</th><th>Released balance</th><th>Cancelled</th></tr></thead><tbody>{item.lines.map(line => <tr key={line.sku}><td><strong>{line.name}</strong><small>{line.sku}</small></td><td>{line.requested}</td><td>{line.available}</td><td>{line.pending}</td><td>{line.released}</td><td>{line.cancelled}</td></tr>)}</tbody></PaginatedTable></div>
+    <div className="table-wrap"><PaginatedTable rows={item.lines} renderRow={line => <tr key={line.sku}><td><strong>{line.name}</strong><small>{line.sku}</small></td><td>{line.requested}</td><td>{line.available}</td><td>{line.pending}</td><td>{line.released}</td><td>{line.cancelled}</td></tr>}><thead><tr><th>Product</th><th>Requested</th><th>Available portion</th><th>Pending balance</th><th>Released balance</th><th>Cancelled</th></tr></thead><tbody></tbody></PaginatedTable></div>
     {item.available_sales_cart_id || item.balance_draft_id ? <p className="helper-text">Available SO: {item.available_sales_cart_id || "Awaiting confirmation"}  /  Balance: {item.balance_sales_cart_id || item.balance_draft_id || "Pending replenishment"}</p> : null}
     {item.receipts?.length ? <details open={item.supply_review_required}><summary>Supplier delivery: {item.supply_status || "Awaiting receipt"}</summary>
-      <div className="table-wrap"><PaginatedTable><thead><tr><th>Product</th><th>PO quantity</th><th>Received</th><th>Supplier balance</th><th>Receipt status</th></tr></thead><tbody>{item.receipts.map(receipt => <tr key={receipt.sku}><td>{receipt.sku}</td><td>{receipt.ordered}</td><td>{receipt.received}</td><td>{receipt.outstanding}</td><td>{receipt.status}</td></tr>)}</tbody></PaginatedTable></div>
+      <div className="table-wrap"><PaginatedTable rows={item.receipts} renderRow={receipt => <tr key={receipt.sku}><td>{receipt.sku}</td><td>{receipt.ordered}</td><td>{receipt.received}</td><td>{receipt.outstanding}</td><td>{receipt.status}</td></tr>}><thead><tr><th>Product</th><th>PO quantity</th><th>Received</th><th>Supplier balance</th><th>Receipt status</th></tr></thead><tbody></tbody></PaginatedTable></div>
       <p className="helper-text">Received stock must pass warehouse review before it can be released. Supplier balance and retailer pending balance are tracked separately.</p>
     </details> : null}
     {item.portions?.length ? <details><summary>Replenishment portions ({item.portions.length})</summary><ul>{item.portions.map(portion => <li key={portion.draftId}>{portion.draftId} / {portion.status} / {portion.salesCartId || "Retailer confirmation pending"}</li>)}</ul></details> : null}
@@ -79,7 +81,7 @@ export function ShortageRegister({ snapshot, sessionToken }: { snapshot: AppSnap
     catch (e) { if (request === sequence.current) setError(message(e)); }
     finally { if (request === sequence.current) setLoading(false); }
   }, [sessionToken]);
-  useEffect(() => { void refresh(); const timer = window.setInterval(() => void refresh(), 30_000); return () => { window.clearInterval(timer); sequence.current++; }; }, [refresh]);
+  const pollHost=useVisiblePolling(refresh,30_000,()=>{sequence.current++;});
   async function act(id: string, action: string, body: Record<string, unknown>) {
     busyRef.current = true; setBusy(true); ++sequence.current; setError("");
     try { const { data } = await api.post<Register>(`/whatsapp/shortages/${encodeURIComponent(id)}/${action}`, body, { headers: { authorization: `Bearer ${sessionToken}` } }); setRegister(data); }
@@ -88,14 +90,14 @@ export function ShortageRegister({ snapshot, sessionToken }: { snapshot: AppSnap
   }
   const overdue = register.cases.filter(item => item.next_action_at && Date.parse(item.next_action_at) < Date.now()).length;
   const visible = register.cases.filter(item => `${item.retailer_name} ${item.salesman_name} ${item.status} ${item.id}`.toLowerCase().includes(filter.toLowerCase()));
-  return <div className="shortage-register"><Panel title="Open shortage register" eyebrow="Sales ownership  /  Purchase approval  /  Admin oversight">
+  return <div className="shortage-register"><Panel title="Open shortage register" eyebrow="Sales ownership  /  Purchase approval  /  Admin oversight"><span ref={pollHost} aria-hidden="true"/>
     <div className="section-heading"><p><strong>{register.cases.length} open cases</strong>  /  {overdue} due for action  /  {register.cases.filter(item => item.purchase_status === "Draft").length} draft POs awaiting approval</p><button className="ghost-button" disabled={busy} onClick={() => void refresh()}>Refresh register</button></div>
     <p className="helper-text">Supplier delays and partial receipts require Sales follow-up. All unresolved cases remain here regardless of order date. Available orders, pending quantities and purchase decisions stay linked until fulfilment and payment are complete.</p>
     {error ? <p role="alert">{error}</p> : null}
     {loading ? <p role="status">Loading shortage cases...</p> : null}
     <div className="form-grid"><label className="wide-field">Find an open case<input value={filter} onChange={e => setFilter(e.target.value)} placeholder="Retailer, owner, status or reference" /></label></div>
     {!loading && !register.cases.length && !error ? <p>No open shortage cases.</p> : null}
-    <div className="stacked-sections">{visible.map(item => <ShortageCard key={item.id} item={item} register={register} snapshot={snapshot} busy={busy} onAction={act} />)}</div>
+    <div className="stacked-sections">{<PaginatedList resetKey={filter} items={visible} getKey={item=>item.id} renderItem={item => <ShortageCard key={item.id} item={item} register={register} snapshot={snapshot} busy={busy} onAction={act} />}/>}</div>
   </Panel></div>;
 }
 

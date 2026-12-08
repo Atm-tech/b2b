@@ -446,8 +446,8 @@ export function AssistantPanel({ snapshot, currentUser, sessionToken, onSnapshot
       {reply ? <div className="assistant-response">
         <div className="assistant-response-head"><strong>{reply.message}</strong><div className="assistant-response-actions"><button type="button" onClick={() => speak(reply.spokenMessage || reply.message, assistantLanguage)} aria-label="Replay assistant answer">🔊 {assistantLanguage === "hinglish" ? "Suno" : "Listen"}</button><span>{reply.engine === "openai" ? "AI interpretation" : "Offline assistant"}</span></div></div>
         {reply.analytics ? <>
-          <div className="assistant-table-wrap"><PaginatedTable className="assistant-table"><thead><tr><th>Product</th><th>Sales</th><th>Qty</th><th>Cost</th><th>Sell</th><th>Margin</th></tr></thead><tbody>
-            {reply.analytics.rows.map((row) => <tr key={row.sku}><td><strong>{row.product}</strong><small>{row.sku}</small></td><td>{currency(row.salesValue)}</td><td>{row.quantitySold}</td><td>{currency(row.purchaseCost)}</td><td>{currency(row.sellingRate)}</td><td className={row.marginAmount < 0 ? "negative-value" : "positive-value"}>{currency(row.marginAmount)}<small>{row.marginPercent.toFixed(1)}%</small></td></tr>)}
+          <div className="assistant-table-wrap"><PaginatedTable className="assistant-table" rows={reply.analytics.rows} renderRow={(row) => <tr key={row.sku}><td><strong>{row.product}</strong><small>{row.sku}</small></td><td>{currency(row.salesValue)}</td><td>{row.quantitySold}</td><td>{currency(row.purchaseCost)}</td><td>{currency(row.sellingRate)}</td><td className={row.marginAmount < 0 ? "negative-value" : "positive-value"}>{currency(row.marginAmount)}<small>{row.marginPercent.toFixed(1)}%</small></td></tr>}><thead><tr><th>Product</th><th>Sales</th><th>Qty</th><th>Cost</th><th>Sell</th><th>Margin</th></tr></thead><tbody>
+
           </tbody></PaginatedTable></div>
           <p className="assistant-footnote">{reply.analytics.costBasis}</p>
         </> : null}

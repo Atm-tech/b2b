@@ -251,7 +251,7 @@ export function PurchaserPaymentsView({
       </Panel>
       <Panel title="Purchase Payment Tracker" eyebrow="Order-wise balance and proof">
         <div className="stack-list payment-update-list">
-          {myGroups.length === 0 ? <div className="empty-card">No purchase orders found yet.</div> : myGroups.map((group) => {
+          {myGroups.length === 0 ? <div className="empty-card">No purchase orders found yet.</div> : <PaginatedList items={myGroups} getKey={group=>group.id} renderItem={(group) => {
             const first = group.lines[0];
             const ledger = purchaseLedgerByOrder(snapshot, group.id);
             const latestPayment = latestPurchasePayment(snapshot, group.id);
@@ -316,7 +316,7 @@ export function PurchaserPaymentsView({
                 <button className="ghost-button" type="button" onClick={() => downloadPurchaseInvoicePdf(snapshot, group)}>Download PDF</button>
               </div>}
             </article>;
-          })}
+          }}/>}
         </div>
       </Panel>
       <Panel title="Payment List" eyebrow="Order-wise status">
@@ -329,7 +329,7 @@ export function PurchaserPaymentsView({
       </Panel>
       <Panel title="My Payment Updates" eyebrow="Pending and flagged payments">
         <div className="stack-list payment-update-list">
-          {payments.length === 0 ? <div className="empty-card">No purchase payments found yet.</div> : payments.map((payment) => {
+          {payments.length === 0 ? <div className="empty-card">No purchase payments found yet.</div> : <PaginatedList items={payments} getKey={payment=>payment.id} renderItem={(payment) => {
             const draft = getDraft(payment);
             const proofUrl = payment.proofName ? `${API_BASE}/uploads/payment-proofs/${payment.proofName}` : draft.proofName ? `${API_BASE}/uploads/payment-proofs/${draft.proofName}` : "";
             const order = findPurchaseOrderByPublicId(snapshot.purchaseOrders, payment.linkedOrderId);
@@ -409,7 +409,7 @@ export function PurchaserPaymentsView({
                 </div>}
               </article>
             );
-          })}
+          }}/>}
         </div>
       </Panel>
     </WorkspaceTabs>
@@ -622,7 +622,7 @@ export function SalesPaymentsView({
       </Panel>
       <Panel title="Payment Proof Updates" eyebrow="Show to customer or share">
         <div className="stack-list payment-update-list">
-          {payments.length === 0 ? <div className="empty-card">No sales payments found yet.</div> : payments.map((payment) => {
+          {payments.length === 0 ? <div className="empty-card">No sales payments found yet.</div> : <PaginatedList items={payments} getKey={payment=>payment.id} renderItem={(payment) => {
             const draft = getDraft(payment);
             const proofUrl = draft.proofName ? `${API_BASE}/uploads/payment-proofs/${draft.proofName}` : "";
             const order = findSalesOrderByPublicId(snapshot.salesOrders, payment.linkedOrderId);
@@ -664,7 +664,7 @@ export function SalesPaymentsView({
                 </div>
               </form>
             </article>;
-          })}
+          }}/>}
         </div>
       </Panel>
     </WorkspaceTabs>
@@ -1501,7 +1501,7 @@ function sanitizeExcelPayeeName(value: string) {
           <label className="wide-field">Search advance<input value={advanceSearch} onChange={(e) => setAdvanceSearch(e.target.value)} placeholder="Supplier, amount, reference, UTR" /></label>
         </div>
         <div className="stack-list payment-update-list top-gap">
-          {filteredAdvancePayments.length === 0 ? <div className="empty-card">No supplier advance payments found.</div> : filteredAdvancePayments.map((payment) => {
+          {filteredAdvancePayments.length === 0 ? <div className="empty-card">No supplier advance payments found.</div> : <PaginatedList items={filteredAdvancePayments} getKey={payment=>payment.id} renderItem={(payment) => {
             const proofUrl = payment.proofName ? `${API_BASE}/uploads/payment-proofs/${payment.proofName}` : "";
             const whatsappText = encodeURIComponent(
               `Aapoorti supplier advance proof\nAdvance: ${payment.id}\nSupplier: ${payment.counterpartyName || "Supplier"}\nAmount: ${payment.amount.toFixed(2)}\nMode: ${payment.mode}${payment.utrNumber ? `\nUTR: ${payment.utrNumber}` : ""}${payment.referenceNumber ? `\nReference: ${payment.referenceNumber}` : ""}${proofUrl ? `\nProof: ${proofUrl}` : ""}`
@@ -1527,7 +1527,7 @@ function sanitizeExcelPayeeName(value: string) {
                 {proofUrl ? <a className="ghost-button" href={`https://wa.me/?text=${whatsappText}`} target="_blank" rel="noreferrer">Share via WhatsApp</a> : null}
               </div>
             </article>;
-          })}
+          }}/>}
         </div>
         </Panel>
       </CollapsiblePanel>
@@ -1536,7 +1536,20 @@ function sanitizeExcelPayeeName(value: string) {
           <label className="wide-field">Search product<input value={productDeskSearch} onChange={(event) => setProductDeskSearch(event.target.value)} placeholder="Search by SKU, name, division, qty, or value" /></label>
         </div>
         <div className="table-wrap top-gap">
-          <PaginatedTable>
+          <PaginatedTable rows={filteredProductAccountingRows.length?filteredProductAccountingRows:undefined} renderRow={(item) => <tr key={item.sku}>
+                <td>{item.sku}</td>
+                <td>{item.name}</td>
+                <td>{item.division || "-"}</td>
+                <td>{item.purchasedQty}</td>
+                <td>{formatCurrencyInr(item.purchasedValue)}</td>
+                <td>{item.soldQty}</td>
+                <td>{item.sellThrough.toFixed(1)}%</td>
+                <td>{formatCurrencyInr(item.soldValue)}</td>
+                <td>{item.availableStock}</td>
+                <td>{item.reservedStock}</td>
+                <td>{item.blockedStock}</td>
+                <td>{item.totalStock}</td>
+              </tr>}>
             <thead>
               <tr>
                 <th>SKU</th>
@@ -1554,20 +1567,7 @@ function sanitizeExcelPayeeName(value: string) {
               </tr>
             </thead>
             <tbody>
-              {filteredProductAccountingRows.length === 0 ? <tr><td colSpan={12}>No products matched this search.</td></tr> : filteredProductAccountingRows.map((item) => <tr key={item.sku}>
-                <td>{item.sku}</td>
-                <td>{item.name}</td>
-                <td>{item.division || "-"}</td>
-                <td>{item.purchasedQty}</td>
-                <td>{formatCurrencyInr(item.purchasedValue)}</td>
-                <td>{item.soldQty}</td>
-                <td>{item.sellThrough.toFixed(1)}%</td>
-                <td>{formatCurrencyInr(item.soldValue)}</td>
-                <td>{item.availableStock}</td>
-                <td>{item.reservedStock}</td>
-                <td>{item.blockedStock}</td>
-                <td>{item.totalStock}</td>
-              </tr>)}
+              {filteredProductAccountingRows.length === 0 ? <tr><td colSpan={12}>No products matched this search.</td></tr> : null}
             </tbody>
           </PaginatedTable>
         </div>
@@ -1576,7 +1576,7 @@ function sanitizeExcelPayeeName(value: string) {
         <TwoCol
           left={<Panel title="Purchase Orders" eyebrow="Accounts visibility">
           <div className="stack-list payment-update-list">
-            {purchaseOrderRows.length === 0 ? <div className="empty-card">No purchase orders yet.</div> : purchaseOrderRows.map((item) => (
+            {purchaseOrderRows.length === 0 ? <div className="empty-card">No purchase orders yet.</div> : <PaginatedList items={purchaseOrderRows} getKey={item=>String(item.id)} renderItem={(item) => (
               <article className="list-card payment-update-card" key={`purchase-${item.id}`}>
                 <div className="payment-update-head">
                   <div>
@@ -1604,12 +1604,12 @@ function sanitizeExcelPayeeName(value: string) {
                   <button className="primary-button" type="button" onClick={() => loadOrderIntoForm("Purchase", item.id)}>Tag payment</button>
                 </div> : null}
               </article>
-            ))}
+            )}/>}
           </div>
           </Panel>}
           right={<Panel title="Sales Orders" eyebrow="Accounts visibility">
           <div className="stack-list payment-update-list">
-            {salesOrderRows.length === 0 ? <div className="empty-card">No sales orders yet.</div> : salesOrderRows.map((item) => (
+            {salesOrderRows.length === 0 ? <div className="empty-card">No sales orders yet.</div> : <PaginatedList items={salesOrderRows} getKey={item=>String(item.id)} renderItem={(item) => (
               <article className="list-card payment-update-card" key={`sales-${item.id}`}>
                 <div className="payment-update-head">
                   <div>
@@ -1637,7 +1637,7 @@ function sanitizeExcelPayeeName(value: string) {
                   <button className="primary-button" type="button" onClick={() => loadOrderIntoForm("Sales", item.id)}>Tag payment</button>
                 </div> : null}
               </article>
-            ))}
+            )}/>}
           </div>
           </Panel>}
         />
@@ -1688,7 +1688,7 @@ function sanitizeExcelPayeeName(value: string) {
       </CollapsiblePanel>
       <CollapsiblePanel title="Pending Verification" eyebrow="Accounts must complete payment" open={openAccountsSections.pending} onToggle={() => toggleAccountsSection("pending")}>
         <div className="stack-list payment-update-list">
-          {pending.length === 0 ? <div className="empty-card">No pending payments.</div> : pending.map((payment) => {
+          {pending.length === 0 ? <div className="empty-card">No pending payments.</div> : <PaginatedList items={pending} getKey={payment=>payment.id} renderItem={(payment) => {
             const orderName = payment.side === "Purchase"
               ? findPurchaseOrderByPublicId(snapshot.purchaseOrders, payment.linkedOrderId)?.supplierName
               : findSalesOrderByPublicId(snapshot.salesOrders, payment.linkedOrderId)?.shopName;
@@ -1737,7 +1737,7 @@ function sanitizeExcelPayeeName(value: string) {
               </div> : null}
               {warehouseCashOnDelivery ? <p className="message success top-gap">Vendor delivers to warehouse. Accounts should wait for warehouse cash proof and warehouse confirmation. No cash-to-delivery handoff is needed here.</p> : null}
             </article>;
-          })}
+          }}/>}
         </div>
       </CollapsiblePanel>
     </WorkspaceTabs>

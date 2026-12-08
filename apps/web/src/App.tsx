@@ -1,3 +1,4 @@
+import {PaginatedList} from './components/PaginatedList';
 import {BillWorkProgress} from './components/BillWorkProgress';
 import {HeaderBillScanner} from './components/HeaderBillScanner';
 import {BillActionScope} from './components/BillActionScope';
@@ -1381,7 +1382,7 @@ function App() {
 
       <Panel title="Party List" eyebrow="Search, update, pay">
         <div className="stack-list payment-update-list">
-          {filteredAccountsParties.length === 0 ? <div className="empty-card">No parties match this search.</div> : filteredAccountsParties.map((item) => {
+          {filteredAccountsParties.length === 0 ? <div className="empty-card">No parties match this search.</div> : <PaginatedList items={filteredAccountsParties} getKey={item=>item.id} renderItem={(item) => {
             const pendingOrders = item.type === "Supplier" ? accountsSupplierOrders.filter((order) => order.supplierId === item.id) : [];
             const totalPending = pendingOrders.reduce((sum, order) => sum + order.pendingAmount, 0);
             const totalPaid = pendingOrders.reduce((sum, order) => sum + order.paidAmount, 0);
@@ -1475,7 +1476,7 @@ function App() {
                 </div>
               </form> : null}
             </article>;
-          })}
+          }}/>}
         </div>
       </Panel>
     </section>

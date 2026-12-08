@@ -7,7 +7,7 @@ import ts from "typescript";
 const source = readFileSync(new URL("../src/app/shared.tsx", import.meta.url), "utf8");
 const ast = ts.createSourceFile("shared.tsx", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 const names = new Set(["buildStatusWorkbook", "drawCancelledPdfWatermark", "buildDailySalesReportPdf", "indiaDateKey", "groupSalesOrders", "orderPublicId", "salesOrderPublicTotal", "salesPaymentStatus", "dailySalesCollectorLabel", "formatMoney", "formatShortDate"]);
-const functions = ast.statements.filter((node) => ts.isFunctionDeclaration(node) && names.has(node.name?.text)).map((node) => node.getText(ast)).join("\n");
+const functions = ast.statements.filter((node) => (ts.isFunctionDeclaration(node) && names.has(node.name?.text)) || (ts.isVariableStatement(node) && node.declarationList.declarations.some(declaration=>declaration.name.getText(ast)==="moneyFormat"))).map((node) => node.getText(ast)).join("\n");
 const code = ts.transpileModule(functions, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText.replace('import("jspdf")', `import(${JSON.stringify(import.meta.resolve("jspdf"))})`);
 const { buildDailySalesReportPdf, buildStatusWorkbook } = await import(`data:text/javascript;base64,${Buffer.from(code.replace('import("xlsx")', `import(${JSON.stringify(import.meta.resolve("xlsx"))})`)).toString("base64")}`);
 
