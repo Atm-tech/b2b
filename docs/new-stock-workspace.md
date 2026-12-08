@@ -81,3 +81,9 @@ New operations now render the existing SO catalog and checkout, SO/PO summaries 
 SM quantity approval still gates booking beyond available stock. Return requests reserve the billed dispatch balance; SM approval does not change stock. Inspected warehouse receipt requires exclusive job ownership. Normal returns restore available stock; Damage and Expired returns are recorded as blocked stock. A discrepancy requires review before receipt. Delivery assignment and status changes do not create stock movements.
 
 The shared SO test exercises extra-quantity approval, recalculated cart totals and full checkout while rejecting Old workflow writes. API tests cover atomic advances, order amendment, billed return limits, exact SM approval, warehouse ownership and repeat receipt fencing.
+
+## Old closing-stock baseline
+
+The one-time `scripts/import-legacy-opening.mts --apply` imports the verified New opening baseline into Old inventory. It validates the source hash and totals, matches barcode/MRP first and exact SKU/name with compatible MRP second, and creates separate products for unmatched variants. Equivalent same-name/MRP packs can share an Old SKU. Existing stock for matched products is reconciled to the physical closing quantity while reservations and blocked stock are retained. Unrelated products remain intact. Before values and the mapping are retained in settings; the source marker prevents repeat imports. New movements remain isolated.
+
+Sales cards retain their layout and stock-first sorting with an Out of stock badge. Purchase rates, cost-derived margins and below-cost confirmation text are hidden from sales entry and search; purchasing screens retain their purchase fields.

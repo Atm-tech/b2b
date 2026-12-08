@@ -1,4 +1,3 @@
-import {stockRateReference,stockRateSpread} from '@aapoorti-b2b/domain';
 import {currentDevicePosition} from "../../app/nativeRuntime";
 import type { SpecialPrice } from "../sales/SpecialPricesManager";
 import { useSalesReservation } from "../sales/useSalesReservation";
@@ -669,16 +668,10 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
         showCartToast("Rate is higher than last purchase rate. Tap your add action again to confirm.");
         return;
       }
-    } else if (!props.stockWorkspace && !popup.specialPriceId && popup.lastRate > 0 && nextRate < popup.lastRate && !popup.confirmHighRate) {
-      setRatePopup((current) => current ? { ...current, confirmHighRate: true } : current);
-      showCartToast("Rate is below last purchase price. Tap your add action again to confirm.");
-      return;
     }
     const quantityText = String(popup.quantity);
     const resolvedWarehouseId = orderForm.warehouseId || preferredWarehouseId(popup.product.allowedWarehouseIds);
-    const lineNote = !isPurchase && popup.lastRate > 0 && nextRate < popup.lastRate
-      ? `Rate below last purchase price: sales rate ${nextRate}, last purchase ${popup.lastRate} for ${popup.product.sku}.`
-      : orderForm.note;
+    const lineNote = orderForm.note;
     const subsidyBreakdown = isPurchase ? { cdAmount: "0.00", todAmount: "0.00" } : calculateCdTodBreakdown(popup.quantity, popup.rate, popup.cdTodRate);
     const cartLine: CartLine = {
       productSku: popup.product.sku,
@@ -694,8 +687,8 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
       gstRate: popup.gstRate,
       gstAmount: lineTotals.gstAmount,
       taxMode: popup.taxMode,
-      priceApprovalRequested: !popup.specialPriceId && !isPurchase && popup.lastRate > 0 && nextRate < popup.lastRate,
-      minimumAllowedRate: String(popup.lastRate || 0),
+      priceApprovalRequested: false,
+      minimumAllowedRate: "0",
       stockApprovalRequested: false,
       availableStockAtOrder: "0",
       note: lineNote
@@ -731,8 +724,8 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
       gstAmount: lineTotals.gstAmount,
       taxMode: popup.taxMode,
       ...(isPurchase ? {} : {
-        priceApprovalRequested: popup.lastRate > 0 && nextRate < popup.lastRate,
-        minimumAllowedRate: String(popup.lastRate || 0),
+        priceApprovalRequested: false,
+        minimumAllowedRate: "0",
         note: lineNote
       })
     }));
@@ -1283,8 +1276,8 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
                       <option value="brand">Brand A–Z</option>
                       <option value="price-asc">Price low to high</option>
                       <option value="price-desc">Price high to low</option>
-                      <option value="margin-desc">Margin high to low</option>
-                      <option value="margin-asc">Margin low to high</option>
+                      {isPurchase?<option value="margin-desc">Margin high to low</option>:null}
+                      {isPurchase?<option value="margin-asc">Margin low to high</option>:null}
                     </select>
                   </label>
                 </div>
@@ -1303,7 +1296,7 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
                     return <button key={`indexed-${item.key}`} type="button" className="search-suggestion-item catalog-search-sheet-item" onClick={() => applyIndexedSearch(item)}>
                       <span className="catalog-result-heading"><strong>{item.displayName}</strong>{product.isSeasonal ? <em>Seasonal</em> : null}{product.offerLabel || product.offerPrice ? <em>Offer</em> : null}</span>
                       <span>{product.sku} / {product.brand || "Unbranded"} / {product.subCategory || product.category || "General"}</span>
-                      <span className="catalog-result-prices">Sale ₹{productSalePrice(product).toFixed(2)} · Purchase ₹{productPurchasePrice(product).toFixed(2)} · Margin ₹{productMargin(product).toFixed(2)}{product.offerLabel ? ` · ${product.offerLabel}` : ""}</span>
+                      <span className="catalog-result-prices">Sale {productSalePrice(product).toFixed(2)}{isPurchase?` / Purchase ${productPurchasePrice(product).toFixed(2)} / Margin ${productMargin(product).toFixed(2)}`:""}{product.offerLabel?` / ${product.offerLabel}`:""}</span>
                     </button>;
                   }) : <div className="search-suggestion-item empty-suggestion"><strong>No matching product found</strong><span>Try a broader name, barcode, or brand.</span></div>}
                 </div>
@@ -1462,7 +1455,7 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
                       </div> : null}
                     </div>
                     <div className="product-pricing compact">
-                      <strong>{`PUR ${getLastPurchaseRate(product).toFixed(2)}`}</strong>
+                      {isPurchase?<strong>{`PUR ${getLastPurchaseRate(product).toFixed(2)}`}</strong>:null}
                       <span>{Number(product.mrp || 0) > 0 ? `MRP ${Number(product.mrp).toFixed(2)}` : "MRP pending"}</span>
                     </div>
                     <div className="product-footer stacked">
@@ -1498,7 +1491,7 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
             </button> : null}
             {ratePopup && typeof document !== "undefined" ? createPortal(<div data-workspace={props.stockWorkspace||props.orderDocumentOnly?"new":"old"} className="cart-overlay rate-popup-overlay" onClick={() => setRatePopup(null)}>
               <div ref={ratePopupSheetRef} className="cart-sheet rate-popup-sheet" onClick={(e) => e.stopPropagation()}>
-                {props.stockWorkspace?<p className="message">Available: {getLineAvailableStock(ratePopup.product.sku,orderForm.warehouseId)} / Reference +3%: {stockRateReference(ratePopup.product.slabs[0]?.purchaseRate||0).toFixed(2)} / Spread per unit: {stockRateSpread(ratePopup.product.slabs[0]?.purchaseRate||0,Number(ratePopup.rate||0)).amount.toFixed(2)}. Advisory only.</p>:null}
+                {props.stockWorkspace?<p className="message">Available: {getLineAvailableStock(ratePopup.product.sku,orderForm.warehouseId)}</p>:null}
                 {ratePopup.specialPriceId?<p className="message success">SM Special Price - {specialPrices.find(offer=>offer.id===ratePopup.specialPriceId)?.title}. Fixed unit rate; no extra CD/TOD discount.</p>:null}
                 {props.salesControlsToken?<div className="payment-card-actions"><button type="button" className="ghost-button" disabled={reservation.busy||reservation.strictStock} onClick={()=>void askSmStock()}>{reservation.strictStock?"Strict stock: wait for receipt":"Ask SM for stock approval"}</button><button type="button" className="ghost-button" onClick={()=>void askSmStock(true)}>Book mode - notify when available</button>{reservation.error?<p className="message error" role="alert">{reservation.error}</p>:null}</div>:null}
                 {(() => {
@@ -1515,10 +1508,10 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
                   <button type="button" className="ghost-button" onClick={() => setRatePopup(null)}>Back</button>
                 </div>
                 <div className="cart-line">
-                  <div>
-                    <span className="small-label">{isPurchase ? "Last Purchase Rate" : "Minimum Sell Rate"}</span>
+                  {isPurchase?<div>
+                    <span className="small-label">Last Purchase Rate</span>
                     <strong>{ratePopup.lastRate > 0 ? ratePopup.lastRate : "No history"}</strong>
-                  </div>
+                  </div>:null}
                   <div>
                     <span className="small-label">Division</span>
                     <strong>{ratePopup.product.division || "General"}</strong>
@@ -1577,16 +1570,14 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
                 {isPurchase && ratePopup.lastRate > 0 && Number(ratePopup.rate || 0) > ratePopup.lastRate ? <div className="rate-warning-box">
                   Entered rate is higher than the last purchase rate. This will be reported to admin and added to the purchase-order notes for warehouse and accounts.
                 </div> : null}
-                {!isPurchase && ratePopup.lastRate > 0 && Number(ratePopup.rate || 0) < ratePopup.lastRate ? <div className="rate-warning-box">
-                  Entered sales rate is below the last purchase price. You can still book it now after confirmation.
-                </div> : null}
+
                 <div className="cart-actions">
                   <button type="button" className="ghost-button" onClick={() => confirmProductRate({ openCart: false })}>Add &amp; continue shopping</button>
                   <button type="button" className="ghost-button" onClick={() => setRatePopup(null)}>Cancel</button>
                   <button type="button" className="primary-button" onClick={() => confirmProductRate({ openCart: true })}>
                     {isPurchase
                       ? (ratePopup.lastRate > 0 && Number(ratePopup.rate || 0) > ratePopup.lastRate && ratePopup.confirmHighRate ? "Confirm & open cart" : "Add & open cart")
-                      : (ratePopup.lastRate > 0 && Number(ratePopup.rate || 0) < ratePopup.lastRate && ratePopup.confirmHighRate ? "Confirm & open cart" : "Add & open cart")}
+                      : "Add & open cart"}
                   </button>
                 </div>
                 </>;
@@ -1646,7 +1637,7 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
                       </div>
                       <div className="cart-product-flags">
                         {isPurchase && Number(line.previousRate || 0) > 0 && Number(line.rate || 0) > Number(line.previousRate || 0) ? <div className="rate-warning-box">Rate flag: purchase rate {Number(line.rate || 0).toFixed(2)} is higher than last purchase {Number(line.previousRate || 0).toFixed(2)}.</div> : null}
-                        {!isPurchase && Number(line.minimumAllowedRate || line.previousRate || 0) > 0 && Number(line.rate || 0) < Number(line.minimumAllowedRate || line.previousRate || 0) ? <div className="rate-warning-box">Rate flag: sales rate {Number(line.rate || 0).toFixed(2)} is below last purchase {Number(line.minimumAllowedRate || line.previousRate || 0).toFixed(2)}.</div> : null}
+
                         {!isPurchase && getProbationaryQuantity(line) > 0 ? <div className="rate-warning-box">Stock flag: requested qty {Number(line.quantity || 0)} exceeds available qty {getLineAvailableStock(line.productSku, orderForm.warehouseId || "")}. Extra {getProbationaryQuantity(line)} will go to probationary sales after confirmation.</div> : null}
                         {billTaxOverride.enabled ? <div className="message success">Whole bill tax override is active for all products in this cart.</div> : null}
                       </div>
