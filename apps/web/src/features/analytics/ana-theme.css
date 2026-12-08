@@ -1,4 +1,33 @@
 /* Analyst-only shell. Scoped selectors deliberately outrank shared operations skin. */
+.ana-theme .app-shell .content-shell .metric-card{background:linear-gradient(135deg,#173447,#112537)!important;color:#edf5ff}
+.ana-theme .app-shell .content-shell tbody tr:nth-child(even),.ana-theme .app-shell .content-shell tbody tr:nth-child(even)>td{background:#172f43;color:#d5e7f7}
+.ana-theme .app-shell .content-shell .feature-catalogue-card{background:#112638;color:#edf5ff;border-color:#35516a}
+.ana-theme .app-shell .content-shell .feature-catalogue-card:hover{background:#1b3b50}
+.ana-theme .app-shell .content-shell .metric-card::before,.ana-theme .app-shell .content-shell .metric-card::after{display:none}
+.ana-theme .app-shell .content-shell .metric-card .small-label{background:#1b424b;color:#85efd3}
+.ana-theme .app-shell .content-shell :is(.metrics-grid,.metric-collage-grid){background:none;border-color:#2e465d}
+.ana-theme .app-shell .content-shell .feature-catalogue-icon{background:#1a454b;color:#8deed7}
+.ana-theme .app-shell .content-shell .panel :is(input,select,textarea),.app-shell .content-shell .sales-analytics-dark .panel :is(input,select,textarea){background:#0d2031;color:#eaf4ff;border-color:#3c5b74;color-scheme:dark}
+.sales-analytics-dark{--muted:#a3bdd3;color:#eaf4ff;color-scheme:dark}
+.app-shell .content-shell .sales-analytics-dark .panel,.app-shell .content-shell .sales-analytics-dark .sales-chart{background:linear-gradient(135deg,#162d40,#0f2030);border:1px solid #36516a;color:#eaf4ff}
+.app-shell .content-shell .sales-analytics-dark :is(h1,h2,h3,strong,label){color:#eaf4ff}
+.app-shell .content-shell .sales-analytics-dark :is(p,small,.genesis-hint,.sales-chart figcaption>span){color:#a3bdd3}
+.app-shell .content-shell .sales-analytics-dark .eyebrow{background:#1a4549;color:#84efd4}
+.app-shell .content-shell .sales-analytics-dark :is(input,select){background:#0d2031;color:#eaf4ff;border:1px solid #3c5b74;color-scheme:dark}
+.app-shell .content-shell .sales-analytics-dark .primary-button{background:#31c9ac;color:#062d27;border-color:#49e3b2}
+.app-shell .content-shell .sales-analytics-dark .ghost-button{background:#19364b;color:#c7e4f7;border:1px solid #3b5971}
+.app-shell .content-shell .sales-analytics-dark .sales-comparison-periods>div{background:#173448;border-color:#37566e;color:#bcd5e9}
+.app-shell .content-shell .sales-analytics-dark .sales-comparison-periods span{color:#aac7dc}
+.app-shell .content-shell .sales-analytics-dark :is(.sales-bar-track,.sales-comparison-bars i,.sales-trend-track){background:#29475b}
+.app-shell .content-shell .sales-analytics-dark :is(.sales-chart-person,.sales-chart-person:hover){background:transparent;color:#d9ecff}
+.app-shell .content-shell .sales-analytics-dark :is(table,thead,tbody,tr,td,th,.table-wrap){background:transparent;color:#d5e7f7;border-color:#35536b}
+.app-shell .content-shell .sales-analytics-dark tbody tr:nth-child(even),.app-shell .content-shell .sales-analytics-dark tbody tr:nth-child(even)>td{background:#193247;color:#d5e7f7}
+.app-shell .content-shell .sales-analytics-dark .sales-donut-layout svg text{fill:#eaf4ff}
+.app-shell .content-shell .sales-analytics-dark .sales-donut-layout svg>circle:first-child{stroke:#2c475b}
+.app-shell .content-shell .sales-analytics-dark .sales-donut-layout li{color:#c3dcee}
+.app-shell .content-shell .sales-analytics-dark .bconnect-table-tools{color:#b4cfe3}
+.ana-theme .app-shell .content-shell :is(input,select,textarea):not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),.app-shell .content-shell .sales-analytics-dark :is(input,select,textarea):not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]){background:#0d2031;color:#eaf4ff;border-color:#3c5b74;color-scheme:dark}
+.ana-theme .app-shell .content-shell input::placeholder,.app-shell .content-shell .sales-analytics-dark input::placeholder{color:#94b4cc}
 .ana-theme{--panel:#142539;--line:#2e465d;--muted:#a3bbd0;--brand:#48e5b1;--brand-soft:#173e3d;color:#eaf4ff;background:#091420;min-height:100dvh;color-scheme:dark}
 .ana-theme .app-shell{--panel:#142539;--line:#2e465d;--muted:#a3bbd0;--brand:#48e5b1;--brand-soft:#173e3d;background:radial-gradient(ellipse at 100% 0,#123c3d,transparent 55%),#091420;color:#eaf4ff}
 .ana-theme .version-bar{background:#0a202c;border-bottom:1px solid #2d4e5a;color:#d7eaf2}

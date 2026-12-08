@@ -88,7 +88,10 @@ export function normalizeCatalogFamilyLabel(product: AppSnapshot["products"][num
     .replace(/\s*-\s*/g, " ")
     .replace(/\s+/g, " ")
     .trim();
-  return cleaned || primaryLabel.trim();
+  // These catalogue aliases are production locations of the same Sanchi ghee article.
+  // Keep every SKU, barcode, MRP and stock balance as a separate selectable variant.
+  const family=cleaned.replace(/^SANCHI GHEE (?:JBL|BPL|BHL)$/,'SANCHI GHEE');
+  return family || primaryLabel.trim();
 }
 
 export function buildCatalogDisplayProducts(items: AppSnapshot["products"]) {
@@ -160,7 +163,7 @@ export function catalogVariantOptionLabel(
   const sameWeightVariants = variants.filter((item) => normalizeStaplesWeightLabel(item) === baseLabel);
   if (sameWeightVariants.length <= 1) return baseLabel;
   const detail = variant.shortName || variant.articleName || variant.itemName || variant.name || variant.sku;
-  return `${baseLabel} - MRP ${Number(variant.mrp||0).toFixed(2)}${variant.barcode?` / ${variant.barcode}`:""} - ${detail}`;
+  return `${detail} / ${baseLabel} / ${Number(variant.mrp||0)>0?`MRP ${Number(variant.mrp).toFixed(2)}`:"MRP pending"}${variant.barcode?` / ${variant.barcode}`:" / legacy article"}`;
 }
 
 export function productDisplayLabel(product: AppSnapshot["products"][number]) {

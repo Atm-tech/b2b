@@ -1,3 +1,4 @@
+import {operationTimestamp} from './operation-date.js';
 import {resolveMrpProduct,initializeBarcodeMrp,syncCatalogPricing} from './barcode-mrp.js';
 import {initializeAnalystAccount} from './analyst-access.js';
 import {initializeStaffRoster,matchesStaffPassword} from './staff-roster.js';
@@ -1506,7 +1507,7 @@ async function getCachedSnapshotSections() {
 export type SnapshotOrderRange = { fromDate?: string; toDate?: string };
 
 function snapshotDateKey(value: string) {
-  return value.slice(0, 10);
+  return new Date(value).toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'});
 }
 
 function defaultSnapshotOrderRange(): Required<SnapshotOrderRange> {
@@ -2423,7 +2424,7 @@ export async function createSalesOrder(payload: {
   if(isManagedSalesAccount(currentUser)&&!transactionClient)throw Error("Use the reserved sales cart to book this order.");
   const settings = await mapSettings(transactionClient);
   const id = makeId("SO");
-  const createdAt = operationalDate(payload.operationDate);
+  const createdAt = operationTimestamp(payload.operationDate);
 
   const save = async (client: PoolClient) => {
     await assertUatOrder(client,currentUser,"Sales",payload.productSku,payload.shopId,payload.warehouseId);
@@ -2530,7 +2531,7 @@ export async function createSalesCart(payload: Omit<Parameters<typeof createSale
   await ready;
   if (payload.lines.length === 0) throw new Error("At least one cart product is required.");
   const cartId = makeId("SCART");
-  const createdAt = operationalDate(payload.operationDate);
+  const createdAt = operationTimestamp(payload.operationDate);
   await withTransaction(async (client) => {
     const approved=await prepareHeldCheckout(client,currentUser,payload.reservationId,payload.lines.map(line=>({warehouseId:payload.warehouseId,productSku:line.productSku,quantity:line.quantity})));
     if(isManagedSalesAccount(currentUser))payload.allowProbationarySale=approved;

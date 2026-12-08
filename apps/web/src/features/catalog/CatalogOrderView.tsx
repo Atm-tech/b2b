@@ -1404,6 +1404,8 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
             <div className="catalog-grid">
               {shownCatalogProducts.map((item) => {
                 const product = resolveCatalogProduct(item);
+                const sizes=[...new Set(item.variants.map(normalizeStaplesWeightLabel))];
+                const sizeVariants=item.variants.filter(v=>normalizeStaplesWeightLabel(v)===normalizeStaplesWeightLabel(product));
                 const selected = item.variants.some((variant) => cartLines.some((line) => line.productSku === variant.sku));
                 const availableStock = getAvailableStock(product.sku);
                 const warehouseStock = getWarehouseStock(product.sku, orderForm.warehouseId || "");
@@ -1447,19 +1449,11 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
                     </div>
                     <div className={item.familyKey ? "product-variant-slot" : "product-variant-slot empty"} aria-hidden={!item.familyKey}>
                       {item.familyKey ? <div className="product-meta compact">
-                        <label className="wide-field">
-                          <span className="small-label">Weight</span>
-                          <select
-                            value={product.sku}
-                            onClick={(event) => event.stopPropagation()}
-                            onChange={(event) => { event.stopPropagation(); setCatalogFamilyVariant(item.familyKey || "", event.target.value); }}
-                          >
-                            {item.variants.map((variant) => <option key={variant.sku} value={variant.sku}>{catalogVariantOptionLabel(variant, item.variants)}</option>)}
-                          </select>
-                        </label>
+                        <label className="wide-field"><span className="small-label">Size / weight</span><select aria-label="Article size / weight" value={normalizeStaplesWeightLabel(product)} onClick={e=>e.stopPropagation()} onChange={e=>{e.stopPropagation();const variants=item.variants.filter(v=>normalizeStaplesWeightLabel(v)===e.target.value);const next=variants.find(v=>(orderForm.warehouseId?getWarehouseStock(v.sku,orderForm.warehouseId):getAvailableStock(v.sku))>0)||variants[0];if(next)setCatalogFamilyVariant(item.familyKey||'',next.sku);}}>{sizes.map(size=><option key={size} value={size}>{size}</option>)}</select></label>
+                        {sizeVariants.length>1&&<label className="wide-field"><span className="small-label">MRP / article variant</span><select aria-label="Article MRP variant" value={product.sku} onClick={e=>e.stopPropagation()} onChange={e=>{e.stopPropagation();setCatalogFamilyVariant(item.familyKey||'',e.target.value);}}>{sizeVariants.map(v=><option key={v.sku} value={v.sku}>{catalogVariantOptionLabel(v,sizeVariants)} / {orderForm.warehouseId?getWarehouseStock(v.sku,orderForm.warehouseId):getAvailableStock(v.sku)} units</option>)}</select></label>}
                       </div> : null}
                     </div>
-                    {item.variants.length>1&&new Set(item.variants.map(v=>JSON.stringify([v.barcode||'',Number(v.mrp||0)]))).size>1?<div className="product-stock-chips" aria-label="MRP stock split">{item.variants.map(v=><span key={v.sku} className="stock-chip">{v.barcode||v.sku} / MRP {Number(v.mrp||0).toFixed(2)} / {orderForm.warehouseId?getWarehouseStock(v.sku,orderForm.warehouseId):getAvailableStock(v.sku)} units</span>)}</div>:null}
+                    {item.variants.length>1&&new Set(item.variants.map(v=>JSON.stringify([v.barcode||'',Number(v.mrp||0)]))).size>1?<div className="product-stock-chips" aria-label="MRP stock split">{sizeVariants.map(v=><span key={v.sku} className="stock-chip">{v.name} / MRP {Number(v.mrp||0).toFixed(2)}{v.barcode?` / ${v.barcode}`:""} / {orderForm.warehouseId?getWarehouseStock(v.sku,orderForm.warehouseId):getAvailableStock(v.sku)} units</span>)}</div>:null}
                     <div className="product-pricing compact">
                       {isPurchase?<strong>{`PUR ${getLastPurchaseRate(product).toFixed(2)}`}</strong>:null}
                       <span>{Number(product.mrp || 0) > 0 ? `MRP ${Number(product.mrp).toFixed(2)}` : "MRP pending"}</span>

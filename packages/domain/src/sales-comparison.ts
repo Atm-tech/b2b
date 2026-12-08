@@ -7,7 +7,7 @@ export function salesComparisonRanges(mode:string,date:string,now=new Date()){
  let start=date,previousStart=shift(date,-1),previousCap=date;
  if(mode==='week'){const weekday=new Date(date+'T00:00:00Z').getUTCDay();start=shift(date,-((weekday+6)%7));previousStart=shift(start,-7);previousCap=start;}
  if(mode==='month'){start=date.slice(0,7)+'-01';const at=new Date(start+'T00:00:00Z');at.setUTCMonth(at.getUTCMonth()-1);previousStart=at.toISOString().slice(0,10);previousCap=start;}
- const currentStart=midnight(start),currentEnd=date===today?now:midnight(shift(date,1));
+ const currentStart=midnight(start),currentEnd=midnight(shift(date,1));
  const priorStart=midnight(previousStart),previousEnd=new Date(Math.min(midnight(previousCap).getTime(),priorStart.getTime()+currentEnd.getTime()-currentStart.getTime()));
- return {mode,date,currentStart:currentStart.toISOString(),currentEnd:currentEnd.toISOString(),previousStart:priorStart.toISOString(),previousEnd:previousEnd.toISOString(),live:date===today};
+ return {mode,date,currentStart:currentStart.toISOString(),currentEnd:currentEnd.toISOString(),previousStart:priorStart.toISOString(),previousEnd:previousEnd.toISOString(),live:date===today,basis:'business-date' as const};
 }
