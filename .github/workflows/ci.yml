@@ -32,3 +32,6 @@ jobs:
 
       - name: Build all workspaces
         run: npm run build
+
+      - name: Verify page limits and module regressions
+        run: npm run test --workspace=@aapoorti-b2b/web

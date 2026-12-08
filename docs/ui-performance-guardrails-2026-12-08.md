@@ -19,7 +19,7 @@ Snapshot-based pages still receive the authorised snapshot; UI pagination does n
 
 ## Regression checks
 
-Run npm test --workspace=@aapoorti-b2b/web and npm run build.
+Run npm test --workspace=@aapoorti-b2b/web and npm run build. GitHub CI now runs the web tests after building on every main push and pull request.
 
 performance-bounds.test.mjs checks 10,000 source rows with only ten render callbacks; last-record search; off-page loader unmounting; retained drafts and revision reset; hidden/offline polling and overlap prevention; full-catalogue search with bounded options; and an AST audit rejecting eager table-body record maps and newly unbounded record-card maps unless an existing bound is documented.
 
