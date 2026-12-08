@@ -7,13 +7,12 @@ import './stock-v2.css';
 type Draft={editors:Record<string,Editor>;warehouse:string};
 type OldDraft={forms?:Record<string,unknown>;storage:Record<string,string>;fields?:{label:string;type:string;index:number;value:string;checked:boolean}[]};
 const StockV2Workspace=lazy(()=>import('./StockV2Workspace').then(m=>({default:m.StockV2Workspace})));
-export function VersionWorkspace({user,token,busy,children,snapshot,analysisTheme=false}:{analysisTheme?:boolean;snapshot?:AppSnapshot;user:AppUser;token:string;busy:boolean;children:ReactNode}){
- const analyst=[user.role,...user.roles||[]].includes('Data Analyst')||user.username?.toLowerCase()==='ana';
+export function VersionWorkspace({user,token,busy,children,snapshot}:{snapshot?:AppSnapshot;user:AppUser;token:string;busy:boolean;children:ReactNode}){
  const [version,setVersion]=useState<'old'|'new'>('old'),[target,setTarget]=useState<'old'|'new'|null>(null),[saving,setSaving]=useState(false),[error,setError]=useState(''),[epoch,setEpoch]=useState(0),[warehouse,setWarehouse]=useState(''),[editors,setEditors]=useState<Record<string,Editor>>({Overview:freshEditor()}),[module,setModule]=useState('Overview'),[hasDraft,setHasDraft]=useState(false),[newBusy,setNewBusy]=useState(false);
  const [sharedView,setSharedView]=useState(false);
  const [recovery,setRecovery]=useState<OldDraft|null>(null);
  const [smPending,setSmPending]=useState(0);
- const darkTheme=analyst||analysisTheme||(version==='new'&&!sharedView&&module==='Analytics');
+ const darkTheme=user.username?.toLowerCase()==='ana';
  useEffect(()=>{document.body.classList.toggle('ana-session',darkTheme);return()=>document.body.classList.remove('ana-session');},[darkTheme]);
  const oldHost=useRef<HTMLDivElement>(null),mutations=useRef(0),started=useRef(false),previousWarehouse=useRef('');
  const currentVersion=useRef(version);currentVersion.current=version;

@@ -1580,7 +1580,7 @@ function App() {
   );
 
   return (
-    <VersionWorkspace analysisTheme={activeView==='SalesAnalytics'} user={currentUser} token={sessionToken} busy={loading} snapshot={snapshot}>
+    <VersionWorkspace user={currentUser} token={sessionToken} busy={loading} snapshot={snapshot}>
     <main className={`${effectiveSimpleMode ? "app-shell simple-shell" : "app-shell"}${isWhatsAppWorkspaceUser ? " whatsapp-admin-app" : ""}${isOperationsHomeUser?" operations-app":""}`}>
       <header className="app-topbar" ref={observeTopbarHeight}>
         <div className="app-topbar-copy">
