@@ -55,11 +55,12 @@ export function resolveBillQr(f:BillQrFacts,u:Pick<AppUser,'id'|'username'|'role
  return wait('Wait: your role has no actionable step at this milestone.');
 }
 /** Keep only this bill's references in an existing authorised snapshot; shared delivery jobs keep their complete route. */
-export function focusBillSnapshot(s:AppSnapshot,target:BillQrTarget):AppSnapshot{
+export function focusBillSnapshot(s:AppSnapshot,target:BillQrTarget,preserveDeliveryRoute=true):AppSnapshot{
  const selected=(o:{id:string;cartId?:string})=>o.id===target.orderId||o.cartId===target.orderId;
  const po=target.side==='Purchase'?s.purchaseOrders.filter(selected):[],so=target.side==='Sales'?s.salesOrders.filter(selected):[],ids=new Set([target.orderId,...po.map(o=>o.id),...so.map(o=>o.id)]);
  const tasks=s.deliveryTasks.filter(t=>t.side===target.side&&[t.linkedOrderId,...t.linkedOrderIds||[]].some(id=>ids.has(id))),routeIds=new Set(tasks.flatMap(t=>[t.linkedOrderId,...t.linkedOrderIds||[]]));
- const related=(o:{id:string;cartId?:string})=>selected(o)||routeIds.has(o.id)||!!(o.cartId&&routeIds.has(o.cartId));
- const dockets=s.deliveryDockets.filter(d=>ids.has(d.salesOrderId));
- return {...s,purchaseOrders:s.purchaseOrders.filter(related),salesOrders:s.salesOrders.filter(related),payments:s.payments.filter(p=>ids.has(p.linkedOrderId)),ledgerEntries:s.ledgerEntries.filter(l=>ids.has(l.linkedOrderId)),deliveryTasks:tasks,receiptChecks:s.receiptChecks.filter(r=>ids.has(r.purchaseOrderId)),deliveryDockets:dockets,deliveryConsignments:s.deliveryConsignments.filter(c=>c.docketIds.some(id=>dockets.some(d=>d.id===id))),notes:s.notes.filter(n=>ids.has(n.entityId))};
+ const related=(o:{id:string;cartId?:string})=>selected(o)||preserveDeliveryRoute&&(routeIds.has(o.id)||!!(o.cartId&&routeIds.has(o.cartId)));
+ const relatedIds=new Set([...ids,...s.purchaseOrders.filter(related).flatMap(o=>[o.id,o.cartId||o.id]),...s.salesOrders.filter(related).flatMap(o=>[o.id,o.cartId||o.id])]);
+ const dockets=s.deliveryDockets.filter(d=>relatedIds.has(d.salesOrderId));
+ return {...s,purchaseOrders:s.purchaseOrders.filter(related),salesOrders:s.salesOrders.filter(related),payments:s.payments.filter(p=>relatedIds.has(p.linkedOrderId)),ledgerEntries:s.ledgerEntries.filter(l=>relatedIds.has(l.linkedOrderId)),deliveryTasks:tasks,receiptChecks:s.receiptChecks.filter(r=>relatedIds.has(r.purchaseOrderId)),deliveryDockets:dockets,deliveryConsignments:s.deliveryConsignments.filter(c=>c.docketIds.some(id=>dockets.some(d=>d.id===id))),notes:s.notes.filter(n=>relatedIds.has(n.entityId))};
 }

@@ -44,8 +44,8 @@ test('finished, cancelled, historic and read-only scans cannot mutate or reopen 
  assert.equal(resolveBillQr(base,{...actor('Sales'),id:1}).state,'done');
 });
 test('focused bill keeps all lines and complete combined delivery route while removing unrelated money records',()=>{
- const s={purchaseOrders:[],salesOrders:[{id:'L1',cartId:'SO1'},{id:'L2',cartId:'SO1'},{id:'L3',cartId:'SO2'},{id:'L4',cartId:'SO3'}],deliveryTasks:[{id:'T',side:'Sales',linkedOrderId:'SO1',linkedOrderIds:['SO1','SO2']}],payments:[{linkedOrderId:'SO1'},{linkedOrderId:'SO3'}],ledgerEntries:[],receiptChecks:[],deliveryDockets:[],deliveryConsignments:[],notes:[]};
- const f=focusBillSnapshot(s,base.target);assert.deepEqual(f.salesOrders.map(o=>o.id),['L1','L2','L3']);assert.equal(f.payments.length,1);assert.equal(f.deliveryTasks[0].linkedOrderIds.length,2);assert.equal(s.salesOrders.length,4);
+ const s={purchaseOrders:[],salesOrders:[{id:'L1',cartId:'SO1'},{id:'L2',cartId:'SO1'},{id:'L3',cartId:'SO2'},{id:'L4',cartId:'SO3'}],deliveryTasks:[{id:'T',side:'Sales',linkedOrderId:'SO1',linkedOrderIds:['SO1','SO2']}],payments:[{linkedOrderId:'SO1'},{linkedOrderId:'SO2'},{linkedOrderId:'SO3'}],ledgerEntries:[],receiptChecks:[],deliveryDockets:[],deliveryConsignments:[],notes:[]};
+ const f=focusBillSnapshot(s,base.target);assert.deepEqual(f.salesOrders.map(o=>o.id),['L1','L2','L3']);assert.equal(f.payments.length,2);assert.equal(focusBillSnapshot(s,base.target,false).payments.length,1);assert.equal(f.deliveryTasks[0].linkedOrderIds.length,2);assert.equal(s.salesOrders.length,4);
 });
 
 test('supplier handover and a completed stop do not send staff back into completed transport',()=>{const f={target:{side:'Purchase',orderId:'PO1'},deliveryDone:true,tasks:[{id:'T',assignedTo:'staff',status:'Handed Over',cashDue:false}]};assert.equal(scan('In Delivery',f).state,'done');assert.equal(scan('Warehouse Manager',f).action.view,'Receipts');assert.equal(scan('Out Delivery',{...f,target:base.target,warehouseDone:true,due:100}).state,'done');});

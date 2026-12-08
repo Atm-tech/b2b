@@ -1033,7 +1033,7 @@ function App() {
     setBillFocus({...result,openedView:view});setOrderStatusTarget(null);
     window.dispatchEvent(new CustomEvent('bconnect-open-bill',{detail:result}));
   }
-  const actionSnapshot=billFocus&&activeView===billFocus.openedView?focusBillSnapshot(snapshot,billFocus.target):snapshot;
+  const actionSnapshot=billFocus&&activeView===billFocus.openedView?focusBillSnapshot(snapshot,billFocus.target,['CurrentDelivery','NewAssignment','Receipts','WarehouseDispatch','Delivery'].includes(activeView)):snapshot;
   function handleQrScan(target: OrderQrTarget) {
     setScanOverlayOpen(false);
     clearOrderQrTargetFromLocation();

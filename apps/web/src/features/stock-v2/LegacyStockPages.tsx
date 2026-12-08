@@ -35,7 +35,7 @@ export function LegacyStockPages(props:Props){
  const [bulkFile,setBulkFile]=useState<File|null>(null),[reportSide,setReportSide]=useState<'Sales'|'Purchase'>('Sales');
  const [shared,setShared]=useState(props.shared),[editing,setEditing]=useState(''),[partyType,setPartyType]=useState<'Shop'|'Supplier'>('Shop');
  const originalSnapshot=useMemo(()=>stockV2Snapshot(props.data.state,shared,warehouse,user),[props.data.state,shared,warehouse,user]);
- const snapshot=props.billFocus?focusBillSnapshot(originalSnapshot,props.billFocus.target):originalSnapshot;
+ const snapshot=props.billFocus?focusBillSnapshot(originalSnapshot,props.billFocus.target,['CurrentDelivery','NewAssignment','Receipts','Dispatch'].includes(editor.module)):originalSnapshot;
  const current=useRef({...props,snapshot});
  async function mutate(action:string,payload:unknown){const result=await mutateServer(action,payload);current.current={...current.current,data:result,snapshot:stockV2Snapshot(result.state,shared,warehouse,user)};return result;}
  current.current={...props,snapshot,mutate};
