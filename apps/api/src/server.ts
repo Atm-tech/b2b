@@ -405,7 +405,7 @@ app.post("/auth/logout", async (req, res) => wrap(res, async () => {
   return { ok: true };
 }));
 
-app.use('/bill-qr',createBillQrRouter({getUser:getUserBySessionToken,transaction:executeDatabaseReadTransaction}));
+app.use('/bill-qr',createBillQrRouter({getUser:getUserBySessionToken,transaction:executeDatabaseReadTransaction,snapshot:user=>getSnapshot(user,{fromDate:'1900-01-01',toDate:'2999-12-31'})}));
 
 app.get("/snapshot", async (req, res) => {
   try {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { AppSnapshot } from "@aapoorti-b2b/domain";
-import { isWhatsAppWarehouseUser, whatsappWarehouseSnapshot } from "../src/warehouse-order-visibility.js";
+import { isWhatsAppWarehouseUser, whatsappWarehouseSnapshot, warehouseSalesmanIds } from "../src/warehouse-order-visibility.js";
 
 test("warehouse visibility uses order origin, not product SKU or payment channel", () => {
   const snapshot = {
@@ -42,4 +42,10 @@ test("applies to warehouse accounts, including legacy roles, while preserving ad
 test('new managed-sales orders join the warehouse queue without exposing unrelated historical orders',()=>{
  const snapshot={salesOrders:[{id:'new',cartId:'C1',salesmanId:34,note:'B2B sales'},{id:'old',cartId:'C2',salesmanId:1,note:'Old history'}],deliveryDockets:[{id:'D1',salesOrderId:'new'},{id:'D2',salesOrderId:'old'}],deliveryConsignments:[],deliveryTasks:[],payments:[],ledgerEntries:[],salesReturns:[],probationarySales:[],notes:[]} as any;
  const visible=whatsappWarehouseSnapshot(snapshot,new Set(),new Set([34]));assert.deepEqual(visible.salesOrders.map((o:any)=>o.id),['new']);assert.deepEqual(visible.deliveryDockets.map((d:any)=>d.id),['D1']);assert.equal(snapshot.salesOrders.length,2);
+});
+
+test('Sudhir queue includes the shared s coffee bill even with no WhatsApp origin',()=>{
+ const users=[{id:4454,username:'s',role:'Sales',roles:['Sales']},{id:3807,username:'sudhir',role:'Warehouse Manager',roles:['Warehouse Manager']},{id:34,username:'amar',role:'Sales',roles:['Sales']},{id:1,username:'legacy',role:'Sales',roles:['Sales']}] as any;
+ const source={salesOrders:[{id:'SO-1796817068-730',cartId:'SCART-1796817067-783',salesmanId:4454,note:'Probationary shortage recorded',productSku:'WA-TEST-COFFEE-5'},{id:'named',cartId:'NAMED',salesmanId:34,note:''},{id:'old',cartId:'OLD',salesmanId:1,note:''}],deliveryDockets:[],deliveryConsignments:[],deliveryTasks:[],payments:[],ledgerEntries:[],salesReturns:[],probationarySales:[],notes:[]} as any;
+ assert.deepEqual([...warehouseSalesmanIds(users)],[4454,34]);const visible=whatsappWarehouseSnapshot(source,new Set(),warehouseSalesmanIds(users));assert.deepEqual(visible.salesOrders.map((o:any)=>o.id),['SO-1796817068-730','named']);assert.equal(source.salesOrders.length,3);
 });

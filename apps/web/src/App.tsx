@@ -297,6 +297,9 @@ function App() {
   const [scanModule,setScanModule]=useState<string>();
   useEffect(()=>{const scan=(e:Event)=>{setScanModule((e as CustomEvent).detail?.module);setScanOverlayOpen(true);};window.addEventListener('bconnect-scan-bill',scan);return()=>window.removeEventListener('bconnect-scan-bill',scan);},[]);
   const [billAutoOpen,setBillAutoOpen]=useState(false),[billFocus,setBillFocus]=useState<(BillQrResult&{openedView:ViewKey})|null>(null);
+  const [billWork,setBillWork]=useState<{key:string;snapshot:AppSnapshot}|null>(null),billBase=useRef<AppSnapshot|null>(null),billRead=useRef<{sequence:number;controller:AbortController|null}>({sequence:0,controller:null});
+  useEffect(()=>{billRead.current.sequence++;billRead.current.controller?.abort();setBillWork(null);},[sessionToken]);
+  useEffect(()=>{if(!billFocus||billBase.current===snapshot)return;void loadScannedBill(billFocus.target).catch(e=>{if(!axios.isCancel(e))setError(e.message||'Scanned bill could not refresh. Your draft is kept.');});},[snapshot,billFocus?.target.side,billFocus?.target.orderId,sessionToken]);
   const [orderStatusTarget, setOrderStatusTarget] = useState<OrderQrTarget | null>(null);
   useEffect(()=>{setBillFocus(null);setOrderStatusTarget(null);},[sessionToken]);
   useEffect(()=>{const back=()=>setBillFocus(null);window.addEventListener('bconnect-work-page-back',back);window.addEventListener('bconnect-work-page-home',back);return()=>{window.removeEventListener('bconnect-work-page-back',back);window.removeEventListener('bconnect-work-page-home',back);};},[]);
@@ -1026,6 +1029,14 @@ function App() {
   const applyWarehouseScope = isWarehouseScoped(currentUser);
 
   function openOrderStatus(target:OrderQrTarget,navigate=false,module=activeView as string){setScanModule(module);setOrderStatusTarget(target);setBillAutoOpen(navigate);}
+  async function loadScannedBill(target:OrderQrTarget){
+    billRead.current.controller?.abort();const controller=new AbortController(),sequence=++billRead.current.sequence;billRead.current.controller=controller;
+    const {data}=await api.get<AppSnapshot>('/bill-qr/work',{params:{side:target.side,orderId:target.orderId},headers:{authorization:'Bearer '+sessionToken},signal:controller.signal});
+    if(controller.signal.aborted||sequence!==billRead.current.sequence||localStorage.getItem(TOKEN_KEY)!==sessionToken)throw new axios.CanceledError('Bill loading was cancelled.');
+    const orders=target.side==='Sales'?data.salesOrders:data.purchaseOrders;
+    if(!orders?.some(o=>o.id===target.orderId||o.cartId===target.orderId))throw Error('Bill status was found, but its work data is unavailable for this ID. Retry or ask SM to check warehouse visibility.');
+    billBase.current=snapshot;setBillWork({key:target.side+'|'+target.orderId,snapshot:data});return data;
+  }
   async function openBillAction(result:BillQrResult){
     if(!result.action||result.state!=='action')return;
     let view=result.action.view as ViewKey;
@@ -1035,15 +1046,14 @@ function App() {
       window.dispatchEvent(new CustomEvent('bconnect-open-bill',{detail:result}));setOrderStatusTarget(null);return;
     }
     if(!safeVisibleViews.includes(view))throw Error('This step is not available in your role menu.');
-    await refresh(currentUser,{fromDate:'1900-01-01',toDate:indiaDateKey()>indiaDateKey(result.createdAt)?indiaDateKey():indiaDateKey(result.createdAt)});
-    if(Date.now()<snapshotRetryAfter.current)throw Error('Bill records could not refresh. Retry before working.');
+    await loadScannedBill(result.target);
     if(!navigateToView(view))return;
     if(view==='Delivery')setDeliveryManagerScreen(result.target.side==='Purchase'?'in':'out');
     if(view==='Delivery')setDeliveryManagerWarehouseId(result.warehouseId);
     setBillFocus({...result,openedView:view});setOrderStatusTarget(null);
     window.dispatchEvent(new CustomEvent('bconnect-open-bill',{detail:result}));
   }
-  const actionSnapshot=billFocus&&activeView===billFocus.openedView?focusBillSnapshot(snapshot,billFocus.target,['CurrentDelivery','NewAssignment','Receipts','WarehouseDispatch','Delivery'].includes(activeView)):snapshot;
+  const actionSnapshot=billFocus&&activeView===billFocus.openedView?focusBillSnapshot(billWork?.key===billFocus.target.side+'|'+billFocus.target.orderId?billWork.snapshot:snapshot,billFocus.target,['CurrentDelivery','NewAssignment','Receipts','WarehouseDispatch','Delivery'].includes(activeView)):snapshot;
   function handleQrScan(target: OrderQrTarget) {
     setScanOverlayOpen(false);
     clearOrderQrTargetFromLocation();

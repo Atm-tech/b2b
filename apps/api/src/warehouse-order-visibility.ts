@@ -1,9 +1,12 @@
-import type { AppSnapshot } from "@aapoorti-b2b/domain";
+import {isStockControlledSalesAccount,type AppUser,type AppSnapshot} from "@aapoorti-b2b/domain";
 
 export function isWhatsAppWarehouseUser(user?: { role: string; roles: string[] }) {
   const roles = user ? [user.role, ...user.roles] : [];
   return roles.includes("Warehouse Manager") && !roles.includes("Admin");
 }
+
+/** Shared s uses stock controls too; historical unmanaged sales stay outside this queue. */
+export function warehouseSalesmanIds(users:AppUser[]){return new Set(users.filter(user=>isStockControlledSalesAccount({...user,roles:user.roles?.length?user.roles:[user.role]})).map(user=>user.id));}
 
 // The confirmation marker survives draft cleanup. A product's test SKU or a
 // payment/packing note mentioning WhatsApp does not establish order origin.

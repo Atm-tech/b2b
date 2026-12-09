@@ -27,7 +27,7 @@ import { assertNoPackingHold } from "./packing-guards.js";
 import { assertDeliveryExceptionUpdate } from "./delivery-exceptions.js";
 import {prepareDeliveryExceptionPayment,syncDeliveryExceptionPayment} from './delivery-exception-billing.js';
 import "dotenv/config";
-import { isWhatsAppWarehouseUser, whatsappWarehouseSnapshot } from "./warehouse-order-visibility.js";
+import { isWhatsAppWarehouseUser, whatsappWarehouseSnapshot, warehouseSalesmanIds } from "./warehouse-order-visibility.js";
 import { isDeliveryCollectionAgent } from "./whatsapp-utils.js";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -1622,7 +1622,7 @@ export async function getSnapshot(currentUser?: Pick<AppUser, "role" | "roles"> 
   }
   if (isWhatsAppWarehouseUser(currentUser)) {
     const origins = await query<{ sales_cart_id: string }>("SELECT DISTINCT sales_cart_id FROM whatsapp_order_drafts WHERE sales_cart_id IS NOT NULL");
-    snapshotWithoutMetrics = whatsappWarehouseSnapshot(snapshotWithoutMetrics, new Set(origins.rows.map((row) => row.sales_cart_id)),new Set(users.filter(user=>["s1","s2","s3","s4","amar","ashish","gaurav","sachin","sm"].includes(user.username)).map(user=>user.id)));
+    snapshotWithoutMetrics = whatsappWarehouseSnapshot(snapshotWithoutMetrics, new Set(origins.rows.map((row) => row.sales_cart_id)),warehouseSalesmanIds(users));
   }
   const scoped=scopeSalesTeamSnapshot(snapshotWithoutMetrics,currentUser);
   return scopeUatSnapshot({...scoped,metrics:buildMetrics(scoped)},currentUser,await uatResources(pool));

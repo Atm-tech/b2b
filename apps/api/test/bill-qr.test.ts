@@ -1,5 +1,6 @@
+import {emptyGenesisB2bSnapshot} from '@aapoorti-b2b/domain';
 import test from 'node:test';import assert from 'node:assert/strict';import express from 'express';
-import {billQrFacts,createBillQrRouter} from '../src/bill-qr.js';
+import {billQrFacts,createBillQrRouter,billWorkSnapshot} from '../src/bill-qr.js';
 const order={id:'L1',cart_id:'C1',warehouse_id:'W',created_at:'2026-12-08T08:00:00Z',salesman_id:1,status:'Booked',delivery_mode:'Delivery',cash_timing:'Before Delivery',total_amount:100};
 function database(){return {query:async(sql:string)=>({rows:sql.includes('FROM sales_orders')?[order]:sql.includes('FROM ledger_entries')?[{linked_order_id:'C1',pending_amount:100}]:sql.includes('FROM sales_collection_assignments')?[{collector_username:'staff'}]:[]})};}
 test('line QR resolves to canonical multi-line bill with server ledger and collection assignment',async()=>{const f=await billQrFacts(database(),{side:'Sales',orderId:'L1'});assert.equal(f?.target.orderId,'C1');assert.equal(f?.due,100);assert.deepEqual(f?.collectors,['staff']);});
@@ -24,4 +25,10 @@ test('Old multi-stop route resolves this delivered bill independently of the oth
  const db={query:async(sql:string)=>({rows:sql.includes('FROM delivery_tasks')?[task]:sql.includes('FROM sales_orders')?[{...order,status:'Out for Delivery'}]:sql.includes('FROM ledger_entries')?[{linked_order_id:'C1',pending_amount:100}]:sql.includes('FROM sales_collection_assignments')?[{collector_username:'staff'}]:[]})};
  const f=await billQrFacts(db,{side:'Sales',orderId:'C1'});assert.equal(f?.deliveryDone,true);assert.equal(f?.warehouseDone,true);
  task.route_json[0].picked=false;assert.equal((await billQrFacts(db,{side:'Sales',orderId:'C1'}))?.deliveryDone,false);
+});
+
+test('bill work reads are scoped, keep the complete route and reject a status-only bill missing from the authorised snapshot',async()=>{
+ const snapshot=emptyGenesisB2bSnapshot();snapshot.salesOrders=[{id:'L1',cartId:'C1',productSku:'P1',shopId:'SHOP'},{id:'L2',cartId:'C2',productSku:'P2',shopId:'SHOP2'},{id:'L3',cartId:'OTHER',productSku:'P3',shopId:'OTHER'}] as any;snapshot.products=[{sku:'P1'},{sku:'P2'},{sku:'P3'}] as any;snapshot.deliveryTasks=[{id:'DCO',side:'Sales',linkedOrderId:'C1',linkedOrderIds:['C1','C2'],routeStops:[]}] as any;snapshot.inventoryLots=[{productSku:'P1'},{productSku:'P3'}] as any;
+ const focused=billWorkSnapshot(snapshot,{side:'Sales',orderId:'C1'});assert.deepEqual(focused.salesOrders.map(o=>o.cartId),['C1','C2']);assert.deepEqual(focused.products.map(o=>o.sku),['P1','P2']);assert.equal(focused.inventoryLots.length,1);assert.equal(snapshot.salesOrders.length,3);assert.throws(()=>billWorkSnapshot(snapshot,{side:'Sales',orderId:'MISSING'}),/authorised/);
+ const app=express();app.use('/bill-qr',createBillQrRouter({getUser:async token=>token?{id:3807,active:true,role:'Warehouse Manager',roles:['Warehouse Manager'],username:'sudhir'} as any:null,transaction:async fn=>fn(database()),snapshot:async()=>snapshot}));const server=app.listen(0,'127.0.0.1');await new Promise<void>(r=>server.once('listening',r));try{const base='http://127.0.0.1:'+(server.address() as any).port+'/bill-qr/work';let r=await fetch(base+'?side=Sales&orderId=C1',{headers:{authorization:'Bearer wh'}});assert.equal(r.status,200);assert.equal(r.headers.get('cache-control'),'no-store');assert.equal((await r.json()).salesOrders.length,2);r=await fetch(base+'?side=Sales&orderId=MISSING',{headers:{authorization:'Bearer wh'}});assert.equal(r.status,403);r=await fetch(base+'?side=Sales&orderId=C1');assert.equal(r.status,401);}finally{await new Promise<void>(r=>server.close(()=>r()));}
 });
