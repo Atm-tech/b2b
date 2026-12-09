@@ -344,3 +344,14 @@ body.ana-session .job-work-page-root{background:#091b28}body.ana-session .job-wo
 .stock-approval-overlay{z-index:15000!important}.stock-approval-overlay .cart-sheet{max-height:90dvh;overflow:auto}.stock-approval-actions{display:grid;gap:8px;grid-column:1/-1;padding:12px 0}.stock-approval-actions>.primary-button{min-height:48px;width:100%}
 
 .stock-approval-overlay .list-card small{display:block;margin-top:4px}
+
+/* Queue urgency is independent of light/dark account theme. */
+.queue-urgency { --queue-color:#15803d; --queue-bg:#ecfdf5; border-left:5px solid var(--queue-color)!important; }
+.queue-urgency.queue-yellow { --queue-color:#a16207; --queue-bg:#fef9c3; }
+.queue-urgency.queue-red { --queue-color:#b91c1c; --queue-bg:#fee2e2; }
+.queue-urgency .queue-urgency-label { display:block; color:var(--queue-color)!important; font-weight:800; background:var(--queue-bg); border-radius:8px; padding:4px 8px; width:fit-content; }
+.queue-urgency .operations-work-count { color:var(--queue-color)!important; }
+.stock-demand-counts { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:12px; margin:16px 0; }
+.stock-demand-counts>div { border-radius:12px; padding:16px; background:var(--queue-bg); color:#172f3d; display:grid; gap:6px; }
+.stock-demand-counts strong { font-size:1.7rem; }
+.queue-legend { font-size:.85rem; }

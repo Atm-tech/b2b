@@ -95,6 +95,7 @@ export type ViewKey =
   | "GoodsWarrants"
   | "Parties"
   | "Purchase"
+  | "Demand"
   | "Purchases"
   | "PurchaseReturns"
   | "Sales"
@@ -119,7 +120,7 @@ export const roleViews: Record<UserRole, ViewKey[]> = {
   Admin: ["Overview", "WorkflowTracker", "UatTester", "ErrorLog", "Users", "Warehouses", "Products", "Parties", "Purchase", "Sales", "WhatsApp", "Marketing", "Payments", "Receipts", "Ledger", "Stock", "Delivery", "VoiceTrainer", "Settings", "Notes"],
   "Warehouse Manager": ["Overview", "Receipts", "WarehouseDispatch", "Stock", "ReturnReceiving", "Ledger", "Notes"],
   "Delivery Manager": ["Overview", "Delivery", "Ledger", "Notes"],
-  Purchaser: ["Overview", "Parties", "Purchase", "Purchases", "PurchaseReturns", "Ledger", "Notes"],
+  Purchaser: ["Overview", "Demand", "Parties", "Purchase", "Purchases", "PurchaseReturns", "Ledger", "Notes"],
   Accounts: ["Overview", "Parties", "Purchases", "SalesOrders", "Payments", "ExcelMaker", "GoodsWarrants", "Ledger", "Stock", "Notes"],
   Sales: ["Overview", "Parties", "Sales", "SalesOrders", "WhatsApp", "SalesReturns", "Ledger", "Notes"],
   "Collection Agent": ["Overview", "Payments", "SalesReturns", "Notes"],
@@ -135,7 +136,7 @@ export const simpleRoleViews: Record<UserRole, ViewKey[]> = {
   Admin: ["Overview", "WorkflowTracker", "UatTester", "ErrorLog", "Users", "Warehouses", "Products", "Purchase", "Sales", "WhatsApp", "Marketing", "Payments", "Receipts", "Ledger", "Stock", "Delivery", "VoiceTrainer", "Settings", "Notes"],
   "Warehouse Manager": ["Overview", "Receipts", "WarehouseDispatch", "Stock", "ReturnReceiving"],
   "Delivery Manager": ["Overview", "Delivery"],
-  Purchaser: ["Overview", "Parties", "Purchase", "Purchases", "PurchaseReturns"],
+  Purchaser: ["Overview", "Demand", "Parties", "Purchase", "Purchases", "PurchaseReturns"],
   Accounts: ["Overview", "Parties", "Purchases", "SalesOrders", "Payments", "ExcelMaker", "GoodsWarrants", "Ledger"],
   Sales: ["Overview", "Parties", "Sales", "SalesOrders", "WhatsApp", "SalesReturns"],
   "Collection Agent": ["Overview", "Payments", "SalesReturns"],
@@ -164,6 +165,7 @@ export const labels: Record<ViewKey, string> = {
   GoodsWarrants: "Goods Warrants",
   Parties: "Parties",
   Purchase: "Purchase",
+  Demand: "Demand",
   Purchases: "Purchases",
   PurchaseReturns: "Purchase Return",
   Sales: "Sales",

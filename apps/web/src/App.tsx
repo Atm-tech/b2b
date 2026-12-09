@@ -1001,7 +1001,7 @@ function App() {
   const effectiveSimpleMode = forceSimpleMode ? true : simpleMode;
   const visibleViews = Array.from(new Set([...getVisibleViewsForMode(currentUser, effectiveSimpleMode), ...(!isGenesisOperator(currentUser)?["UatTester" as ViewKey]:[])]));
   const safeVisibleViews: ViewKey[] = isWhatsAppWorkspaceUser ? ["WhatsApp"] : visibleViews.length > 0 ? visibleViews : ["Overview"];
-  const purchaserBottomViews: ViewKey[] = ["Overview", "Purchase", "Purchases"];
+  const purchaserBottomViews: ViewKey[] = ["Overview", "Demand", "Purchase", "Purchases"];
   const salesBottomViews: ViewKey[] = ["Overview", "Sales", "SalesOrders", ...(isManagedSalesAccount(currentUser) ? ["SalesReturns" as ViewKey] : [])];
   const collectionBottomViews: ViewKey[] = ["Overview", "Payments", "SalesReturns"];
   const deliveryCollectionBottomViews: ViewKey[] = ["Overview", "CurrentDelivery", "NewAssignment", "Payments", "SalesReturns"];
@@ -1099,24 +1099,30 @@ function App() {
     const units = item.availableQuantity + item.reservedQuantity + item.blockedQuantity;
     return sum + units * (latestPurchaseRateBySku.get(item.productSku) || 0);
   }, 0);
-  const topMetricCards = isAccountsUser
+  const homePendingCounts:Partial<Record<ViewKey,number>> = {
+    Purchases:countGroupedOrders(actionSnapshot.purchaseOrders.filter(o=>!['Received','Closed','Cancelled'].includes(o.status))),
+    SalesOrders:countGroupedOrders(actionSnapshot.salesOrders.filter(o=>!['Delivered','Closed','Cancelled'].includes(o.status))),
+    Receipts:countGroupedOrders(actionSnapshot.purchaseOrders.filter(o=>!['Received','Closed','Cancelled'].includes(o.status)&&o.quantityReceived<o.quantityOrdered)),
+    ...(isAccountsUser?{Payments:actionSnapshot.payments.filter(p=>!['Verified','Resolved'].includes(p.verificationStatus)).length}:{})
+  };
+  const topMetricCards: {label:string;value:string;note:string;size?:"small"|"large";tone?:"default"|"good"|"danger"|"pending";pendingCount?:number;onOpen:()=>unknown}[] = isAccountsUser
     ? [
       { label: "Total Purchase", value: formatCurrencyInr(totalPurchaseValue), note: "Booked supplier value", size: "large" as const, tone: "danger" as const, onOpen: () => navigateToView("Purchases") },
       { label: "Total Sales", value: formatCurrencyInr(totalSalesValue), note: "Billed customer value", size: "large" as const, tone: "good" as const, onOpen: () => navigateToView("SalesOrders") },
       { label: "Stock Value", value: formatCurrencyInr(stockValue), note: "Current inventory value", size: "large" as const, tone: "pending" as const, onOpen: () => navigateToView("Stock") },
       { label: "Cashflow", value: formatCurrencyInr(cashflowNetValue), note: "Verified in minus out", size: "large" as const, tone: cashflowNetValue >= 0 ? "good" as const : "danger" as const, onOpen: () => navigateToView("Payments") },
       { label: "P&L Spread", value: formatCurrencyInr(pnlSpreadValue), note: "Sales minus purchase", tone: pnlSpreadValue >= 0 ? "good" as const : "danger" as const, onOpen: () => navigateToView("Ledger") },
-      { label: "Pending Purchase", value: formatCurrencyInr(purchasePendingValue), note: "Supplier dues open", tone: "pending" as const, onOpen: () => navigateToView("Payments") },
-      { label: "Pending Sales", value: formatCurrencyInr(salesPendingValue), note: "Customer dues open", tone: "pending" as const, onOpen: () => navigateToView("SalesOrders") },
+      { label: "Pending Purchase", value: formatCurrencyInr(purchasePendingValue), note: "Supplier dues open", pendingCount: snapshot.metrics.pendingPurchasePayments, tone: "pending" as const, onOpen: () => navigateToView("Payments") },
+      { label: "Pending Sales", value: formatCurrencyInr(salesPendingValue), note: "Customer dues open", pendingCount: snapshot.metrics.pendingSalesPayments, tone: "pending" as const, onOpen: () => navigateToView("SalesOrders") },
       { label: "Products", value: String(snapshot.metrics.productCount), note: "Live SKUs", onOpen: () => navigateToView("Stock") },
       { label: "Parties", value: String(snapshot.metrics.partyCount), note: "Suppliers and customers", onOpen: () => navigateToView("Parties") }
     ]
     : [
       { label: "Products", value: String(snapshot.metrics.productCount), note: "Live catalogue", onOpen: () => navigateToView("Products") },
       { label: "Parties", value: String(snapshot.metrics.partyCount), note: "Suppliers and customers", onOpen: () => navigateToView("Parties") },
-      { label: "Pending Purchase Pay", value: String(snapshot.metrics.pendingPurchasePayments), note: "Supplier follow-up", tone: "pending" as const, onOpen: () => navigateToView("Purchases") },
-      { label: "Pending Sales Pay", value: String(snapshot.metrics.pendingSalesPayments), note: "Customer collection", tone: "pending" as const, onOpen: () => navigateToView("SalesOrders") },
-      { label: "Partial Receipts", value: String(snapshot.metrics.partialReceipts), note: "Warehouse exceptions", onOpen: () => navigateToView("Receipts") },
+      { label: "Pending Purchase Pay", value: String(snapshot.metrics.pendingPurchasePayments), note: "Supplier follow-up", pendingCount: snapshot.metrics.pendingPurchasePayments, tone: "pending" as const, onOpen: () => navigateToView("Purchases") },
+      { label: "Pending Sales Pay", value: String(snapshot.metrics.pendingSalesPayments), note: "Customer collection", pendingCount: snapshot.metrics.pendingSalesPayments, tone: "pending" as const, onOpen: () => navigateToView("SalesOrders") },
+      { label: "Partial Receipts", value: String(snapshot.metrics.partialReceipts), note: "Warehouse exceptions", pendingCount: snapshot.metrics.partialReceipts, onOpen: () => navigateToView("Receipts") },
       { label: "Available Stock", value: String(snapshot.metrics.availableInventoryUnits), note: "Ready units", onOpen: () => navigateToView("Stock") }
     ];
 
@@ -1605,7 +1611,9 @@ function App() {
           {workflowKind&&workflowId?<WorkflowItem kind={workflowKind} id={workflowId}><p>Opened from WhatsApp. Continue this SO / DCO / case in the matching queue below.</p></WorkflowItem>:null}
           {(currentRoles.some(role=>role==="Sales"||role==="Warehouse Manager")||isFieldReturnUser(currentUser))?<ReturnTransferNotifications key={sessionToken} token={sessionToken}/>:null}
           {isStockControlledSalesAccount(currentUser)&&<StockRequestHome user={currentUser} token={sessionToken} snapshot={actionSnapshot} visible={activeView==='Overview'} onResume={request=>{setSalesUpdateOrderId('');setSalesEditorDirty(false);setStockResume(request);setActiveView('Sales');}}/>}
-          {activeView==="Overview" && !isDataAnalyst && !isOperationsHomeUser?<FeatureCatalogue views={safeVisibleViews} user={currentUser} onOpen={navigateToView}/>:null}
+          {currentRoles.includes('Purchaser')&&activeView==='Overview'&&<StockRequestHome user={currentUser} token={sessionToken} snapshot={actionSnapshot} visible demandOnly summaryOnly onOpenDemand={()=>navigateToView('Demand')} onResume={()=>{}}/>}
+          {currentRoles.includes('Purchaser')&&activeView==='Demand'&&<StockRequestHome user={currentUser} token={sessionToken} snapshot={actionSnapshot} visible demandOnly onResume={()=>{}}/>}
+          {activeView==="Overview" && !isDataAnalyst && !isOperationsHomeUser?<FeatureCatalogue pendingCounts={homePendingCounts} views={safeVisibleViews} user={currentUser} onOpen={navigateToView}/>:null}
           {isStockControlledSalesAccount(currentUser) && ["SalesStatus","SalesOrders"].includes(activeView)?<SalesControlCenter focusId={smApprovalFocus&&['Amendment','Stock'].includes(smApprovalFocus.type)?smApprovalFocus.id:undefined} user={currentUser} token={sessionToken} snapshot={actionSnapshot} onEdit={id=>void openManagedSalesEditor(id)}/>:null}
           {!isManagedSalesAccount(currentUser) && !isWhatsAppWorkspaceUser && currentRoles.some(role=>["Admin","Sales","Warehouse Manager"].includes(role)) && !isOperationsHomeUser && ["SalesOrders"].includes(activeView) ? <details className="operations-other-tools"><summary>Packing approvals</summary><PackingRegister snapshot={actionSnapshot} sessionToken={sessionToken} /></details> : null}
           {(!isManagedSalesAccount(currentUser)||isSalesTeamManager(currentUser)) && !isWhatsAppWorkspaceUser && currentRoles.some(role=>["Admin","Sales","Delivery","Out Delivery","Warehouse Manager"].includes(role)) && (isOperationsHomeUser?["Delivery","CurrentDelivery"]:["SalesReturns","Delivery","CurrentDelivery"]).includes(activeView) ? <details className="operations-other-tools" open={smApprovalFocus?.type==='Delivery exception'?true:undefined}><summary>Delivery exceptions / approvals</summary><DeliveryExceptionRegister focusId={smApprovalFocus?.type==='Delivery exception'?smApprovalFocus.id:undefined} snapshot={actionSnapshot} sessionToken={sessionToken} currentUser={currentUser} onChanged={()=>void refresh()} /></details> : null}
@@ -1629,6 +1637,7 @@ function App() {
                 note={card.note}
                 size={card.size}
                 tone={card.tone}
+                pendingCount={card.pendingCount}
                 onOpen={card.onOpen}
               />
             ))}

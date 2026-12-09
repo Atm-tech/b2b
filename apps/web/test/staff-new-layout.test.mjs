@@ -27,7 +27,7 @@ import {createElement,act,useState} from 'react';
    assert.deepEqual(nav.dock,['Overview','Sales','SalesOrders','Returns']);
    assert.ok(!nav.entries.some(e=>['Catalog','Purchases','Billing','Reports'].includes(e.module)));
   }
-  for(const [role,dock]of [['Warehouse Manager',['Overview','Receipts','Dispatch','Stock','Returns']],['Purchaser',['Overview','Purchases','PurchaseOrders']],['In Delivery',['Overview','CurrentDelivery','NewAssignment']],['Out Delivery',['Overview','CurrentDelivery','NewAssignment','Payments','Returns']]]){
+  for(const [role,dock]of [['Warehouse Manager',['Overview','Receipts','Dispatch','Stock','Returns']],['Purchaser',['Overview','Demand','Purchases','PurchaseOrders']],['In Delivery',['Overview','CurrentDelivery','NewAssignment']],['Out Delivery',['Overview','CurrentDelivery','NewAssignment','Payments','Returns']]]){
    const user=userFor('staff',role);
    assert.deepEqual(m.stockNavigation(user,m.getVisibleViewsForMode(user,m.preferredSimpleMode(user))).dock,dock);
   }

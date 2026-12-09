@@ -1,3 +1,4 @@
+import {pendingUrgency,pendingUrgencyLabel} from './pendingUrgency';
 import { PaginatedTable } from "./PaginatedTable";
 import { Children, Fragment, cloneElement, isValidElement, useId, useMemo, useState, useEffect } from "react";
 import type { ReactNode } from "react";
@@ -17,7 +18,8 @@ export function MetricCard({
   note,
   size = "small",
   tone = "default",
-  onOpen
+  onOpen,
+  pendingCount
 }: {
   label: string;
   value: string;
@@ -25,15 +27,17 @@ export function MetricCard({
   size?: "small" | "large";
   tone?: "default" | "good" | "danger" | "pending";
   onOpen?: () => void;
+  pendingCount?: number;
 }) {
   const [focused, setFocused] = useState(false);
   return (
     <button
       type="button"
-      className={`metric-card panel ${size} tone-${tone}${focused ? " focused" : ""}`}
+      className={`metric-card panel ${size} tone-${tone}${pendingCount!==undefined?' queue-urgency queue-'+pendingUrgency(pendingCount):''}${focused ? " focused" : ""}`}
       onClick={() => onOpen ? onOpen() : setFocused((current) => !current)}
     >
       <span className="small-label">{label}</span>
+      {pendingCount!==undefined&&<small className="queue-urgency-label">{pendingUrgencyLabel(pendingCount)} / {pendingCount} pending</small>}
       <strong>{value}</strong>
       {note ? <p>{note}</p> : null}
       <span className="metric-card-hint">{onOpen ? "Open details" : focused ? "Tap to reduce" : "Tap to zoom"}</span>
