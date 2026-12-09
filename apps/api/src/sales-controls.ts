@@ -13,7 +13,7 @@ export async function initializeSalesControls(client:Client|Pool){await client.q
  CREATE TABLE IF NOT EXISTS sales_control_requests(id UUID PRIMARY KEY,owner_id BIGINT NOT NULL,kind TEXT NOT NULL,target TEXT NOT NULL,payload JSONB NOT NULL,signature TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'Pending',reason TEXT NOT NULL,decided_by BIGINT,decision_note TEXT,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),decided_at TIMESTAMPTZ);
  CREATE TABLE IF NOT EXISTS sales_stock_watches(id UUID PRIMARY KEY,owner_id BIGINT NOT NULL,warehouse_id TEXT NOT NULL,product_sku TEXT NOT NULL,quantity DOUBLE PRECISION NOT NULL,notified BOOLEAN NOT NULL DEFAULT FALSE,UNIQUE(owner_id,warehouse_id,product_sku));
  CREATE TABLE IF NOT EXISTS sales_control_events(id UUID PRIMARY KEY,actor_id BIGINT NOT NULL,actor_username TEXT NOT NULL,action TEXT NOT NULL,target TEXT NOT NULL,payload JSONB NOT NULL,at TIMESTAMPTZ NOT NULL DEFAULT NOW());
- `);await initializeSpecialPrices(client);}
+ `);await client.query("UPDATE sales_control_requests SET status='Cancelled',decision_note=CONCAT_WS(' | ',NULLIF(decision_note,''),'SO updates no longer require SM approval; edit the order directly.'),decided_at=NOW() WHERE kind='Amendment' AND status IN ('Pending','Approved')");await initializeSpecialPrices(client);}
 export async function lockSalesStock(c:Client){await c.query("SELECT pg_advisory_xact_lock(48291018)");}
 const signature=(value:unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 export function validateReservationLines(value:unknown):ReservationLine[]{
@@ -56,15 +56,11 @@ export async function prepareHeldCheckout(c:Client,u:Actor,id:string|undefined,l
  await c.query("UPDATE sales_cart_holds SET state='Converting',updated_at=NOW() WHERE id=$1",[id]);return Boolean(approval);
 }
 export async function finishHeldCheckout(c:Client,u:Actor,id:string|undefined,order:string){if(!id)return;await c.query("UPDATE sales_cart_holds SET state='Booked',order_id=$3,updated_at=NOW() WHERE id=$1 AND owner_id=$2",[id,u.id,order]);await event(c,u,'Cart booked',id,{order});}
-export async function assertSalesAmendmentApproval(c:Client,u:Actor,order:string){
- if(!isManagedSalesAccount(u)||isSalesTeamManager(u))return;
- const approval=(await c.query("UPDATE sales_control_requests SET status='Used' WHERE id=(SELECT id FROM sales_control_requests WHERE owner_id=$1 AND kind='Amendment' AND target=$2 AND status='Approved' ORDER BY decided_at DESC LIMIT 1) RETURNING id",[u.id,order])).rows[0];
- if(!approval)throw Error('SM approval is required before amending this sales order. Request approval from Sales controls.');await event(c,u,'Amendment approval used',order,{requestId:approval.id});
-}
 export async function createSalesRequest(c:Client,u:Actor,kind:string,target:string,payload:unknown,reason:string){
+ if(kind==='Amendment')throw Error('SO updates no longer require SM approval. Open the sales order to edit it directly.');
  if(kind==='Stock'&&strictStockMode())throw Error('Strict stock mode is active. Add received stock or watch availability; shortage approval is disabled.');
- if(!['Stock','Amendment'].includes(kind)||!target||!reason.trim())throw Error('Choose a request and enter a reason.');
- let details:unknown=payload;if(kind==='Stock'){details=validateReservationLines(payload);if(!(details as unknown[]).length)throw Error('Select the requested product and quantity.');}else{const orders=(await c.query('SELECT salesman_id FROM sales_orders WHERE id=$1 OR cart_id=$1',[target])).rows;if(!orders.length||orders.some(row=>Number(row.salesman_id)!==u.id))throw Error('Request an amendment only for your own order.');details={orderId:target};}
+ if(kind!=='Stock'||!target||!reason.trim())throw Error('Choose a request and enter a reason.');
+ const details=validateReservationLines(payload);if(!details.length)throw Error('Select the requested product and quantity.');
  const row=(await c.query('INSERT INTO sales_control_requests(id,owner_id,kind,target,payload,signature,reason) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *',[randomUUID(),u.id,kind,target,JSON.stringify(details),signature(details),reason.trim()])).rows[0];await event(c,u,'Approval requested',row.id,{kind,target,payload:details,reason});return row;
 }
 export async function decideSalesRequest(c:Client,u:Actor,id:string,decision:string,note:string){

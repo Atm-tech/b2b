@@ -43,8 +43,8 @@ client-side probationary-sale flag. SM may approve additional stock; any physica
 shortage remains explicitly recorded by the existing probationary-sales process.
 Approval does not manufacture physical stock.
 
-Amending an SO requires a single-use SM approval for that order. Approval use
-rolls back if the amendment fails. Existing packing, dispatch and closed-order
+SO updates open directly without SM approval. Existing pending or approved amendment
+requests are cancelled at startup with an explanatory note; prior history is retained. Existing packing, dispatch and closed-order
 restrictions still apply. SM can open and govern the managed team's eligible SOs.
 SM is not an Admin and cannot govern unrelated legacy sales accounts.
 
@@ -103,4 +103,4 @@ An isolated PostgreSQL fixture with same-named salespeople, old pending orders a
 
 ## Strict stock cutover
 
-`STOCK_STRICT_MODE=true` disables shortage approval overrides in cart reservation, booking and SO amendment. Previously approved shortage requests cannot bypass the current quantity check. Watch-availability and amendment approvals remain available. The mode is returned by `/sales-controls/policy` and shown in Sales approvals. Default remains false for a deliberate cutover after counted inventory and historical pending records are reconciled. This preparation does not turn it on in production.
+`STOCK_STRICT_MODE=true` disables shortage approval overrides in cart reservation, booking and SO amendment. Previously approved shortage requests cannot bypass the current quantity check. Watch-availability remains available. SO updates do not require amendment approval. The mode is returned by `/sales-controls/policy` and shown in Sales approvals. Default remains false for a deliberate cutover after counted inventory and historical pending records are reconciled. This preparation does not turn it on in production.

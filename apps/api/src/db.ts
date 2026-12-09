@@ -17,7 +17,7 @@ import {initializeSystemErrorLog} from "./system-error-log.js";
 import { initializeReturnTransfers } from "./sales-return-transfers.js";
 import { validateLinkedSalesReturn } from "./sales-return-validation.js";
 import { validateSpecialPrice } from "./sales-special-prices.js";
-import { initializeSalesControls, lockSalesStock, salesAvailable, salesHeldByProduct, prepareHeldCheckout, finishHeldCheckout, assertSalesAmendmentApproval } from "./sales-controls.js";
+import { initializeSalesControls, lockSalesStock, salesAvailable, salesHeldByProduct, prepareHeldCheckout, finishHeldCheckout } from "./sales-controls.js";
 import { isManagedSalesAccount, isSalesTeamManager } from "@aapoorti-b2b/domain";
 import { scopeSalesTeamSnapshot } from "@aapoorti-b2b/domain";
 import {reconcileRetailerFinance,settlement} from './retailer-finance.js';
@@ -4242,7 +4242,7 @@ export async function updateSalesOrder(orderId: string, payload: {
     : 0;
   await withTransaction(async (client) => {
     await lockSalesStock(client);
-    if(currentUser&&isManagedSalesAccount(currentUser)){const editable=await assertSalesOrderEditable(orderId,currentUser,client);await assertSalesAmendmentApproval(client,currentUser,editable.publicOrderId);}
+    if(currentUser&&isManagedSalesAccount(currentUser)){await assertSalesOrderEditable(orderId,currentUser,client);}
     if(currentUser)await client.query("SELECT set_config('app.actor', $1, true)",[currentUser.username]);
     await assertNoPackingHold(client,[orderId]);
     const currentStatus = stringValue(order.status) as SalesOrder["status"];
@@ -4314,7 +4314,6 @@ export async function updateSalesOrderGroup(orderId: string, payload: {
     await lockSalesStock(client);
     const fresh=await assertSalesOrderEditable(orderId,currentUser,client,warehouseQuantityAmend);
     if(JSON.stringify(fresh.lines)!==JSON.stringify(editable.lines))throw Error("SO changed. Reload before amending.");
-    await assertSalesAmendmentApproval(client,currentUser,editable.publicOrderId);
     if (payload.beforePacking) {
       await assertNoPackingHold(client,[orderId]);
       const current = await query<Record<string, unknown>>("SELECT id, quantity, status FROM sales_orders WHERE cart_id = $1 OR id = $1 FOR UPDATE", [orderId], client);

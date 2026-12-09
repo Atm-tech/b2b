@@ -32,7 +32,6 @@ test("transaction rejects packed, stale and missing orders before changing quant
     const deps = {
       ready: Promise.resolve(),
       lockSalesStock:async()=>{},
-      assertSalesAmendmentApproval:async()=>{},
       assertSalesOrderEditable: async () => ({ lines: [{ id: "SO-1", quantity: 10 }] }),
       stringValue: String, numberValue: Number, mapSettings: async () => ({}),
       withTransaction: async (fn: any) => fn({}),
@@ -49,4 +48,11 @@ test("transaction rejects packed, stale and missing orders before changing quant
     await assert.rejects(update("CART-1", { beforePacking: [{ id: "SO-1", quantity: 10 }], lines: [{ id: "SO-1", quantity: 8 }] }, {}), /only before Packed|SO changed/);
     assert.equal(mutations, 0, scenario);
   }
+});
+
+test('salesperson can edit their own open SO without approval but cannot edit another owner or a closed SO',async()=>{
+ let owner=1,status='Booked';
+ const deps={query:async(sql:string)=>({rows:sql.includes('FROM sales_orders')?[{id:'SO-1',cart_id:'CART-1',salesman_id:owner,warehouse_id:'WH-1',status}]:[]}),stringValue:String,numberValue:Number,isSalesTeamManager,lockSalesStock:async()=>{},currentUserHasRole:(user:any,role:string)=>user.roles.includes(role)};
+ const access=new Function(...Object.keys(deps),accessCode+';return assertSalesOrderEditable;')(...Object.values(deps));const user={id:1,username:'amar',roles:['Sales']};
+ assert.equal((await access('CART-1',user)).publicOrderId,'CART-1');owner=2;await assert.rejects(access('CART-1',user),/Only the salesman or admin/);owner=1;status='Closed';await assert.rejects(access('CART-1',user),/closed/);
 });

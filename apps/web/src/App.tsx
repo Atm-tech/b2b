@@ -574,13 +574,6 @@ function App() {
 
   async function openManagedSalesEditor(id:string){
     if(!currentUser||!confirmSalesEditorDiscard())return;
-    if(isManagedSalesAccount(currentUser)&&!isSalesTeamManager(currentUser)){
-      try{const {data}=await api.get("/sales-controls/activity",{headers:{authorization:"Bearer "+sessionToken}});
-      if(!data.requests.some((request:any)=>request.kind==="Amendment"&&request.target===id&&request.status==="Approved")){
-        const reason=window.prompt("SM approval is required. Enter your reason for amending this SO:");
-        if(reason?.trim()){await api.post("/sales-controls/requests",{kind:"Amendment",target:id,payload:{orderId:id},reason},{headers:{authorization:"Bearer "+sessionToken}});setMessage("Amendment request sent to SM. Continue after approval in Sales approvals.");}return;
-      }}catch(error){setError("Unable to verify SM approval. Please try again.");return;}
-    }
     setSalesEditorDirty(false);setSalesUpdateOrderId(id);setActiveView("Sales");
   }
 

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
-import { initializeSalesControls,saveCartHold,salesAvailable,createSalesRequest,decideSalesRequest,prepareHeldCheckout,assertSalesAmendmentApproval,validateReservationLines } from "../src/sales-controls.js";
+import { initializeSalesControls,saveCartHold,salesAvailable,createSalesRequest,decideSalesRequest,prepareHeldCheckout,validateReservationLines } from "../src/sales-controls.js";
 const url=process.env.SALES_CONTROLS_TEST_DATABASE_URL;
 const actor=(id:number,username:string)=>({id,username,role:'Sales' as const,roles:['Sales' as const]});
 test('cart inputs reject duplicate products, non-finite and non-positive quantities',()=>{
@@ -33,10 +33,11 @@ test('isolated PostgreSQL: holds, concurrent carts, expiry, approvals and rollba
   await tx(c=>saveCartHold(c,a,{id,lines:line(12)}));assert.equal(await salesAvailable(p,'W','SKU'),0);
   assert.equal(await tx(c=>prepareHeldCheckout(c,a,id,line(12))),true);
   await assert.rejects(tx(c=>prepareHeldCheckout(c,a,id,line(12))),/expired/);
-  const amend=await tx(c=>createSalesRequest(c,a,'Amendment','CART1',{},'Correct ordered quantity'));
-  await tx(c=>decideSalesRequest(c,sm,amend.id,'Approved','One amendment'));
-  await assert.rejects(tx(async c=>{await assertSalesAmendmentApproval(c,a,'CART1');throw Error('simulate failed save');}),/failed save/);
-  await tx(c=>assertSalesAmendmentApproval(c,a,'CART1'));
-  await assert.rejects(tx(c=>assertSalesAmendmentApproval(c,a,'CART1')),/SM approval/);
+  await assert.rejects(tx(c=>createSalesRequest(c,a,'Amendment','CART1',{},'Correct quantity')),/no longer require SM/);
  }finally{await p.end();await setup.query(`DROP SCHEMA ${schema} CASCADE`);await setup.end();}
 });
+
+ test('SO updates no longer require an amendment request, independently of stock approval policy',async()=>{
+ const c={query:async()=>{throw Error('Must not query or consume an approval for a direct SO update');}};
+ await assert.rejects(createSalesRequest(c as any,actor(1,'amar'),'Amendment','SO1',{},'Update SO'),/no longer require SM approval/);
+ });
