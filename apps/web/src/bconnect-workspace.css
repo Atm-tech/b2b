@@ -355,3 +355,5 @@ body.ana-session .job-work-page-root{background:#091b28}body.ana-session .job-wo
 .stock-demand-counts>div { border-radius:12px; padding:16px; background:var(--queue-bg); color:#172f3d; display:grid; gap:6px; }
 .stock-demand-counts strong { font-size:1.7rem; }
 .queue-legend { font-size:.85rem; }
+
+.job-work-page-header{flex-wrap:wrap;gap:10px}.job-work-page-header>div{flex:1;min-width:0}@media(max-width:600px){.job-work-page-header>div{flex-basis:100%;order:-1}}
