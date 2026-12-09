@@ -1,3 +1,4 @@
+import {StockApprovalDialog,type StockApprovalLine} from '../sales/StockApprovalDialog';
 import {PaginatedList} from '../../components/PaginatedList';
 import {currentDevicePosition} from "../../app/nativeRuntime";
 import type { SpecialPrice } from "../sales/SpecialPricesManager";
@@ -109,6 +110,7 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
     partyDraftErrors: { name: false, gstNumber: false, bankAccountNumber: false, ifscCode: false }
   };
   const persisted = props.draftState?{...emptyDraft,...props.draftState} as typeof emptyDraft:persistKey?readStoredJson(persistKey,emptyDraft):null;
+  const [stockApprovalDraft,setStockApprovalDraft]=useState<StockApprovalLine[]|null>(null);
   const [newCatalogPage,setNewCatalogPage]=useState(1);
   const [wantedQuantities,setWantedQuantities]=useState<Record<string,string>>(persisted?.wantedQuantities||{});
   const [search, setSearch] = useState("");
@@ -698,13 +700,22 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
     setCartOpen(openCartAfterSave);
   }
 
+  function openStockApproval(lines:{productSku:string;quantity:number}[],warehouseId=orderForm.warehouseId){
+    if(reservation.strictStock){notify('Strict stock mode: wait for received stock. Approval cannot bypass this policy.','error');return;}
+    setStockApprovalDraft(lines.map(line=>{const product=products.find(p=>p.sku===line.productSku);return {...line,warehouseId,name:product?.name||line.productSku,barcode:product?.barcode,mrp:product?.mrp,available:getLineAvailableStock(line.productSku,warehouseId)};}));
+  }
+  async function requestPopupStock(){
+    if(!ratePopup)return;
+    try{if(props.stockWorkspace)await props.stockWorkspace.request(ratePopup.product.sku,Number(ratePopup.quantity));else await askSmStock();}
+    catch(error:any){notify(error.response?.data?.message||'Unable to send stock request.','error');}
+  }
   async function askSmStock(watch=false){
     if(!ratePopup||!props.salesControlsToken)return;
     const wh=orderForm.warehouseId||preferredWarehouseId(ratePopup.product.allowedWarehouseIds);
     const line={warehouseId:wh,productSku:ratePopup.product.sku,quantity:Number(ratePopup.quantity)};
     try{
       if(watch){await api.post("/sales-controls/watch",line,{headers:{authorization:"Bearer "+props.salesControlsToken}});notify("Book mode enabled. You will be notified when this quantity becomes available.","success");}
-      else{const reason=window.prompt("Reason for SM stock approval:");if(!reason?.trim())return;const payload=[...cartLines.filter(item=>item.productSku!==line.productSku).map(item=>({warehouseId:wh,productSku:item.productSku,quantity:Number(item.quantity)})),line];await api.post("/sales-controls/requests",{kind:"Stock",target:reservation.id,payload,reason},{headers:{authorization:"Bearer "+props.salesControlsToken}});notify("Stock approval sent to SM. After approval, add the item again.","success");}
+      else{openStockApproval([...cartLines.filter(item=>item.productSku!==line.productSku).map(item=>({productSku:item.productSku,quantity:Number(item.quantity)})),line],wh);}
     }catch(error:any){notify(error.response?.data?.message||"Unable to send request.","error");}
   }
 
@@ -1437,12 +1448,13 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
               <strong>Checkout</strong>
               <span>{cartLines.length} product{cartLines.length === 1 ? "" : "s"} · Total {cartTotal.toFixed(2)}</span>
             </button> : null}
+            {stockApprovalDraft&&props.salesControlsToken&&<StockApprovalDialog token={props.salesControlsToken} cartId={reservation.id} lines={stockApprovalDraft} onClose={()=>setStockApprovalDraft(null)}/>}
             {ratePopup && typeof document !== "undefined" ? createPortal(<div data-workspace={props.stockWorkspace||props.orderDocumentOnly?"new":"old"} className="cart-overlay rate-popup-overlay" onClick={() => setRatePopup(null)}>
               <div ref={ratePopupSheetRef} className="cart-sheet rate-popup-sheet" onClick={(e) => e.stopPropagation()}>
                 {!isPurchase?<p className="message">Available: {getLineAvailableStock(ratePopup.product.sku,orderForm.warehouseId)}</p>:null}
                 {stockAlternative?<div className="message success"><p>This legacy article has no available stock. A matching barcode/MRP variant is available.</p><button type="button" className="ghost-button" onClick={()=>{const quantity=ratePopup.quantity;selectProduct(stockAlternative);setRatePopup(next=>next?{...next,quantity}:next);}}>Use stocked variant - MRP {Number(stockAlternative.mrp).toFixed(2)} / {stockAlternative.barcode}</button></div>:null}
                 {ratePopup.specialPriceId?<p className="message success">SM Special Price - {specialPrices.find(offer=>offer.id===ratePopup.specialPriceId)?.title}. Fixed unit rate; no extra CD/TOD discount.</p>:null}
-                {props.salesControlsToken?<div className="payment-card-actions"><button type="button" className="ghost-button" disabled={reservation.busy||reservation.strictStock} onClick={()=>void askSmStock()}>{reservation.strictStock?"Strict stock: wait for receipt":"Ask SM for stock approval"}</button><button type="button" className="ghost-button" onClick={()=>void askSmStock(true)}>Book mode - notify when available</button>{reservation.error?<p className="message error" role="alert">{reservation.error}</p>:null}</div>:null}
+
                 {(() => {
                   const taxPreview = calculateLineTotals(ratePopup.quantity, ratePopup.rate, ratePopup.gstRate, ratePopup.taxMode);
                   const subsidyPreview = isPurchase ? { cdAmount: "0.00", todAmount: "0.00" } : calculateCdTodBreakdown(ratePopup.quantity, ratePopup.rate, ratePopup.cdTodRate);
@@ -1475,6 +1487,7 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
                     Enter Qty
                     <input type="number" step="any" value={ratePopup.quantity} onChange={(e) => setRatePopup((current) => current ? { ...current, quantity: e.target.value } : current)} />
                   </label>
+                  {!isPurchase&&(props.salesControlsToken||props.stockWorkspace)?<div className="stock-approval-actions"><button type="button" className="primary-button" disabled={reservation.busy||reservation.strictStock||Number(ratePopup.quantity)<=0} onClick={()=>void requestPopupStock()}>Request stock approval from SM</button>{props.salesControlsToken&&<button type="button" className="ghost-button" onClick={()=>void askSmStock(true)}>Notify when stock arrives</button>}{reservation.strictStock&&<p>Strict stock mode: wait for received stock.</p>}{reservation.error&&<p className="message error" role="alert">{reservation.error}</p>}</div>:null}
                   <label data-error-key="rate" className={Number(ratePopup.rate || 0) <= 0 ? "field-error" : ""}>
                     Enter Rate
                     <input type="number" step="any" value={ratePopup.rate} readOnly={Boolean(ratePopup.specialPriceId)} onChange={(e) => setRatePopup((current) => current ? { ...current, rate: e.target.value, confirmHighRate: false } : current)} />
@@ -1542,6 +1555,7 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
                   </div>
                   <button type="button" className="ghost-button" onClick={() => setCartOpen(false)}>Back</button>
                 </div>
+                {!isPurchase&&props.salesControlsToken&&<div className="stock-approval-actions"><button type="button" className="primary-button" disabled={reservation.busy||submittingCart||reservation.strictStock} onClick={()=>openStockApproval(cartLines.map(line=>({productSku:line.productSku,quantity:Number(line.quantity)})))}>Request stock approval from SM</button>{reservation.strictStock&&<p>Strict stock mode: wait for received stock.</p>}{reservation.error&&<p className="message error" role="alert">{reservation.error}</p>}</div>}
                 <div className="checkout-progress" aria-label="Checkout progress">
                   {checkoutSteps.map((step, index) => (
                     <span key={step.key} className={cartStep === step.key ? "active" : ""}>

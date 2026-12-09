@@ -340,3 +340,7 @@
 .job-work-page{min-height:100%;outline:none;color:#173348}.job-work-page-header{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:20px;padding:16px 24px;border-bottom:1px solid #c9dedf;background:#fff}.job-work-page-header h1{font-size:24px;margin:3px 0}.job-work-page-header strong{font-size:13px;overflow-wrap:anywhere}.job-work-page-content{max-width:1240px;margin:auto;padding:20px 24px 48px}.job-work-page-content [data-bill-work-form]{scroll-margin-top:120px}.job-work-page-content .operations-job>summary{display:none}.job-work-page-content .warehouse-order-row{pointer-events:none}.job-work-page-header .ghost-button{flex-shrink:0}
 body.ana-session .job-work-page-root{background:#091b28}body.ana-session .job-work-page{color:#eaf4ff}body.ana-session .job-work-page-header{background:#132d3d;border-color:#315368}
 @media(max-width:600px){.job-work-page-header{padding:12px;gap:12px}.job-work-page-header h1{font-size:20px}.job-work-page-content{padding:12px 10px 36px}.job-work-page-header .ghost-button{padding:10px;font-size:12px}}
+
+.stock-approval-overlay{z-index:15000!important}.stock-approval-overlay .cart-sheet{max-height:90dvh;overflow:auto}.stock-approval-actions{display:grid;gap:8px;grid-column:1/-1;padding:12px 0}.stock-approval-actions>.primary-button{min-height:48px;width:100%}
+
+.stock-approval-overlay .list-card small{display:block;margin-top:4px}
