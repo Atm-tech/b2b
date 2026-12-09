@@ -285,22 +285,17 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
     const matchesSearch = normalizedSearch === "" || productMatchScore(product, search) > 0;
     return matchesDivision && matchesDepartment && matchesSection && matchesSearch && matchesCatalogControls(product);
   }).sort(sortProducts);
-  const catalogProducts = buildCatalogDisplayProducts(filteredProducts).sort((left, right) => sortProducts(resolveCatalogProduct(left), resolveCatalogProduct(right)));
+  // Navigation filters cards, never rebuilds their variant identities.
+  const articleFamilies = buildCatalogDisplayProducts(products.filter(matchesCatalogControls));
+  const matchingSkus = new Set(filteredProducts.map(product => product.sku));
+  const catalogProducts = articleFamilies.filter(item => item.variants.some(product => matchingSkus.has(product.sku)))
+    .sort((left, right) => sortProducts(resolveCatalogProduct(left), resolveCatalogProduct(right)));
   useEffect(()=>setNewCatalogPage(1),[search,activeDivision,activeDepartment,activeSection,catalogSort,catalogScope,brandFilter]);
   const currentCatalogPage=Math.min(newCatalogPage,Math.max(1,Math.ceil(catalogProducts.length/10)));
   const shownCatalogProducts=catalogProducts.slice((currentCatalogPage-1)*10,currentCatalogPage*10);
-  const searchSuggestions = search.trim() === ""
-    ? []
-    : buildCatalogDisplayProducts(
-        products
-          .filter((product) => productMatchScore(product, search) > 0 && matchesCatalogControls(product))
-          .sort(sortProducts)
-      ).sort((left,right)=>sortProducts(resolveCatalogProduct(left),resolveCatalogProduct(right))).slice(0, 6);
-  const indexedSearchProducts = buildCatalogDisplayProducts(
-    products
-      .filter((product) => (normalizedSearch === "" || productMatchScore(product, search) > 0) && matchesCatalogControls(product))
-      .sort(sortProducts)
-  ).sort((left, right) => sortProducts(resolveCatalogProduct(left), resolveCatalogProduct(right)));
+  const indexedSearchProducts = articleFamilies.filter(item => item.variants.some(product => normalizedSearch === "" || productMatchScore(product, search) > 0))
+    .sort((left, right) => sortProducts(resolveCatalogProduct(left), resolveCatalogProduct(right)));
+  const searchSuggestions = search.trim() === "" ? [] : indexedSearchProducts.slice(0, 6);
   const partySuggestions = parties
     .filter((party) => {
       const query = partySearch.trim().toLowerCase();
