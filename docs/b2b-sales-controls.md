@@ -108,3 +108,9 @@ An isolated PostgreSQL fixture with same-named salespeople, old pending orders a
 ## Shared sales login stock controls
 
 The legacy `s` login uses the same durable reservation and shortage-approval policy as named salespeople. It must book through a matching, unexpired reserved cart; a direct single-line request or a supplied probationary-sale flag cannot bypass that check. Additional quantities on its SO updates cannot exceed available stock. Ordinary eligible edits do not require SM amendment approval. Its existing menus and historical record visibility are retained; `s` does not become an SM or a managed-team identity.
+
+## Home stock approvals and purchase follow-up
+
+Stock-controlled sales accounts and SM have a paged Home desk. Each request keeps its exact quantities, original availability/shortage and a sanitized booking draft. SM decisions produce a persistent in-app notification and a best-effort push to subscribed devices after the decision commits. Proceed to book restores the approved cart for explicit review; it does not submit an order. An unrelated current draft is backed up locally and unrelated advances are cleared.
+
+Salespeople can send a manual reminder at most once every five minutes. SM can pause reminders for an hour with a follow-up note. Approval enables the normal reserved checkout; an outstanding purchase follow-up remains active after approval/booking until SM closes it with a note. Closing/reopening that follow-up does not receive goods or change stock. Cancelled/declined requests stop reminders. Booking and dispatch keep their existing stock guards.

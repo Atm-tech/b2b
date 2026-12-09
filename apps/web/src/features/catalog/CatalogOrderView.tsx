@@ -1,3 +1,4 @@
+import type {StockBookingContext,StockBookingResume} from '../sales/stockRequestTypes';
 import {StockApprovalDialog,type StockApprovalLine} from '../sales/StockApprovalDialog';
 import {PaginatedList} from '../../components/PaginatedList';
 import {currentDevicePosition} from "../../app/nativeRuntime";
@@ -41,6 +42,8 @@ writeStoredJson
 } from "../../app/shared";
 
 export type CatalogOrderViewProps = {
+  approvedStockRequest?:StockBookingResume|null;
+  onApprovalResumed?:()=>void;
   draftState?:Record<string,unknown>;
   onDraftChange?:(draft:Record<string,unknown>)=>void;
   stockWorkspace?:{specialPrices?:SpecialPrice[];requests:{id?:string;variantId:string;requestedTotal:number;status:string}[];request:(sku:string,quantity:number)=>Promise<void>;onDiscard:()=>Promise<void>};
@@ -110,6 +113,8 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
     partyDraftErrors: { name: false, gstNumber: false, bankAccountNumber: false, ifscCode: false }
   };
   const persisted = props.draftState?{...emptyDraft,...props.draftState} as typeof emptyDraft:persistKey?readStoredJson(persistKey,emptyDraft):null;
+  const [stockApprovalContext,setStockApprovalContext]=useState<StockBookingContext|undefined>();
+  const restoredApproval=useRef('');
   const [stockApprovalDraft,setStockApprovalDraft]=useState<StockApprovalLine[]|null>(null);
   const [newCatalogPage,setNewCatalogPage]=useState(1);
   const [wantedQuantities,setWantedQuantities]=useState<Record<string,string>>(persisted?.wantedQuantities||{});
@@ -702,6 +707,7 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
 
   function openStockApproval(lines:{productSku:string;quantity:number}[],warehouseId=orderForm.warehouseId){
     if(reservation.strictStock){notify('Strict stock mode: wait for received stock. Approval cannot bypass this policy.','error');return;}
+    setStockApprovalContext({orderForm:{...orderForm,warehouseId},cartLines:lines.map(requested=>{const existing=cartLines.find(l=>l.productSku===requested.productSku);const popup=ratePopup?.product.sku===requested.productSku?ratePopup:null;const rate=String(popup?.rate||existing?.rate||'0'),cdTodRate=String(popup?.cdTodRate||existing?.cdTodRate||rate),quantity=String(requested.quantity),gstRate=popup?.gstRate||existing?.gstRate||'0',taxMode=popup?.taxMode||existing?.taxMode||'Exclusive';return {...existing,productSku:requested.productSku,quantity,rate,cdTodRate,mrp:String(popup?.product.mrp||existing?.mrp||0),gstRate,taxMode,...calculateLineTotals(quantity,rate,gstRate,taxMode),...calculateCdTodBreakdown(quantity,rate,cdTodRate)};})});
     setStockApprovalDraft(lines.map(line=>{const product=products.find(p=>p.sku===line.productSku);return {...line,warehouseId,name:product?.name||line.productSku,barcode:product?.barcode,mrp:product?.mrp,available:getLineAvailableStock(line.productSku,warehouseId)};}));
   }
   async function requestPopupStock(){
@@ -718,6 +724,13 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
       else{openStockApproval([...cartLines.filter(item=>item.productSku!==line.productSku).map(item=>({productSku:item.productSku,quantity:Number(item.quantity)})),line],wh);}
     }catch(error:any){notify(error.response?.data?.message||"Unable to send request.","error");}
   }
+
+  useEffect(()=>{const approved=props.approvedStockRequest;if(!approved||restoredApproval.current===approved.id||!props.salesControlsToken||isPurchase)return;let live=true;
+    void (async()=>{try{let context=approved.booking_context;if(!context){const matches=reservation.id===approved.target&&approved.payload.length===cartLines.length&&approved.payload.every(l=>cartLines.some(c=>c.productSku===l.productSku&&Number(c.quantity)===l.quantity)&&l.warehouseId===orderForm.warehouseId);if(!matches)throw Error('This older request has no saved cart. Open its original cart and keep the approved quantities.');context={orderForm,cartLines:cartLines as unknown as Record<string,unknown>[]};}
+      if(persistKey)localStorage.setItem(persistKey+':before-stock-resume',JSON.stringify({orderForm,cartLines,advancePayment,billTaxOverride,collectorUsername,cartId:reservation.id,savedAt:new Date().toISOString()}));await reservation.resume(approved.target);if(!live)return;
+      setOrderForm((current:any)=>({...current,paymentMode:'',cashTiming:'',deliveryMode:'',note:'',location:null,locationAddress:'',locationCity:'',...context!.orderForm}));setAdvancePayment({...emptyDraft.advancePayment});setBillTaxOverride({...emptyDraft.billTaxOverride});setCollectorUsername('');setCheckoutDate('');setCartErrors({...emptyDraft.cartErrors});setCartLines(context.cartLines as unknown as CartLine[]);setFlowStep('catalog');setCartStep('cart');setCartOpen(true);setRatePopup(null);setSearch('');restoredApproval.current=approved.id;notify('SM approved your stock request. Review this cart and proceed to book.','success');props.onApprovalResumed?.();
+    }catch(error:any){if(live){notify(error.response?.data?.message||error.message||'Approved cart could not open.','error');props.onApprovalResumed?.();}}})();return()=>{live=false;};
+  },[props.approvedStockRequest?.id]);
 
   function getSuggestedRate(product: AppSnapshot["products"][number]) {
     return product.rsp ?? product.slabs[0]?.purchaseRate ?? 0;
@@ -1448,7 +1461,7 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
               <strong>Checkout</strong>
               <span>{cartLines.length} product{cartLines.length === 1 ? "" : "s"} · Total {cartTotal.toFixed(2)}</span>
             </button> : null}
-            {stockApprovalDraft&&props.salesControlsToken&&<StockApprovalDialog token={props.salesControlsToken} cartId={reservation.id} lines={stockApprovalDraft} onClose={()=>setStockApprovalDraft(null)}/>}
+            {stockApprovalDraft&&props.salesControlsToken&&<StockApprovalDialog token={props.salesControlsToken} cartId={reservation.id} bookingContext={stockApprovalContext} lines={stockApprovalDraft} onClose={()=>setStockApprovalDraft(null)}/>}
             {ratePopup && typeof document !== "undefined" ? createPortal(<div data-workspace={props.stockWorkspace||props.orderDocumentOnly?"new":"old"} className="cart-overlay rate-popup-overlay" onClick={() => setRatePopup(null)}>
               <div ref={ratePopupSheetRef} className="cart-sheet rate-popup-sheet" onClick={(e) => e.stopPropagation()}>
                 {!isPurchase?<p className="message">Available: {getLineAvailableStock(ratePopup.product.sku,orderForm.warehouseId)}</p>:null}

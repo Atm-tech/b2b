@@ -1,3 +1,5 @@
+import {StockRequestHome} from './features/sales/StockRequestHome';
+import type {StockBookingResume} from './features/sales/stockRequestTypes';
 import {PaginatedList} from './components/PaginatedList';
 import {BillWorkProgress} from './components/BillWorkProgress';
 import {HeaderBillScanner} from './components/HeaderBillScanner';
@@ -256,6 +258,10 @@ function App() {
   const [partyFormErrors, setPartyFormErrors] = useState({ name: false, gstNumber: false, bankAccountNumber: false, ifscCode: false });
   const [purchaseForm, setPurchaseForm] = useState({ supplierId: "", productSku: "", warehouseId: "", quantityOrdered: "0", rate: "0", previousRate: "0", taxableAmount: "0", gstRate: "0" as GstRateInput, gstAmount: "0", taxMode: "Exclusive" as TaxModeInput, deliveryMode: "" as "Dealer Delivery" | "Self Collection" | "", paymentMode: "" as PaymentMode | "", cashTiming: "", note: "", locationAddress: "", locationCity: "", location: null as null | { latitude: number; longitude: number; label?: string; address?: string; city?: string } });
   const [purchaseEditForm, setPurchaseEditForm] = useState({ id: "", rate: "0", paymentMode: "Cash" as PaymentMode, cashTiming: "", deliveryMode: "Dealer Delivery" as "Dealer Delivery" | "Self Collection", note: "", status: "Order Placed - Pending Delivery" });
+  const stockHomeNavigation=useRef<()=>void>(()=>{});stockHomeNavigation.current=()=>{if(navigateToView('Overview'))window.dispatchEvent(new CustomEvent('bconnect-stock-home-open'));};
+  useEffect(()=>{const open=(event:MessageEvent)=>{if(event.data?.type==='bconnect-stock-requests')stockHomeNavigation.current();};navigator.serviceWorker?.addEventListener('message',open);return()=>navigator.serviceWorker?.removeEventListener('message',open);},[]);
+  const [stockResume,setStockResume]=useState<StockBookingResume|null>(null);
+  useEffect(()=>setStockResume(null),[sessionToken]);
   const [salesForm, setSalesForm] = useState({ shopId: "", billingType: "B2C" as "" | "B2B" | "B2C", productSku: "", warehouseId: "", quantity: "0", rate: "0", taxableAmount: "0", gstRate: "0" as GstRateInput, gstAmount: "0", taxMode: "Exclusive" as TaxModeInput, paymentMode: "" as PaymentMode | "", cashTiming: "", deliveryMode: "" as "Self Collection" | "Delivery" | "", note: "", priceApprovalRequested: false, minimumAllowedRate: "0", stockApprovalRequested: false, availableStockAtOrder: "0", locationAddress: "", locationCity: "", location: null as null | { latitude: number; longitude: number; label?: string; address?: string; city?: string } });
   const [salesEditForm, setSalesEditForm] = useState({ id: "", rate: "0", paymentMode: "Cash" as PaymentMode, cashTiming: "", deliveryMode: "Delivery" as "Self Collection" | "Delivery", note: "", status: "Booked" });
   const [paymentForm, setPaymentForm] = useState({ side: "Purchase" as "Purchase" | "Sales", linkedOrderId: "", amount: "0", mode: "NEFT" as PaymentMode, cashTiming: "", referenceNumber: "", voucherNumber: "", utrNumber: "", proofName: "", verificationStatus: "Submitted" as "Pending" | "Submitted" | "Verified" | "Rejected" | "Disputed" | "Resolved", verificationNote: "" });
@@ -294,6 +300,7 @@ function App() {
   const [orderStatusTarget, setOrderStatusTarget] = useState<OrderQrTarget | null>(null);
   useEffect(()=>{setBillFocus(null);setOrderStatusTarget(null);},[sessionToken]);
   useEffect(()=>{const back=()=>setBillFocus(null);window.addEventListener('bconnect-work-page-back',back);return()=>window.removeEventListener('bconnect-work-page-back',back);},[]);
+  useEffect(()=>{if(!currentUser||!new URLSearchParams(window.location.search).has('stockRequests'))return;stockHomeNavigation.current();const url=new URL(window.location.href);url.searchParams.delete('stockRequests');window.history.replaceState(window.history.state,'',url.pathname+url.search+url.hash);},[currentUser?.id]);
   const [pendingQrTarget, setPendingQrTarget] = useState<OrderQrTarget | null>(() => readOrderQrTargetFromLocation());
   const [purchaseCatalogSearchToken, setPurchaseCatalogSearchToken] = useState(0);
   const [salesCatalogSearchToken, setSalesCatalogSearchToken] = useState(0);
@@ -1597,6 +1604,7 @@ function App() {
           {activeView==="UatTester"?<UatTester token={sessionToken} user={currentUser} onOpen={navigateToView}/>:null}
           {workflowKind&&workflowId?<WorkflowItem kind={workflowKind} id={workflowId}><p>Opened from WhatsApp. Continue this SO / DCO / case in the matching queue below.</p></WorkflowItem>:null}
           {(currentRoles.some(role=>role==="Sales"||role==="Warehouse Manager")||isFieldReturnUser(currentUser))?<ReturnTransferNotifications key={sessionToken} token={sessionToken}/>:null}
+          {isStockControlledSalesAccount(currentUser)&&<StockRequestHome user={currentUser} token={sessionToken} snapshot={actionSnapshot} visible={activeView==='Overview'} onResume={request=>{setSalesUpdateOrderId('');setSalesEditorDirty(false);setStockResume(request);setActiveView('Sales');}}/>}
           {activeView==="Overview" && !isDataAnalyst && !isOperationsHomeUser?<FeatureCatalogue views={safeVisibleViews} user={currentUser} onOpen={navigateToView}/>:null}
           {isStockControlledSalesAccount(currentUser) && ["SalesStatus","SalesOrders"].includes(activeView)?<SalesControlCenter focusId={smApprovalFocus&&['Amendment','Stock'].includes(smApprovalFocus.type)?smApprovalFocus.id:undefined} user={currentUser} token={sessionToken} snapshot={actionSnapshot} onEdit={id=>void openManagedSalesEditor(id)}/>:null}
           {!isManagedSalesAccount(currentUser) && !isWhatsAppWorkspaceUser && currentRoles.some(role=>["Admin","Sales","Warehouse Manager"].includes(role)) && !isOperationsHomeUser && ["SalesOrders"].includes(activeView) ? <details className="operations-other-tools"><summary>Packing approvals</summary><PackingRegister snapshot={actionSnapshot} sessionToken={sessionToken} /></details> : null}
@@ -1690,6 +1698,7 @@ function App() {
             onSubmit={(body) => post("/purchase-returns", body, "Purchase return saved.")}
           /> : null}
           {activeView === "Sales" ? (isAdminUser ? <AnalystSalesView visual={isDataAnalyst} snapshot={actionSnapshot} orders={snapshot.salesOrders} onLoadDateRange={(range) => void refresh(currentUser, range)} /> : (salesUpdateOrderId ? <SalesOrderEditor snapshot={actionSnapshot} currentUser={currentUser} initialOrderId={salesUpdateOrderId} onNewOrder={closeSalesEditor} onDirtyChange={setSalesEditorDirty} onUpdateSalesOrder={(id, body) => patch(`/sales-orders/${id}`, body, "Sales order updated.", () => setActiveView("SalesOrders"))} /> : <CatalogOrderView
+            approvedStockRequest={stockResume} onApprovalResumed={()=>setStockResume(null)}
             salesControlsToken={isStockControlledSalesAccount(currentUser)?sessionToken:undefined}
             salesControlsUserId={currentUser.id}
             snapshot={actionSnapshot}

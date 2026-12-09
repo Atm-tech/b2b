@@ -43,6 +43,7 @@ export function useSalesReservation(token:string|undefined,key:string,warehouseI
  },[token,id,warehouseId,JSON.stringify(items.map(item=>[item.productSku,item.quantity]))]);
  useEffect(()=>{if(!token)return;const timer=setInterval(()=>{if(document.visibilityState==='visible'&&latest.current.length)void reserve().catch(error=>notify(error.message,'error'));},60_000);return()=>clearInterval(timer);},[token,id,warehouseId]);
  async function release(){if(!token)return;await queue.current.catch(()=>{});await reservationApi.delete('/sales-controls/carts/'+id,{headers:{authorization:'Bearer '+token}});reset();}
+ async function resume(nextId:string){if(!token||!nextId)return;await queue.current.catch(()=>{});if(nextId!==id)await reservationApi.delete('/sales-controls/carts/'+id,{headers:{authorization:'Bearer '+token}});version.current=undefined;last.current='';setAvailability([]);setStatus('Approved cart restored. Review and book.');setError('');setId(nextId);}
  function reset(){version.current=undefined;last.current='';setStatus('');setError('');setId(crypto.randomUUID());}
- return {id,busy,strictStock,error:error||availabilityError,status,reserve,release,reset,lines,availability};
+ return {id,busy,strictStock,error:error||availabilityError,status,reserve,release,reset,resume,lines,availability};
 }

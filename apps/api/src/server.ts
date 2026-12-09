@@ -1,3 +1,4 @@
+import {sendPushToUser} from './push-notifications.js';
 import {createBillQrRouter} from './bill-qr.js';
 import {analystReadOnly} from './analyst-access.js';
 import {initialPasswordBoundary,createInitialPasswordRouter} from './initial-password-routes.js';
@@ -380,7 +381,7 @@ app.use('/stock-v2',createStockV2Router({getUser:getUserBySessionToken,transacti
 app.use("/workflow-channel",createWorkflowChannelRouter({getUser:getUserBySessionToken,transaction:executeDatabaseTransaction}));
 app.use(workflowMutationBoundary({getUser:getUserBySessionToken,transaction:executeDatabaseTransaction}));
 app.use("/sales-return-transfers",createReturnTransfersRouter({getUser:getUserBySessionToken,transaction:executeDatabaseTransaction}));
-app.use("/sales-controls",createSalesControlsRouter({getUser:getUserBySessionToken,transaction:executeDatabaseTransaction}));
+app.use("/sales-controls",createSalesControlsRouter({getUser:getUserBySessionToken,transaction:executeDatabaseTransaction,push:sendPushToUser}));
 app.use("/genesis-backup", createGenesisRouter({ getUserByToken: getUserBySessionToken, query: executeDatabaseQuery }));
 app.use("/guides", createGuideRouter({ isAdmin: isWhatsAppAdminUser, query: executeDatabaseQuery, getUserByToken: getUserBySessionToken }));
 

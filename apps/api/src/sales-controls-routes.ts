@@ -7,9 +7,9 @@ import { salesComparisonRanges } from "./sales-comparison.js";
 import { salesStatusReport } from "./sales-status.js";
 import { isManagedSalesAccount,isStockControlledSalesAccount,isSalesTeamManager,scopeSalesTeamSnapshot,type AppUser } from "@aapoorti-b2b/domain";
 import type { PoolClient } from "pg";
-import { saveCartHold,createSalesRequest,decideSalesRequest,salesAvailable,lockSalesStock,releaseCartHold,salesHeldByProduct } from "./sales-controls.js";
+import { saveCartHold,createSalesRequest,decideSalesRequest,salesAvailable,lockSalesStock,releaseCartHold,salesHeldByProduct,stockRequestHome,remindStockRequest,pauseStockReminder,cancelStockRequest,resumeStockRequest,closeStockFollowup } from "./sales-controls.js";
 type C=Pick<PoolClient,"query">;
-type Dependencies={getUser:(token:string)=>Promise<AppUser|null>;transaction:<T>(run:(c:C)=>Promise<T>)=>Promise<T>};
+type Dependencies={push?:(userId:number,title:string,body:string,url:string)=>Promise<void>;getUser:(token:string)=>Promise<AppUser|null>;transaction:<T>(run:(c:C)=>Promise<T>)=>Promise<T>};
 export function salesTeamResponseBoundary(getUser:Dependencies['getUser'],transaction:Dependencies['transaction']):express.RequestHandler{return async(req,res,next)=>{
  const token=req.headers.authorization?.replace(/^Bearer /,'');if(!token){next();return;}
  try{const user=await getUser(token);if(isManagedSalesAccount(user)){
@@ -32,7 +32,8 @@ export function salesTeamResponseBoundary(getUser:Dependencies['getUser'],transa
 };}
 export function createSalesControlsRouter(deps:Dependencies){
  const router=express.Router();router.use(async(req,res,next)=>{try{const u=await deps.getUser(req.headers.authorization?.replace(/^Bearer /,'')||'');if(!u||!isStockControlledSalesAccount(u)){res.status(403).json({message:'Use a B2B salesperson or SM login.'});return;}res.locals.user=u;res.setHeader('Cache-Control','no-store');next();}catch{res.status(503).json({message:'Unable to verify sales login.'});}});
- const run=(fn:(c:C,u:AppUser,req:express.Request)=>Promise<unknown>):express.RequestHandler=>async(req,res)=>{try{res.json(await deps.transaction(c=>fn(c,res.locals.user,req)));}catch(error){res.status(409).json({message:error instanceof Error?error.message:'Sales action failed.'});}};
+ const run=(fn:(c:C,u:AppUser,req:express.Request)=>Promise<unknown>,after?:(result:any,u:AppUser)=>Promise<void>):express.RequestHandler=>async(req,res)=>{try{const result=await deps.transaction(c=>fn(c,res.locals.user,req));res.json(result);if(after)void after(result,res.locals.user).catch(()=>console.warn('Stock request push delivery failed. The request remains visible on Home.'));}catch(error){res.status(409).json({message:error instanceof Error?error.message:'Sales action failed.'});}};
+ const managers=async(title:string,body:string)=>{const push=deps.push;if(!push)return;const people=await deps.transaction(async c=>(await c.query("SELECT id FROM users WHERE active=TRUE AND LOWER(username)='sm'",[])).rows);await Promise.all(people.map(p=>push(Number(p.id),title,body,'/?stockRequests=1')));};
  router.get('/policy',run(async()=>({strictStock:strictStockMode()})));
  router.get('/approval-notifications',(req,res,next)=>{if(!isSalesTeamManager(res.locals.user)){res.status(403).json({message:'Only SM can view the approval inbox.'});return;}next();},run((c,_u,req)=>smApprovalNotifications(c,req.query.page?Number(req.query.page):1)));
  router.get('/status',run((c,u,req)=>salesStatusReport(c,u,req.query.person?Number(req.query.person):undefined,{page:req.query.page?Number(req.query.page):1,filter:String(req.query.filter||'pending'),search:String(req.query.search||'')})));
@@ -64,8 +65,15 @@ export function createSalesControlsRouter(deps:Dependencies){
   return inventory.map(key=>{const free=Number(key.physical)-(heldMap.get(JSON.stringify([key.warehouse_id,key.product_sku]))||0);const mine=ownLines.find((line:any)=>line.warehouseId===key.warehouse_id&&line.productSku===key.product_sku)?.quantity||0;return {warehouseId:key.warehouse_id,productSku:key.product_sku,available:Math.max(0,free),availableForCart:Math.max(0,free+Number(mine))};});
  }));
  router.delete('/carts/:id',run((c,u,req)=>releaseCartHold(c,u,String(req.params.id))));
- router.post('/requests',run((c,u,req)=>createSalesRequest(c,u,req.body.kind,String(req.body.target||''),req.body.payload,String(req.body.reason||''))));
- router.post('/requests/:id/decision',run((c,u,req)=>decideSalesRequest(c,u,String(req.params.id),req.body.decision,String(req.body.note||''))));
+ router.post('/requests',run((c,u,req)=>createSalesRequest(c,u,req.body.kind,String(req.body.target||''),req.body.payload,String(req.body.reason||''),req.body.bookingContext),async(row,u)=>{if(!row.reused)await managers('Additional stock requested',u.username+' needs additional stock approval. Open Home to review the demand.');}));
+ router.post('/requests/:id/decision',run((c,u,req)=>decideSalesRequest(c,u,String(req.params.id),req.body.decision,String(req.body.note||'')),async row=>{if(deps.push)await deps.push(Number(row.owner_id),'Stock request '+row.status.toLowerCase(),row.status==='Approved'?'Your stock request is approved. Open Home and select Proceed to book.':'SM declined this stock request. Open Home to review the decision.','/?stockRequests=1');}));
+ router.get('/stock-requests',run((c,u,req)=>stockRequestHome(c,u,req.query.page?Number(req.query.page):1,req.query.history==='true')));
+ router.post('/stock-requests/:id/remind',run((c,u,req)=>remindStockRequest(c,u,String(req.params.id)),async(_row,u)=>managers('Stock follow-up reminder',u.username+' is waiting for a stock / purchase decision. Review the pending Home request.')));
+ router.post('/stock-requests/:id/pause',run((c,u,req)=>pauseStockReminder(c,u,String(req.params.id),String(req.body.note||''))));
+ router.post('/stock-requests/:id/close-followup',run((c,u,req)=>closeStockFollowup(c,u,String(req.params.id),String(req.body.note||''))));
+ router.post('/stock-requests/:id/reopen-followup',run((c,u,req)=>closeStockFollowup(c,u,String(req.params.id),String(req.body.note||''),true)));
+ router.post('/stock-requests/:id/cancel',run((c,u,req)=>cancelStockRequest(c,u,String(req.params.id))));
+ router.get('/stock-requests/:id/resume',run((c,u,req)=>resumeStockRequest(c,u,String(req.params.id))));
  router.post('/watch',run(async(c,u,req)=>{const {warehouseId,productSku,quantity}=req.body;if(typeof warehouseId!=='string'||typeof productSku!=='string'||!Number.isFinite(quantity)||quantity<=0)throw Error('Choose a product, warehouse and positive quantity.');await c.query('INSERT INTO sales_stock_watches(id,owner_id,warehouse_id,product_sku,quantity) VALUES($1,$2,$3,$4,$5) ON CONFLICT(owner_id,warehouse_id,product_sku) DO UPDATE SET quantity=$5,notified=FALSE',[randomUUID(),u.id,warehouseId,productSku,quantity]);return {ok:true};}));
  router.get('/activity',run(async(c,u,req)=>{
   const manager=isSalesTeamManager(u);

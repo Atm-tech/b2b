@@ -57,7 +57,9 @@ self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   event.waitUntil(clients.matchAll({ type: "window", includeUncontrolled: true }).then((windows) => {
     const existing = windows[0];
-    return existing ? existing.focus() : clients.openWindow(event.notification.data?.url || "/");
+    const url=event.notification.data?.url || "/";
+    if(existing){if(new URL(url,self.location.origin).searchParams.has('stockRequests'))existing.postMessage({type:'bconnect-stock-requests'});return existing.focus();}
+    return clients.openWindow(url);
   }));
 });
 
