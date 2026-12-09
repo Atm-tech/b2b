@@ -49,6 +49,8 @@ test('hidden/offline registers pause polling; slow requests cannot overlap and c
  function Register(){const ref=m.useVisiblePolling(refresh,30000,()=>stopped++);return h('span',{ref});}
  try{
   await act(async()=>root.render(h(Register)));assert.equal(reads,0);document.getElementById('panel').open=true;await act(async()=>document.dispatchEvent(new window.Event('toggle')));assert.equal(reads,1);
+  // Opening details also queues a native toggle task; drain it while the first request is pending.
+  await act(async()=>new Promise(resolve=>setTimeout(resolve,0)));
   await act(async()=>tick());assert.equal(reads,1);await act(async()=>finish());
   Object.defineProperty(document,'visibilityState',{configurable:true,value:'hidden'});await act(async()=>tick());assert.equal(reads,1);
   Object.defineProperty(document,'visibilityState',{configurable:true,value:'visible'});Object.defineProperty(navigator,'onLine',{configurable:true,value:false});await act(async()=>tick());assert.equal(reads,1);
