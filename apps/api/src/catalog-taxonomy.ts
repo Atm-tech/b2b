@@ -1,6 +1,6 @@
 import {deriveRetailTaxonomy} from './product-import.js';
 type Db={query:(sql:string,args?:any[])=>Promise<{rows:any[]}>};
-const marker='catalog-taxonomy:2026-12-09:v1';
+const marker='catalog-taxonomy:2026-12-09:v2';
 export function catalogMetadataPatch(row:Record<string,any>){
  if (/\b(?:TEST|UAT)\b/i.test(String(row.name))||/^(?:test|uat)$/i.test(String(row.division)))return null;
  const next=deriveRetailTaxonomy({name:String(row.name||''),articleName:String(row.article_name||''),itemName:String(row.item_name||''),brand:String(row.brand||'')});

@@ -195,6 +195,10 @@ export function deriveRetailTaxonomy(row: ImportRow): ProductTaxonomy {
     subCategory: subCategoryText
   });
 
+  // Finished packaged foods take precedence over flavour words such as MASALA.
+  if (matchesAny(raw,["NOODLE","PASTA","VERMICELLI","SEWAI"])||(matchesAny(raw,["MAGGI"])&&!matchesAny(raw,["MAGIC MASALA","MASALA MAGIC"])))return exact("Snacks & Confectionery","Instant & Ready Foods","Instant Foods","Instant & Ready Foods","Noodles & Pasta");
+  if ((matchesAny(raw,["CHIPS","KURKURE","NAMKEEN","BHUJIA"])||/\bLAY ?S\b/.test(raw))&&!matchesAny(raw,["BISCUIT","COOKIE","GOOD DAY","GOODDAY","OREO"]))return exact("Snacks & Confectionery","Namkeen & Snacks","Savoury Snacks","Namkeen & Snacks","Namkeen & Chips");
+  if (matchesAny(raw,["RED LABEL","TATA TEA","MASALA CHAI","TAJ MAHAL","WAGHBAKRI"]))return exact("Beverages","Tea & Infusions","Leaf Tea","Tea & Infusions","Black Tea");
   // Explicit product identities precede incidental ingredients and old workbook abbreviations.
   if (matchesAny(raw,["DAIRY MILK","KITKAT","MILKY BAR","CADBURY","CUDBURY"]))return exact("Snacks & Confectionery","Chocolates & Candy","Chocolate","Chocolates","Chocolate");
   if (matchesAny(raw,["TOOTHBRUSH","TOOTH BRUSH","DENTAL BRUSH","ZIG ZAG TB","ZIGZAG TB"]))return exact("Personal Care","Oral Care","Toothbrushes","Oral Care","Toothbrush");
