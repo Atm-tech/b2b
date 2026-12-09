@@ -1,3 +1,4 @@
+import {assertWarehousePickingReady} from './warehouse-picking.js';
 import {fifoLots} from './stock-v2-fifo.js';
 import {applyStockV2Page,returnPending} from './stock-v2-pages.js';
 import {changeStockWork,assertStockWork,workOrderId,releaseCompletedStockWork} from './stock-v2-work.js';
@@ -73,6 +74,8 @@ export function createStockV2Router(deps:Deps){
    const job=workOrderId(s,action,payload);
    if(['dispatch','receipt','return','return-receive','return-discrepancy','order-ready','purchase-return'].includes(action)){if(!job)throw Error('Choose the original SO or PO.');assertStockWork(s,job,u,payload.workClaimId);}
    if(action==='docket-create')for(const id of payload.orderIds||[])assertStockWork(s,id,u,payload.workClaims?.[id]);
+   if(action==='order-ready')await assertWarehousePickingReady(db,String(payload.orderId||''),u);
+   if(action==='docket-create')for(const id of payload.orderIds||[])await assertWarehousePickingReady(db,String(id),u);
    const next=action.startsWith('work-')?changeStockWork(s,action,payload,u):applyStockV2Page(s,action,payload,u);
    if(job)releaseCompletedStockWork(next,action,job);
    await db.query('UPDATE stock_v2_workspaces SET state=$2::jsonb,revision=revision+1 WHERE warehouse_id=$1',[w,JSON.stringify(next)]);

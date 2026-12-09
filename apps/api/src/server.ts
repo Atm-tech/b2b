@@ -1,3 +1,4 @@
+import {createWarehousePickingRouter} from './warehouse-picking.js';
 import {sendPushToUser} from './push-notifications.js';
 import {createBillQrRouter} from './bill-qr.js';
 import {analystReadOnly} from './analyst-access.js';
@@ -404,6 +405,8 @@ app.post("/auth/logout", async (req, res) => wrap(res, async () => {
   }
   return { ok: true };
 }));
+
+app.use('/warehouse-picking',createWarehousePickingRouter({getUser:getUserBySessionToken,transaction:executeDatabaseTransaction}));
 
 app.use('/bill-qr',createBillQrRouter({getUser:getUserBySessionToken,transaction:executeDatabaseReadTransaction,snapshot:user=>getSnapshot(user,{fromDate:'1900-01-01',toDate:'2999-12-31'})}));
 

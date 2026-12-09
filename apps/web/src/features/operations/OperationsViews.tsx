@@ -1,3 +1,4 @@
+import {PickingGame} from './PickingGame';
 import {useWarehouseDrafts} from './useWarehouseDrafts';
 import {WorkPage,WorkPageHome} from '../../components/WorkPage';
 import {WarehouseHandover} from './WarehouseHandover';
@@ -1126,8 +1127,8 @@ export function WarehouseOperationsViewV2({
         <span className={`status-pill ${statusPillClass(group.lines.some((line) => line.status === "Out for Delivery") ? salesStatusLabel("Out for Delivery") : salesStatusLabel(first.status))}`}>{group.lines.some((line) => line.status === "Out for Delivery") ? salesStatusLabel("Out for Delivery") : salesStatusLabel(first.status)}</span>
       </button>
       {mode==='check-out'&&!isSelfCollection&&canManageDeliveryTagging&&openDockets.some(docket=>group.lines.some(line=>line.id===docket.salesOrderId))?<div className="payment-card-actions top-gap"><span className="small-label">Next: create DCO and assign delivery.</span><button type="button" className="primary-button" onClick={async()=>{await selectOutboundDockets(openDockets.filter(docket=>group.lines.some(line=>line.id===docket.salesOrderId)));setOutboundStep('bundle');}}>Create DCO</button></div>:null}
-      {expanded ? <div className="form-grid top-gap"><div className="wide-field"><CopyOrderReference value={group.id}/></div>
-        <article className="list-card warehouse-summary-card wide-field" data-bill-work-form tabIndex={-1} aria-label="SO picking and dispatch check">
+      {expanded ? <PickingGame orderId={group.id} customer={first.shopName} user={currentUser} enabled={mode==='check-out'&&group.lines.every(line=>!docketBySalesOrderId.has(line.id))&&group.lines.some(line=>['Booked','Ready for Dispatch','Self Pickup'].includes(line.status))}>{pickingComplete=><div className="form-grid top-gap"><div className="wide-field"><CopyOrderReference value={group.id}/></div>
+        <details className="pick-bill-details wide-field"><summary>Bill details / print</summary><article className="list-card warehouse-summary-card wide-field" data-bill-work-form tabIndex={-1} aria-label="SO picking and dispatch check">
           <strong>SO Dispatch Sheet</strong>
           <div className="payment-meta-grid top-gap">
             <div><span className="small-label">Customer</span><strong>{first.shopName}</strong></div>
@@ -1148,14 +1149,14 @@ export function WarehouseOperationsViewV2({
               <p>{line.quantity} qty | Rate {line.rate.toFixed(2)} | Total {(line.totalAmount + line.deliveryCharge).toFixed(2)}</p>
             </article>)}
           </div>
-        </article>
+        </article></details>
         <label>Container weight<input type="number" step="any" value={draft.containerWeightKg} onChange={(e) => setOutgoingDrafts((current) => ({ ...current, [group.id]: { ...draft, containerWeightKg: e.target.value } }))} /></label>
         <label>Weighing photo<input type="file" accept="image/*" onChange={(e) => void uploadWeighingProof(group.id, e.target.files?.[0] || null, "outgoing")} /></label>
         <label>Proof name<input value={draft.weighingProofName} onChange={(e) => setOutgoingDrafts((current) => ({ ...current, [group.id]: { ...draft, weighingProofName: e.target.value } }))} /></label>
         {canManageDeliveryTagging && !isSelfCollection ? <label>Out delivery<select value={draft.assignedTo} onChange={(e) => setOutgoingDrafts((current) => ({ ...current, [group.id]: { ...draft, assignedTo: e.target.value } }))}>{outboundDeliveryUsers.map((user) => <option key={user.id} value={user.username}>{user.fullName || user.username}</option>)}</select></label> : null}
         <div className="payment-card-actions wide-field bconnect-form-actions">
           {mode === "check-out" ? <>
-            <button className="ghost-button" type="button" disabled={isProcessing} onClick={async () => {
+            <button className="ghost-button" type="button" disabled={isProcessing||!pickingComplete} onClick={async () => {
               setProcessingSendKeys((current) => ({ ...current, [group.id]: true }));
               try {
                 await Promise.all(group.lines.map((line) => onUpdateSalesOrder(line.id, { rate: line.rate, paymentMode: line.paymentMode, cashTiming: line.cashTiming, deliveryMode: line.deliveryMode, note: line.note || (isSelfCollection ? "Ready for customer pickup" : "Packed by warehouse"), status: isSelfCollection ? "Self Pickup" : "Ready for Dispatch", containerWeightKg: Number(draft.containerWeightKg || 0), weighingProofName: draft.weighingProofName || undefined })));
@@ -1168,7 +1169,7 @@ export function WarehouseOperationsViewV2({
                 setProcessingSendKeys((current) => ({ ...current, [group.id]: false }));
               }
             }}>{isProcessing ? "Updating..." : (isSelfCollection ? "Ready for pickup" : "Create SO docket")}</button>
-            {isSelfCollection ? <button className="primary-button" type="button" disabled={isProcessing} onClick={async () => {
+            {isSelfCollection ? <button className="primary-button" type="button" disabled={isProcessing||!pickingComplete} onClick={async () => {
               setProcessingSendKeys((current) => ({ ...current, [group.id]: true }));
               try {
                 await Promise.all(group.lines.map((line) => onUpdateSalesOrder(line.id, { rate: line.rate, paymentMode: line.paymentMode, cashTiming: line.cashTiming, deliveryMode: line.deliveryMode, note: `${line.note || ""} ${isSelfCollection ? "Collected by customer." : "Handed over by warehouse."}`.trim(), status: "Delivered", containerWeightKg: Number(draft.containerWeightKg || 0), weighingProofName: draft.weighingProofName || undefined })));
@@ -1202,7 +1203,7 @@ export function WarehouseOperationsViewV2({
             </article>)}
           </div>
         </article> : null}
-      </div> : null}
+      </div>}</PickingGame> : null}
     </article>;
   }
 

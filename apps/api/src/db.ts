@@ -1,3 +1,4 @@
+import {initializeWarehousePicking,assertWarehousePickingReady} from './warehouse-picking.js';
 import {reconcileCatalogTaxonomy} from './catalog-taxonomy.js';
 import {operationTimestamp} from './operation-date.js';
 import {resolveMrpProduct,initializeBarcodeMrp,syncCatalogPricing} from './barcode-mrp.js';
@@ -129,6 +130,7 @@ async function initializeDatabase() {
   await initializeReturnTransfers(pool);
   await initializeCollectionOperations(pool);
   await initializeWorkflowChannels(pool);
+  await initializeWarehousePicking(pool);
   await initializeUat(pool);
   await initializeUatReset(pool);
   await pool.query(`INSERT INTO sales_collection_assignments(order_id,collector_username,assigned_by)
@@ -2755,6 +2757,7 @@ export async function createSalesDockets(payload: {
   const createdAt = operationalDate(payload.operationDate);
   await withTransaction(async (client) => {
     await assertSalesOrdersOperational(linkedOrderIds, client);
+    for(const id of linkedOrderIds)await assertWarehousePickingReady(client,id,currentUser as AppUser);
     const orders = await query<Record<string, unknown>>(
       `SELECT so.*, p.default_weight_kg
        FROM sales_orders so
@@ -4245,6 +4248,7 @@ export async function updateSalesOrder(orderId: string, payload: {
     if(currentUser&&isStockControlledSalesAccount(currentUser)){await assertSalesOrderEditable(orderId,currentUser,client);}
     if(currentUser)await client.query("SELECT set_config('app.actor', $1, true)",[currentUser.username]);
     await assertNoPackingHold(client,[orderId]);
+    if(currentUser&&[currentUser.role,...currentUser.roles||[]].some(r=>['Admin','Warehouse Manager'].includes(r))&&['Ready for Dispatch','Self Pickup','Delivered'].includes(payload.status))await assertWarehousePickingReady(client,orderId,currentUser as AppUser);
     const currentStatus = stringValue(order.status) as SalesOrder["status"];
     const shouldPostOutboundInventory =
       payload.deliveryMode !== "Delivery" &&

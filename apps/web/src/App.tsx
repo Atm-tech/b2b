@@ -1,3 +1,4 @@
+import './features/operations/picking-game.css';
 import {StockRequestHome} from './features/sales/StockRequestHome';
 import type {StockBookingResume} from './features/sales/stockRequestTypes';
 import {PaginatedList} from './components/PaginatedList';
