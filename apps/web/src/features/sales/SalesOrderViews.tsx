@@ -1,6 +1,7 @@
+import {notify} from '../../app/feedback';
 import {PaginatedList} from "../../components/PaginatedList";
 import {CopyOrderReference} from "../../components/CopyOrderReference";
-import { isSalesTeamManager } from "@aapoorti-b2b/domain";
+import { isSalesTeamManager,isStockControlledSalesAccount } from "@aapoorti-b2b/domain";
 import type {
 AppSnapshot,
 AppUser,
@@ -629,6 +630,7 @@ export function SalesOrderEditor({ snapshot, currentUser, initialOrderId, onNewO
           const excess = Math.max(0, item.next - item.current - available);
           return excess > 0 ? [`${item.sku}: additional ${Math.max(0, item.next - item.current)}, available ${available}, probationary ${excess}`] : [];
         });
+        if(shortages.length&&isStockControlledSalesAccount(currentUser)&&!isSalesTeamManager(currentUser)){notify('SO update blocked: additional quantity exceeds available stock. Reduce the quantity or wait for received stock.\n'+shortages.join('\n'),'error');return;}
         const allowProbationarySale = shortages.length > 0 && window.confirm(`Probationary warning:\n${shortages.join("\n")}\n\nContinue and record the extra quantity in probationary sales for accounts review?`);
         if (shortages.length > 0 && !allowProbationarySale) return;
         const success = await onUpdateSalesOrder(selectedGroup.id, {

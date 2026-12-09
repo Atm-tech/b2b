@@ -5,7 +5,7 @@ import express from "express";
 import { randomUUID } from "node:crypto";
 import { salesComparisonRanges } from "./sales-comparison.js";
 import { salesStatusReport } from "./sales-status.js";
-import { isManagedSalesAccount,isSalesTeamManager,scopeSalesTeamSnapshot,type AppUser } from "@aapoorti-b2b/domain";
+import { isManagedSalesAccount,isStockControlledSalesAccount,isSalesTeamManager,scopeSalesTeamSnapshot,type AppUser } from "@aapoorti-b2b/domain";
 import type { PoolClient } from "pg";
 import { saveCartHold,createSalesRequest,decideSalesRequest,salesAvailable,lockSalesStock,releaseCartHold,salesHeldByProduct } from "./sales-controls.js";
 type C=Pick<PoolClient,"query">;
@@ -31,7 +31,7 @@ export function salesTeamResponseBoundary(getUser:Dependencies['getUser'],transa
  }next();}catch{res.status(503).json({message:'Unable to verify sales access.'});}
 };}
 export function createSalesControlsRouter(deps:Dependencies){
- const router=express.Router();router.use(async(req,res,next)=>{try{const u=await deps.getUser(req.headers.authorization?.replace(/^Bearer /,'')||'');if(!u||!isManagedSalesAccount(u)){res.status(403).json({message:'Use a B2B salesperson or SM login.'});return;}res.locals.user=u;res.setHeader('Cache-Control','no-store');next();}catch{res.status(503).json({message:'Unable to verify sales login.'});}});
+ const router=express.Router();router.use(async(req,res,next)=>{try{const u=await deps.getUser(req.headers.authorization?.replace(/^Bearer /,'')||'');if(!u||!isStockControlledSalesAccount(u)){res.status(403).json({message:'Use a B2B salesperson or SM login.'});return;}res.locals.user=u;res.setHeader('Cache-Control','no-store');next();}catch{res.status(503).json({message:'Unable to verify sales login.'});}});
  const run=(fn:(c:C,u:AppUser,req:express.Request)=>Promise<unknown>):express.RequestHandler=>async(req,res)=>{try{res.json(await deps.transaction(c=>fn(c,res.locals.user,req)));}catch(error){res.status(409).json({message:error instanceof Error?error.message:'Sales action failed.'});}};
  router.get('/policy',run(async()=>({strictStock:strictStockMode()})));
  router.get('/approval-notifications',(req,res,next)=>{if(!isSalesTeamManager(res.locals.user)){res.status(403).json({message:'Only SM can view the approval inbox.'});return;}next();},run((c,_u,req)=>smApprovalNotifications(c,req.query.page?Number(req.query.page):1)));

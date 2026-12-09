@@ -26,7 +26,7 @@ import { SalesStatusPage } from "./features/sales/SalesStatusPage";
 import { SpecialPricesManager } from "./features/sales/SpecialPricesManager";
 import { FeatureCatalogue } from "./components/FeatureCatalogue";
 import { SalesControlCenter } from "./features/sales/SalesControlCenter";
-import { isManagedSalesAccount,isSalesTeamManager,isFieldReturnUser } from "@aapoorti-b2b/domain";
+import { isManagedSalesAccount,isStockControlledSalesAccount,isSalesTeamManager,isFieldReturnUser } from "@aapoorti-b2b/domain";
 import { SalesAnalyticsPage } from "./features/sales/SalesAnalyticsPage";
 import { useFeedbackState } from "./app/feedback";
 import { isGenesisOperator } from "@aapoorti-b2b/domain";
@@ -1598,7 +1598,7 @@ function App() {
           {workflowKind&&workflowId?<WorkflowItem kind={workflowKind} id={workflowId}><p>Opened from WhatsApp. Continue this SO / DCO / case in the matching queue below.</p></WorkflowItem>:null}
           {(currentRoles.some(role=>role==="Sales"||role==="Warehouse Manager")||isFieldReturnUser(currentUser))?<ReturnTransferNotifications key={sessionToken} token={sessionToken}/>:null}
           {activeView==="Overview" && !isDataAnalyst && !isOperationsHomeUser?<FeatureCatalogue views={safeVisibleViews} user={currentUser} onOpen={navigateToView}/>:null}
-          {isManagedSalesAccount(currentUser) && ["SalesStatus","SalesOrders"].includes(activeView)?<SalesControlCenter focusId={smApprovalFocus&&['Amendment','Stock'].includes(smApprovalFocus.type)?smApprovalFocus.id:undefined} user={currentUser} token={sessionToken} snapshot={actionSnapshot} onEdit={id=>void openManagedSalesEditor(id)}/>:null}
+          {isStockControlledSalesAccount(currentUser) && ["SalesStatus","SalesOrders"].includes(activeView)?<SalesControlCenter focusId={smApprovalFocus&&['Amendment','Stock'].includes(smApprovalFocus.type)?smApprovalFocus.id:undefined} user={currentUser} token={sessionToken} snapshot={actionSnapshot} onEdit={id=>void openManagedSalesEditor(id)}/>:null}
           {!isManagedSalesAccount(currentUser) && !isWhatsAppWorkspaceUser && currentRoles.some(role=>["Admin","Sales","Warehouse Manager"].includes(role)) && !isOperationsHomeUser && ["SalesOrders"].includes(activeView) ? <details className="operations-other-tools"><summary>Packing approvals</summary><PackingRegister snapshot={actionSnapshot} sessionToken={sessionToken} /></details> : null}
           {(!isManagedSalesAccount(currentUser)||isSalesTeamManager(currentUser)) && !isWhatsAppWorkspaceUser && currentRoles.some(role=>["Admin","Sales","Delivery","Out Delivery","Warehouse Manager"].includes(role)) && (isOperationsHomeUser?["Delivery","CurrentDelivery"]:["SalesReturns","Delivery","CurrentDelivery"]).includes(activeView) ? <details className="operations-other-tools" open={smApprovalFocus?.type==='Delivery exception'?true:undefined}><summary>Delivery exceptions / approvals</summary><DeliveryExceptionRegister focusId={smApprovalFocus?.type==='Delivery exception'?smApprovalFocus.id:undefined} snapshot={actionSnapshot} sessionToken={sessionToken} currentUser={currentUser} onChanged={()=>void refresh()} /></details> : null}
           {!isWhatsAppWorkspaceUser && currentRoles.includes("Purchaser") && ["Purchases"].includes(activeView) ? <details className="operations-other-tools"><summary>Purchase shortages</summary><ShortageRegister snapshot={actionSnapshot} sessionToken={sessionToken} /></details> : null}
@@ -1690,7 +1690,7 @@ function App() {
             onSubmit={(body) => post("/purchase-returns", body, "Purchase return saved.")}
           /> : null}
           {activeView === "Sales" ? (isAdminUser ? <AnalystSalesView visual={isDataAnalyst} snapshot={actionSnapshot} orders={snapshot.salesOrders} onLoadDateRange={(range) => void refresh(currentUser, range)} /> : (salesUpdateOrderId ? <SalesOrderEditor snapshot={actionSnapshot} currentUser={currentUser} initialOrderId={salesUpdateOrderId} onNewOrder={closeSalesEditor} onDirtyChange={setSalesEditorDirty} onUpdateSalesOrder={(id, body) => patch(`/sales-orders/${id}`, body, "Sales order updated.", () => setActiveView("SalesOrders"))} /> : <CatalogOrderView
-            salesControlsToken={isManagedSalesAccount(currentUser)?sessionToken:undefined}
+            salesControlsToken={isStockControlledSalesAccount(currentUser)?sessionToken:undefined}
             salesControlsUserId={currentUser.id}
             snapshot={actionSnapshot}
             mode="sales"

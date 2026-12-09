@@ -7,6 +7,10 @@ export function isSalesTeamManager(user?: Partial<Identity> | null) {
 export function isManagedSalesAccount(user?: Partial<Identity> | null) {
   return Boolean(user && (user.roles || [user.role]).includes("Sales") && (isSalesTeamManager(user) || salesTeamLogins.some(name => name === user.username)));
 }
+/** Reservation policy is independent of legacy menus and historical record visibility. */
+export function isStockControlledSalesAccount(user?: Partial<Identity> | null) {
+  return isManagedSalesAccount(user) || Boolean(user?.username?.toLowerCase()==='s' && (user.roles || [user.role]).includes('Sales'));
+}
 /** Scope records by immutable user ID. Names are display text, never ownership. */
 export function scopeSalesTeamSnapshot<T extends Omit<AppSnapshot, "metrics">>(snapshot: T, user?: Partial<Identity> | null): T {
   if (!isManagedSalesAccount(user) || (user?.roles || [user?.role]).includes("Admin")) return snapshot;

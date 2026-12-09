@@ -2,7 +2,7 @@ import {strictStockMode,assertStockPolicy} from "./stock-policy.js";
 import { initializeSpecialPrices } from "./sales-special-prices.js";
 import { createHash, randomUUID } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
-import { isManagedSalesAccount, isSalesTeamManager, type AppUser } from "@aapoorti-b2b/domain";
+import { isStockControlledSalesAccount, isSalesTeamManager, type AppUser } from "@aapoorti-b2b/domain";
 type Client=Pick<PoolClient,"query">;
 type Actor=Pick<AppUser,"id"|"username"|"role"|"roles">;
 export type ReservationLine={warehouseId:string;productSku:string;quantity:number};
@@ -47,7 +47,7 @@ export async function saveCartHold(c:Client,u:Actor,input:{id:string;version?:nu
 }
 export async function releaseCartHold(c:Client,u:Actor,id:string){await lockSalesStock(c);const row=(await c.query("UPDATE sales_cart_holds SET state='Released',updated_at=NOW() WHERE id=$1 AND owner_id=$2 AND state='Draft' RETURNING lines",[id,u.id])).rows[0];if(row)await event(c,u,'Cart released',id,{lines:row.lines});return {ok:true};}
 export async function prepareHeldCheckout(c:Client,u:Actor,id:string|undefined,lines:ReservationLine[]){
- if(!isManagedSalesAccount(u))return false;
+ if(!isStockControlledSalesAccount(u))return false;
  await lockSalesStock(c);const row=id?(await c.query('SELECT * FROM sales_cart_holds WHERE id=$1 FOR UPDATE',[id])).rows[0]:null;
  if(!row||Number(row.owner_id)!==u.id||row.state!=='Draft'||new Date(row.expires_at).getTime()<=Date.now())throw Error('Your cart reservation expired. Reserve the products again before booking.');
  if(signature(validateReservationLines(row.lines))!==signature(validateReservationLines(lines)))throw Error('Cart quantities do not match the reserved stock. Update the reservation first.');

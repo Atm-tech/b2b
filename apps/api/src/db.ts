@@ -18,7 +18,7 @@ import { initializeReturnTransfers } from "./sales-return-transfers.js";
 import { validateLinkedSalesReturn } from "./sales-return-validation.js";
 import { validateSpecialPrice } from "./sales-special-prices.js";
 import { initializeSalesControls, lockSalesStock, salesAvailable, salesHeldByProduct, prepareHeldCheckout, finishHeldCheckout } from "./sales-controls.js";
-import { isManagedSalesAccount, isSalesTeamManager } from "@aapoorti-b2b/domain";
+import { isManagedSalesAccount, isStockControlledSalesAccount, isSalesTeamManager } from "@aapoorti-b2b/domain";
 import { scopeSalesTeamSnapshot } from "@aapoorti-b2b/domain";
 import {reconcileRetailerFinance,settlement} from './retailer-finance.js';
 import { isGenesisOperator, emptyGenesisB2bSnapshot } from "@aapoorti-b2b/domain";
@@ -2425,7 +2425,7 @@ export async function createSalesOrder(payload: {
   advancePayment?: AdvancePaymentPayload;
 }, currentUser: CurrentUser, transactionClient?: PoolClient) {
   await ready;
-  if(isManagedSalesAccount(currentUser)&&!transactionClient)throw Error("Use the reserved sales cart to book this order.");
+  if(isStockControlledSalesAccount(currentUser)&&!transactionClient)throw Error("Use the reserved sales cart to book this order.");
   const settings = await mapSettings(transactionClient);
   const id = makeId("SO");
   const createdAt = operationTimestamp(payload.operationDate);
@@ -2538,7 +2538,7 @@ export async function createSalesCart(payload: Omit<Parameters<typeof createSale
   const createdAt = operationTimestamp(payload.operationDate);
   await withTransaction(async (client) => {
     const approved=await prepareHeldCheckout(client,currentUser,payload.reservationId,payload.lines.map(line=>({warehouseId:payload.warehouseId,productSku:line.productSku,quantity:line.quantity})));
-    if(isManagedSalesAccount(currentUser))payload.allowProbationarySale=approved;
+    if(isStockControlledSalesAccount(currentUser))payload.allowProbationarySale=approved;
     for (const [index, line] of payload.lines.entries()) {
       await createSalesOrder({
         ...payload,
@@ -4242,7 +4242,7 @@ export async function updateSalesOrder(orderId: string, payload: {
     : 0;
   await withTransaction(async (client) => {
     await lockSalesStock(client);
-    if(currentUser&&isManagedSalesAccount(currentUser)){await assertSalesOrderEditable(orderId,currentUser,client);}
+    if(currentUser&&isStockControlledSalesAccount(currentUser)){await assertSalesOrderEditable(orderId,currentUser,client);}
     if(currentUser)await client.query("SELECT set_config('app.actor', $1, true)",[currentUser.username]);
     await assertNoPackingHold(client,[orderId]);
     const currentStatus = stringValue(order.status) as SalesOrder["status"];
@@ -4361,7 +4361,7 @@ export async function updateSalesOrderGroup(orderId: string, payload: {
       );
       const availableQuantity = await salesAvailable(client,warehouseId,productSku);
       if (availableQuantity < additionalQtyRequired) {
-        if (strictStockMode() || !payload.allowProbationarySale || warehouseQuantityAmend || (isManagedSalesAccount(currentUser)&&!isSalesTeamManager(currentUser))) {
+        if (strictStockMode() || !payload.allowProbationarySale || warehouseQuantityAmend || (isStockControlledSalesAccount(currentUser)&&!isSalesTeamManager(currentUser))) {
           throw new Error(`Requested additional quantity ${additionalQtyRequired} exceeds available stock ${availableQuantity} for ${productSku} at ${warehouseId}. Confirm probationary sale to continue.`);
         }
         shortageByKey.set(key, { available: availableQuantity, remaining: additionalQtyRequired - availableQuantity });

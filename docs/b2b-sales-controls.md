@@ -104,3 +104,7 @@ An isolated PostgreSQL fixture with same-named salespeople, old pending orders a
 ## Strict stock cutover
 
 `STOCK_STRICT_MODE=true` disables shortage approval overrides in cart reservation, booking and SO amendment. Previously approved shortage requests cannot bypass the current quantity check. Watch-availability remains available. SO updates do not require amendment approval. The mode is returned by `/sales-controls/policy` and shown in Sales approvals. Default remains false for a deliberate cutover after counted inventory and historical pending records are reconciled. This preparation does not turn it on in production.
+
+## Shared sales login stock controls
+
+The legacy `s` login uses the same durable reservation and shortage-approval policy as named salespeople. It must book through a matching, unexpired reserved cart; a direct single-line request or a supplied probationary-sale flag cannot bypass that check. Additional quantities on its SO updates cannot exceed available stock. Ordinary eligible edits do not require SM amendment approval. Its existing menus and historical record visibility are retained; `s` does not become an SM or a managed-team identity.
