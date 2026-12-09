@@ -1,3 +1,4 @@
+import {reconcileCatalogTaxonomy} from './catalog-taxonomy.js';
 import {operationTimestamp} from './operation-date.js';
 import {resolveMrpProduct,initializeBarcodeMrp,syncCatalogPricing} from './barcode-mrp.js';
 import {initializeAnalystAccount} from './analyst-access.js';
@@ -158,6 +159,7 @@ async function initializeDatabase() {
   await syncWhatsAppCatalogMinimums();
   await reconcileFinancialTotals();
   await backfillProductWeights();
+  await withTransaction(reconcileCatalogTaxonomy);
 }
 
 async function reconcileFinancialTotals() {
@@ -1167,11 +1169,12 @@ async function mapGoodsWarrants(client?: DbClient): Promise<GoodsWarrantRecord[]
 }
 
 function buildStockSummary(warehouses: Warehouse[], products: ProductMaster[], inventoryLots: InventoryLot[]): StockSummary[] {
+  const lotsByProduct=new Map<string,InventoryLot[]>();for(const lot of inventoryLots){const key=JSON.stringify([lot.warehouseId,lot.productSku]),rows=lotsByProduct.get(key)||[];rows.push(lot);lotsByProduct.set(key,rows);}
   return warehouses.flatMap((warehouse) =>
     products
       .filter((product) => product.allowedWarehouseIds.includes(warehouse.id))
       .map((product) => {
-        const matchingLots = inventoryLots.filter((lot) => lot.warehouseId === warehouse.id && lot.productSku === product.sku);
+        const matchingLots = lotsByProduct.get(JSON.stringify([warehouse.id,product.sku]))||[];
         return {
           warehouseId: warehouse.id,
           warehouseName: warehouse.name,
@@ -1543,7 +1546,8 @@ export async function getSnapshot(currentUser?: Pick<AppUser, "role" | "roles"> 
     settings
   } = await getCachedSnapshotSections();
   const held=await salesHeldByProduct(pool);
-  const stockSummary = buildStockSummary(warehouses, products, inventoryLots).map(item=>{const reserved=Number(held.find(row=>row.warehouse_id===item.warehouseId&&row.product_sku===item.productSku)?.quantity||0);return {...item,availableQuantity:Math.max(0,item.availableQuantity-reserved),reservedQuantity:item.reservedQuantity+reserved};});
+  const heldByProduct=new Map(held.map(row=>[JSON.stringify([row.warehouse_id,row.product_sku]),Number(row.quantity)]));
+  const stockSummary = buildStockSummary(warehouses, products, inventoryLots).map(item=>{const reserved=heldByProduct.get(JSON.stringify([item.warehouseId,item.productSku]))||0;return {...item,availableQuantity:Math.max(0,item.availableQuantity-reserved),reservedQuantity:item.reservedQuantity+reserved};});
   const defaultRange = defaultSnapshotOrderRange();
   const fromDate = requestedRange?.fromDate || defaultRange.fromDate;
   const toDate = requestedRange?.toDate || defaultRange.toDate;

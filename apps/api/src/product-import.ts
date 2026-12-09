@@ -195,6 +195,37 @@ export function deriveRetailTaxonomy(row: ImportRow): ProductTaxonomy {
     subCategory: subCategoryText
   });
 
+  // Explicit product identities precede incidental ingredients and old workbook abbreviations.
+  if (matchesAny(raw,["DAIRY MILK","KITKAT","MILKY BAR","CADBURY","CUDBURY"]))return exact("Snacks & Confectionery","Chocolates & Candy","Chocolate","Chocolates","Chocolate");
+  if (matchesAny(raw,["TOOTHBRUSH","TOOTH BRUSH","DENTAL BRUSH","ZIG ZAG TB","ZIGZAG TB"]))return exact("Personal Care","Oral Care","Toothbrushes","Oral Care","Toothbrush");
+  if (matchesAny(raw,["FAB COND","FABRIC CONDITIONER"]))return exact("Home Care","Laundry Care","Fabric Conditioner","Laundry Care","Fabric Conditioner");
+  if (matchesAny(raw,["POWER POCKET","POWER POKET"]))return exact("Home Care","Air Care","Toilet Fresheners","Air Care","Toilet Freshener");
+  if (matchesAny(raw,["RICH CREME BLACK","RICH CREME BROWN"]))return exact("Personal Care","Hair Care","Hair Colour","Hair Care","Hair Colour");
+  if ((/\bSOAP\b/.test(raw)&&!matchesAny(raw,["LAUNDRY","DETERGENT","WASHING","GHADI","RIN","WHEEL","FENA"]))||matchesAny(raw,["GODREJ NO1","LUX SFT","SANTOOR TOTAL SKIN","PEARS OIL CLR"]))return exact("Personal Care","Bath & Body","Bath Soap","Bath & Body","Bathing Bar");
+  if (matchesAny(raw,["CLINIC PLUS","HAIR FAIL SHP","SHINE SHP","K KANTI MILKPRO"]))return exact("Personal Care","Hair Care","Shampoo","Hair Care","Shampoo");
+  if (matchesAny(raw,["CLOSEUP","DANT KRNTI"]))return exact("Personal Care","Oral Care","Toothpaste & Powder","Oral Care","Toothpaste");
+  if (matchesAny(raw,["BABY LOTION","BABY OIL"]))return exact("Personal Care","Baby Care","Baby Skin Care","Baby Care",matchesAny(raw,["OIL"])?"Baby Oil":"Baby Lotion");
+  if (matchesAny(raw,["FAIR HANDSOME","FAIR LOVELY","WHITE TONE POWDER","PONDS BB GEL CREM","LAKME PEACH MILK"]))return exact("Personal Care","Skin Care","Skin Creams & Lotions","Skin Care","Skin Creams & Lotions");
+  if (matchesAny(raw,["HIT FIK","HIT COCKROACH"]))return exact("Home Care","Pest Control","Insect Repellent","Pest Control","Insecticide Spray");
+  if (matchesAny(raw,["FENA PREMIUM"]))return exact("Home Care","Laundry Care","Detergent Bar","Laundry Care","Detergent Bar");
+  if (matchesAny(raw,["SOFY"]))return exact("Personal Care","Feminine Care","Sanitary Protection","Feminine Care","Sanitary Pads");
+  if (matchesAny(raw,["FRESHWRAPP"]))return exact("Home Care","Household Utility","Food Wrap","Household Utility","Food Wrap");
+  if (matchesAny(raw,["KNORR"])&&matchesAny(raw,["SOUP"]))return exact("Snacks & Confectionery","Instant & Ready Foods","Instant Soups","Instant & Ready Foods","Soup");
+  if (matchesAny(raw,["SAFFOLA OTS"]))return exact("Dairy & Breakfast","Breakfast Cereals","Cereals & Oats","Breakfast Cereals","Oats");
+  if (matchesAny(raw,["SAFFOLA ACTIVE OIL","DHARA MUST OIL"]))return exact("Staples & Cooking","Edible Oils","Cooking Oil","Edible Oils","Edible Oil");
+  if (matchesAny(raw,["SUGAR FREE","SUGER FREE"]))return exact("Staples & Cooking","Sugar & Sweeteners","Sweeteners","Sugar & Sweeteners","Sweetener");
+  if (matchesAny(raw,["CATCH FS GRO PEPPER","CATCH SAHI CHANA","CATCH KIT KING","CATCH MEAT","CATCH SABZI MAS","EVEREST BLACK PAPER","EVEREST WHIT PEP","EVEREST KASMIRI"]))return exact("Staples & Cooking","Spices & Masala","Spices","Spices & Masala","Ground & Blended Spices");
+  if (matchesAny(raw,["AMULYA SPRAY"]))return exact("Dairy & Breakfast","Milk Products","Milk Powder & Whitener","Milk Products","Dairy Whitener");
+  if (matchesAny(raw,["SUNDROP PNT BTR"]))return exact("Dairy & Breakfast","Spreads","Peanut Butter","Spreads","Peanut Butter");
+  if (matchesAny(raw,["ACT II POP"]))return exact("Snacks & Confectionery","Namkeen & Snacks","Popcorn","Namkeen & Snacks","Popcorn");
+  if (matchesAny(raw,["AAKASH RASGULA","AAKASH GULAB JAMUN","AAKASH BESHAN LADDU"]))return exact("Snacks & Confectionery","Indian Sweets","Packaged Sweets","Indian Sweets","Packaged Sweets");
+  if (matchesAny(raw,["AAKASH LAJAWAB MIX","AAKASH ALL IN ONE","AAKASH SOYA STICKS"]))return exact("Snacks & Confectionery","Namkeen & Snacks","Savoury Snacks","Namkeen & Snacks","Namkeen");
+  if (matchesAny(raw,["WAGHBAKRI"]))return exact("Beverages","Tea & Infusions","Leaf Tea","Tea & Infusions","Black Tea");
+  if (matchesAny(raw,["HERSHEYS SYRUP"]))return exact("Dairy & Breakfast","Spreads & Toppings","Chocolate Syrup","Spreads & Toppings","Chocolate Syrup");
+  // Packaged biscuits must not be mistaken for loose cashew, cream or butter.
+  if (matchesAny(raw,["BISCUIT","COOKIE","GOOD DAY","GOODDAY","GOODAY","JIM JAM","LITTLE HEARTS","MARIE GOLD","KRACK JACK","OREO","HIDE SEEK","MOMS MAGIC","TIGER KREEMZ"])) {
+    return exact("Snacks & Confectionery","Biscuits & Cookies","Biscuits & Cookies","Biscuits & Cookies","Biscuits & Cookies");
+  }
   // Home care (specific rules precede generic words such as SOAP or OIL).
   if (matchesAny(raw, ["SURF EXCEL", "GHADI", "RIN", "ARIEL", "TIDE", "WHEEL", "EZEE", "VANISH", "UJALA BLUE", "DETERGENT", "WASHING POWDER", "LAUNDRY SOAP"])) {
     const isBar = matchesAny(raw, ["BAR", "SOAP"]);
@@ -450,7 +481,7 @@ export function deriveRetailTaxonomy(row: ImportRow): ProductTaxonomy {
 }
 
 function matchesAny(haystack: string, needles: string[]) {
-  return needles.some((needle) => haystack.includes(needle));
+  return needles.some((needle) => {const word=needle.trim();return word.length<=3?(' '+haystack+' ').includes(' '+word+' '):haystack.includes(needle);});
 }
 
 function inferUnit(value: string) {
@@ -476,6 +507,9 @@ function extractSizeText(name: string) {
 
 function normalizeProductName(name: string) {
   return name.toUpperCase()
+    .replace(/\bDHANIYA\b/g, "DHANIA")
+    .replace(/\bBICUITS\b/g, "BISCUITS")
+    .replace(/\bAATA\b/g, "ATTA")
     .replace(/\bTHUMP\s+UP\b/g, "THUMS UP")
     .replace(/\bFENTA\b/g, "FANTA")
     .replace(/\bLTS\b/g, "LT")
@@ -483,6 +517,8 @@ function normalizeProductName(name: string) {
     .replace(/\bLITRE\b/g, "LT")
     .replace(/\bGRAMS\b/g, "G")
     .replace(/\bGMS\b/g, "GM")
+    .replace(/\b([A-Z])\.\s+/g, "$1 ")
+    .replace(/([A-Z])\.([A-Z])/g, "$1 $2")
     .replace(/[^\w.+*]+/g, " ")
     .replace(/\s+/g, " ")
     .trim();

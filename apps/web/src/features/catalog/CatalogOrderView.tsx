@@ -9,12 +9,12 @@ AppSnapshot,
 Counterparty,
 PaymentMode
 } from "@aapoorti-b2b/domain";
-import { useEffect,useRef,useState } from "react";
+import { useEffect,useMemo,useRef,useState } from "react";
 import { createPortal } from "react-dom";
 import { productCategoryLabel,renderOptions,renderWarehouseOptions } from "../../app/formOptions";
 import { SidebarVectorIcon } from "../../components/navigation";
 import { Panel,TwoCol } from "../../components/ui";
-import { buildCatalogDisplayProducts,catalogCardTitle,CatalogDisplayProduct,catalogVariantOptionLabel,normalizeStaplesWeightLabel,productDisplayLabel,productUnitWeightKg } from "./catalogUtils";
+import { buildCatalogDisplayProducts,catalogSearchScore,catalogCardTitle,CatalogDisplayProduct,catalogVariantOptionLabel,normalizeCatalogFamilyLabel,normalizeStaplesWeightLabel,productDisplayLabel,productUnitWeightKg } from "./catalogUtils";
 
 import {
 API_BASE,
@@ -113,6 +113,7 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
   const [wantedQuantities,setWantedQuantities]=useState<Record<string,string>>(persisted?.wantedQuantities||{});
   const [search, setSearch] = useState("");
   const [partySearch, setPartySearch] = useState(persisted?.partySearch || "");
+  const [categoryBrowse,setCategoryBrowse]=useState(true);
   const [activeDivision, setActiveDivision] = useState(persisted?.activeDivision || "");
   const [activeDepartment, setActiveDepartment] = useState(persisted?.activeDepartment || "");
   const [activeSection, setActiveSection] = useState(persisted?.activeSection || "");
@@ -130,6 +131,11 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
   const [cartErrors, setCartErrors] = useState<Record<string, boolean>>(persisted?.cartErrors || {});
   const [cartLines, setCartLines] = useState<CartLine[]>(persisted?.cartLines || []);
   const reservation=useSalesReservation(props.salesControlsToken,persistKey||"sales-cart",orderForm.warehouseId||"",cartLines);
+  const availabilityIndex=useMemo(()=>{const byWarehouse=new Map<string,number>(),total=new Map<string,number>(),forCart=new Map<string,number>(),cartTotal=new Map<string,number>();const rows=props.salesControlsToken&&reservation.availability.length?reservation.availability.map(r=>({...r,quantity:r.available,cart:r.availableForCart})):stockSummary.map(r=>({warehouseId:r.warehouseId,productSku:r.productSku,quantity:r.availableQuantity,cart:r.availableQuantity}));for(const r of rows){const key=r.warehouseId+'|'+r.productSku;byWarehouse.set(key,r.quantity);forCart.set(key,r.cart);cartTotal.set(r.productSku,(cartTotal.get(r.productSku)||0)+r.cart);total.set(r.productSku,(total.get(r.productSku)||0)+r.quantity);}return {byWarehouse,total,forCart,cartTotal};},[props.salesControlsToken,reservation.availability,stockSummary]);
+  const latestSales=useMemo(()=>{const map=new Map<string,AppSnapshot['salesOrders'][number]>();for(const order of snapshot.salesOrders){if(order.status==='Cancelled')continue;const old=map.get(order.productSku);if(!old||Date.parse(order.createdAt)>Date.parse(old.createdAt))map.set(order.productSku,order);}return map;},[snapshot.salesOrders]);
+  const latestPurchases=useMemo(()=>{const map=new Map<string,AppSnapshot['purchaseOrders'][number]>();for(const order of purchaseOrders){const old=map.get(order.productSku);if(!old||Date.parse(order.createdAt)>Date.parse(old.createdAt))map.set(order.productSku,order);}return map;},[purchaseOrders]);
+  const matchScores=useMemo(()=>new Map(products.map(product=>[product.sku,catalogSearchScore(product,search)])),[products,search]);
+
   const [specialPrices,setSpecialPrices]=useState<SpecialPrice[]>([]);
   useEffect(()=>{if(!props.salesControlsToken)return;let active=true;const load=async()=>{try{const {data}=await api.get<SpecialPrice[]>("/sales-controls/special-prices",{headers:{authorization:"Bearer "+props.salesControlsToken}});if(active)setSpecialPrices(data.filter(offer=>!offer.targetIds.length||offer.targetIds.includes(props.salesControlsUserId||0)));}catch{/* Existing catalogue stays usable; checkout validates any saved promotion. */}};void load();const timer=setInterval(()=>{if(document.visibilityState==='visible')void load();},15000);return()=>{active=false;clearInterval(timer);};},[props.salesControlsToken]);
   useEffect(()=>{if(props.stockWorkspace?.specialPrices)setSpecialPrices(props.stockWorkspace.specialPrices);},[props.stockWorkspace?.specialPrices]);
@@ -178,7 +184,10 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
   const divisions = Array.from(new Set(products.map((item) => productCategoryLabel(item)).filter(Boolean)));
   const brands = Array.from(new Set(products.map((item) => item.brand?.trim()).filter((item): item is string => Boolean(item)))).sort((left, right) => left.localeCompare(right, "en-IN"));
   const normalizedSearch = search.trim().toLowerCase();
-  const showingCategoryLanding = activeDivision === "" && normalizedSearch === "" && catalogScope!=="special";
+  useEffect(()=>{if(activeDivision&&!divisions.includes(activeDivision)){setActiveDivision('');setActiveDepartment('');setActiveSection('');setCategoryBrowse(false);}},[products,activeDivision]);
+  const showingCategoryLanding = categoryBrowse && activeDivision === "" && normalizedSearch === "" && catalogScope!=="special";
+  const stockAlternative=ratePopup&&!isPurchase&&getLineAvailableStock(ratePopup.product.sku,orderForm.warehouseId||'')<=0?products.filter(p=>p.sku!==ratePopup.product.sku&&p.barcode&&Number(p.mrp)>0&&(!Number(ratePopup.product.mrp)||Number(p.mrp)===Number(ratePopup.product.mrp))&&normalizeCatalogFamilyLabel(p)===normalizeCatalogFamilyLabel(ratePopup.product)&&normalizeStaplesWeightLabel(p)===normalizeStaplesWeightLabel(ratePopup.product)&&getLineAvailableStock(p.sku,orderForm.warehouseId||'')>0).sort((a,b)=>getLineAvailableStock(b.sku,orderForm.warehouseId||'')-getLineAvailableStock(a.sku,orderForm.warehouseId||''))[0]:undefined;
+
   useEffect(() => {
     if (!persistKey&&!props.onDraftChange) return;
     const draft = {
@@ -213,54 +222,12 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
     const timeout = window.setTimeout(() => catalogSearchInputRef.current?.focus(), 80);
     return () => window.clearTimeout(timeout);
   }, [searchSheetOpen]);
-  function productMatchScore(product: AppSnapshot["products"][number], query: string) {
-    const normalized = query.trim().toLowerCase();
-    if (!normalized) return 0;
-    const tokens = normalized.split(/\s+/).filter(Boolean);
-    const fields = {
-      exactName: product.name.toLowerCase(),
-      startsName: product.name.toLowerCase(),
-      exactSku: product.sku.toLowerCase(),
-      brand: (product.brand || "").toLowerCase(),
-      shortName: (product.shortName || "").toLowerCase(),
-      barcode: (product.barcode || "").toLowerCase(),
-      division: (product.division || "").toLowerCase(),
-      department: (product.department || "").toLowerCase(),
-      section: (product.section || "").toLowerCase(),
-      category: (product.category || "").toLowerCase(),
-      subCategory: (product.subCategory || "").toLowerCase(),
-      article: (product.articleName || "").toLowerCase(),
-      item: (product.itemName || "").toLowerCase(),
-      size: (product.size || "").toLowerCase(),
-      offer: (product.offerLabel || "").toLowerCase()
-    };
-    const haystack = Object.values(fields).join(" ");
-    if (fields.exactName === normalized) return 1000;
-    if (fields.exactSku === normalized || fields.barcode === normalized) return 950;
-    if (fields.startsName.startsWith(normalized)) return 900;
-    if (fields.shortName.startsWith(normalized)) return 850;
-    if (fields.brand.startsWith(normalized)) return 800;
-    if (fields.exactName.includes(normalized)) return 700;
-    if (fields.shortName.includes(normalized)) return 650;
-    if (fields.brand.includes(normalized)) return 600;
-    if (fields.department.includes(normalized)) return 500;
-    if (fields.subCategory.includes(normalized)) return 480;
-    if (fields.category.includes(normalized)) return 470;
-    if (fields.section.includes(normalized)) return 450;
-    if (fields.division.includes(normalized)) return 400;
-    if (tokens.length > 0 && tokens.every((token) => haystack.includes(token))) return 350 + tokens.length * 25;
-    if (tokens.some((token) => haystack.includes(token))) return 180;
-    return 0;
-  }
+  function productMatchScore(product:AppSnapshot['products'][number],query:string){return query===search?matchScores.get(product.sku)||0:catalogSearchScore(product,query);}
   function productPurchasePrice(product: AppSnapshot["products"][number]) {
     return getLastPurchaseRate(product);
   }
 
-  function latestProductSale(product: AppSnapshot["products"][number]) {
-    return snapshot.salesOrders
-      .filter((item) => item.productSku === product.sku && item.status !== "Cancelled")
-      .sort((left, right) => new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime())[0];
-  }
+  function latestProductSale(product:AppSnapshot['products'][number]){return latestSales.get(product.sku);}
 
   function productSalePrice(product: AppSnapshot["products"][number]) {
     const special=specialPrice(product.sku);if(special&&!isPurchase)return special.specialRate;
@@ -312,9 +279,9 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
   }
 
   const filteredProducts = products.filter((product) => {
-    const matchesDivision = activeDivision === "" || productCategoryLabel(product) === activeDivision;
-    const matchesDepartment = activeDepartment === "" || product.department === activeDepartment;
-    const matchesSection = activeSection === "" || product.section === activeSection;
+    const matchesDivision = normalizedSearch !== "" || activeDivision === "" || productCategoryLabel(product) === activeDivision;
+    const matchesDepartment = normalizedSearch !== "" || activeDepartment === "" || product.department === activeDepartment;
+    const matchesSection = normalizedSearch !== "" || activeSection === "" || product.section === activeSection;
     const matchesSearch = normalizedSearch === "" || productMatchScore(product, search) > 0;
     return matchesDivision && matchesDepartment && matchesSection && matchesSearch && matchesCatalogControls(product);
   }).sort(sortProducts);
@@ -444,23 +411,16 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
     recognition.start();
   }
 
-  function getLastPurchaseRate(product: AppSnapshot["products"][number]) {
-    return purchaseOrders
-      .filter((item) => item.productSku === product.sku)
-      .sort((left, right) => new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime())[0]?.rate
-      || product.rsp
-      || product.slabs[0]?.purchaseRate
-      || 0;
-  }
+  function getLastPurchaseRate(product:AppSnapshot['products'][number]){return latestPurchases.get(product.sku)?.rate||product.rsp||product.slabs[0]?.purchaseRate||0;}
 
-  function resolveCatalogProduct(item: CatalogDisplayProduct) {
-    if (!item.familyKey) return item.product;
-    const selectedSku = catalogVariantSelection[item.familyKey];
-    if (selectedSku) {
-      return item.variants.find((variant) => variant.sku === selectedSku) || item.variants[0];
-    }
-    const variantFromCart = item.variants.find((variant) => cartLines.some((line) => line.productSku === variant.sku));
-    return variantFromCart || (!isPurchase?item.variants.find(variant=>(orderForm.warehouseId?getWarehouseStock(variant.sku,orderForm.warehouseId):getAvailableStock(variant.sku))>0):undefined) || item.variants[0];
+  function resolveCatalogProduct(item:CatalogDisplayProduct){
+    if(!item.familyKey)return item.product;
+    const stock=(p:AppSnapshot['products'][number])=>orderForm.warehouseId?getWarehouseStock(p.sku,orderForm.warehouseId):getAvailableStock(p.sku);
+    const ranked=[...item.variants].sort((a,b)=>(search?productMatchScore(b,search)-productMatchScore(a,search):0)||(!isPurchase?Number(stock(a)<=0)-Number(stock(b)<=0)||stock(b)-stock(a):0)||Number(Boolean(b.barcode)&&Number(b.mrp)>0)-Number(Boolean(a.barcode)&&Number(a.mrp)>0));
+    const selected=item.variants.find(v=>v.sku===catalogVariantSelection[item.familyKey!]);
+    if(selected&&(!search||productMatchScore(selected,search)>=productMatchScore(ranked[0],search)))return selected;
+    const inCart=!search?item.variants.find(v=>cartLines.some(line=>line.productSku===v.sku)):undefined;
+    return inCart||ranked[0];
   }
 
   function setCatalogFamilyVariant(familyKey: string, sku: string) {
@@ -991,20 +951,10 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
     return products.find((item) => item.sku === orderForm.productSku) || null;
   }
 
-  function getAvailableStock(sku: string) {
-    if(props.salesControlsToken&&reservation.availability.length)return reservation.availability.filter(item=>item.productSku===sku).reduce((n,item)=>n+item.available,0);
-    return stockSummary.filter((item) => item.productSku === sku).reduce((sum, item) => sum + item.availableQuantity, 0);
-  }
+  function getAvailableStock(sku:string){return availabilityIndex.total.get(sku)||0;}
+  function getWarehouseStock(sku:string,warehouseId:string){return availabilityIndex.byWarehouse.get(warehouseId+'|'+sku)||0;}
 
-  function getWarehouseStock(sku: string, warehouseId: string) {
-    if(props.salesControlsToken&&reservation.availability.length)return reservation.availability.find(item=>item.productSku===sku&&item.warehouseId===warehouseId)?.available||0;
-    return stockSummary.find((item) => item.productSku === sku && item.warehouseId === warehouseId)?.availableQuantity ?? 0;
-  }
-
-  function getLineAvailableStock(sku: string, warehouseId: string) {
-    if(props.salesControlsToken&&reservation.availability.length)return reservation.availability.filter(item=>item.productSku===sku&&(!warehouseId||item.warehouseId===warehouseId)).reduce((n,item)=>n+item.availableForCart,0);
-    return warehouseId ? getWarehouseStock(sku, warehouseId) : getAvailableStock(sku);
-  }
+  function getLineAvailableStock(sku:string,warehouseId:string){return warehouseId?availabilityIndex.forCart.get(warehouseId+'|'+sku)||0:availabilityIndex.cartTotal.get(sku)||0;}
 
   function getProbationaryQuantity(line: CartLine) {
     return Math.max(0, Number(line.quantity || 0) - getLineAvailableStock(line.productSku, orderForm.warehouseId || ""));
@@ -1359,7 +1309,7 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
               </div>
             </div>, document.body) : null}
 
-            {props.salesControlsToken?<div className="sales-person-filter" role="group" aria-label="Sales price categories"><button type="button" className={catalogScope!=="special"?"primary-button":"ghost-button"} onClick={()=>setCatalogScope("all")}>All products</button><button type="button" className={catalogScope==="special"?"primary-button":"ghost-button"} onClick={()=>{setCatalogScope("special");setActiveDivision("");setActiveDepartment("");setActiveSection("");setSearch("");}}>Special Prices ({specialPrices.filter(offer=>offer.active&&Date.parse(offer.expiresAt)>Date.now()).length})</button></div>:null}
+            {props.salesControlsToken?<div className="sales-person-filter" role="group" aria-label="Sales price categories"><button type="button" className={catalogScope!=="special"?"primary-button":"ghost-button"} onClick={()=>{setCatalogScope("all");setCategoryBrowse(false);setActiveDivision("");setActiveDepartment("");setActiveSection("");setSearch("");}}>All products</button><button type="button" className={catalogScope==="special"?"primary-button":"ghost-button"} onClick={()=>{setCatalogScope("special");setActiveDivision("");setActiveDepartment("");setActiveSection("");setSearch("");}}>Special Prices ({specialPrices.filter(offer=>offer.active&&Date.parse(offer.expiresAt)>Date.now()).length})</button></div>:null}
             {showingCategoryLanding ? <div className="category-section">
               <div className="category-section-head">
                 <div>
@@ -1368,6 +1318,7 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
                 </div>
               </div>
               <div className="category-grid">
+                <button type="button" className="category-card" onClick={()=>{setCategoryBrowse(false);setActiveDivision("");setActiveDepartment("");setActiveSection("");}}><div className="category-card-thumb">All</div><div className="category-card-copy"><strong>All articles</strong><span>{products.length} articles across categories</span></div></button>
                 {divisions.map((division) => {
                   const divisionProducts = products.filter((item) => productCategoryLabel(item) === division);
                   const sample = divisionProducts[0];
@@ -1378,7 +1329,7 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
                     .map((item) => item[0]?.toUpperCase() || "")
                     .join("") || "CT";
                   return (
-                    <button key={division} type="button" className="category-card" onClick={() => { setActiveDivision(division); setActiveDepartment(""); setActiveSection(""); }}>
+                    <button key={division} type="button" className="category-card" onClick={() => { setCategoryBrowse(false);setActiveDivision(division); setActiveDepartment(""); setActiveSection(""); }}>
                       <div className="category-card-thumb">{initials}</div>
                       <div className="category-card-copy">
                         <strong>{division}</strong>
@@ -1391,18 +1342,18 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
               </div>
             </div> : <>
             <div className="catalog-subhead">
-                <button className="ghost-button" type="button" onClick={() => { setActiveDivision(""); setActiveDepartment(""); setActiveSection(""); setSearch(""); }}>{normalizedSearch ? "Clear search" : "Back to categories"}</button>
+                <button className="ghost-button" type="button" onClick={() => { setCategoryBrowse(!normalizedSearch);setActiveDivision(""); setActiveDepartment(""); setActiveSection(""); setSearch(""); }}>{normalizedSearch ? "Clear search" : "Back to categories"}</button>
                 <div className="chip-row chip-row-scroll">
-                  <button type="button" className={activeDivision === "" ? "chip-button active" : "chip-button"} onClick={() => { setActiveDivision(""); setActiveDepartment(""); setActiveSection(""); }}>All</button>
+                  <button type="button" className={activeDivision === "" ? "chip-button active" : "chip-button"} onClick={() => { setCategoryBrowse(false);setActiveDivision(""); setActiveDepartment(""); setActiveSection(""); }}>All</button>
                   {divisions.map((division) => (
-                    <button key={division} type="button" className={division === activeDivision ? "chip-button active" : "chip-button"} onClick={() => { setActiveDivision(division); setActiveDepartment(""); setActiveSection(""); }}>
+                    <button key={division} type="button" className={division === activeDivision ? "chip-button active" : "chip-button"} onClick={() => { setCategoryBrowse(false);setActiveDivision(division); setActiveDepartment(""); setActiveSection(""); }}>
                       {division}
                     </button>
                   ))}
               </div>
             </div>
 
-            {<nav className="table-pagination" aria-label="Article pages"><button type="button" className="ghost-button" disabled={currentCatalogPage<=1} onClick={()=>setNewCatalogPage(p=>p-1)}>Previous articles</button><span>Page {currentCatalogPage} of {Math.max(1,Math.ceil(catalogProducts.length/10))} / 10 articles per page</span><button type="button" className="ghost-button" disabled={currentCatalogPage*10>=catalogProducts.length} onClick={()=>setNewCatalogPage(p=>p+1)}>Next articles</button></nav>}
+            {<nav className="table-pagination" aria-label="Article pages"><button type="button" className="ghost-button" disabled={currentCatalogPage<=1} onClick={()=>setNewCatalogPage(currentCatalogPage-1)}>Previous articles</button><span>Page {currentCatalogPage} of {Math.max(1,Math.ceil(catalogProducts.length/10))} / 10 articles per page</span><button type="button" className="ghost-button" disabled={currentCatalogPage*10>=catalogProducts.length} onClick={()=>setNewCatalogPage(currentCatalogPage+1)}>Next articles</button></nav>}
             <div className="catalog-grid">
               {shownCatalogProducts.map((item) => {
                 const product = resolveCatalogProduct(item);
@@ -1493,7 +1444,8 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
             </button> : null}
             {ratePopup && typeof document !== "undefined" ? createPortal(<div data-workspace={props.stockWorkspace||props.orderDocumentOnly?"new":"old"} className="cart-overlay rate-popup-overlay" onClick={() => setRatePopup(null)}>
               <div ref={ratePopupSheetRef} className="cart-sheet rate-popup-sheet" onClick={(e) => e.stopPropagation()}>
-                {props.stockWorkspace?<p className="message">Available: {getLineAvailableStock(ratePopup.product.sku,orderForm.warehouseId)}</p>:null}
+                {!isPurchase?<p className="message">Available: {getLineAvailableStock(ratePopup.product.sku,orderForm.warehouseId)}</p>:null}
+                {stockAlternative?<div className="message success"><p>This legacy article has no available stock. A matching barcode/MRP variant is available.</p><button type="button" className="ghost-button" onClick={()=>{const quantity=ratePopup.quantity;selectProduct(stockAlternative);setRatePopup(next=>next?{...next,quantity}:next);}}>Use stocked variant - MRP {Number(stockAlternative.mrp).toFixed(2)} / {stockAlternative.barcode}</button></div>:null}
                 {ratePopup.specialPriceId?<p className="message success">SM Special Price - {specialPrices.find(offer=>offer.id===ratePopup.specialPriceId)?.title}. Fixed unit rate; no extra CD/TOD discount.</p>:null}
                 {props.salesControlsToken?<div className="payment-card-actions"><button type="button" className="ghost-button" disabled={reservation.busy||reservation.strictStock} onClick={()=>void askSmStock()}>{reservation.strictStock?"Strict stock: wait for receipt":"Ask SM for stock approval"}</button><button type="button" className="ghost-button" onClick={()=>void askSmStock(true)}>Book mode - notify when available</button>{reservation.error?<p className="message error" role="alert">{reservation.error}</p>:null}</div>:null}
                 {(() => {

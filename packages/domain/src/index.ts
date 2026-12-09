@@ -646,3 +646,5 @@ export * from "./stock-pricing.js";
 export {salesComparisonRanges} from "./sales-comparison.js";
 
 export * from './bill-qr.js';
+
+export * from "./catalog-identity.js";

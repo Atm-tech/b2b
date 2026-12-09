@@ -1,3 +1,4 @@
+import {deriveRetailTaxonomy} from './product-import.js';
 import {createHash} from 'node:crypto';
 import type {StockV2} from './stock-v2.js';
 
@@ -42,14 +43,14 @@ export async function importLegacyOpening(db:Db,warehouse:string,expectedHash:st
  if(!apply)return summary;
  const audit={...summary,appliedAt:new Date().toISOString(),beforeProducts:products.filter(p=>plan.rows.some(r=>r.sku===p.sku)),beforeLots:lots.filter(l=>plan.rows.some(r=>r.sku===l.product_sku)),mapping:plan.rows.map(r=>({sku:r.sku,variants:r.variants,quantity:r.quantity,created:r.create}))};
  const additions:{id:string;sku:string;quantity:number}[]=[],adjustments:{id:string;quantity:number}[]=[];
- const productRows=plan.rows.map(row=>{const v=state.variants.find(v=>row.variants.includes(v.id))!;return {sku:row.sku,name:row.product.name,barcode:v.barcode,mrp:v.mrp,rsp:v.sellingRate,slabs:[{minQuantity:1,purchaseRate:v.purchaseRate}],create:row.create};});
+ const productRows=plan.rows.map(row=>{const v=state.variants.find(v=>row.variants.includes(v.id))!;return {...deriveRetailTaxonomy({name:row.product.name}),sku:row.sku,name:row.product.name,barcode:v.barcode,mrp:v.mrp,rsp:v.sellingRate,slabs:[{minQuantity:1,purchaseRate:v.purchaseRate}],create:row.create};});
  for(const row of plan.rows){
   const current=row.existing.reduce((n,l)=>n+Number(l.quantity_available),0);let remove=Math.max(0,current-row.available);
   for(const lot of row.existing){if(remove<=0)break;const take=Math.min(Number(lot.quantity_available),remove);if(take>0){adjustments.push({id:lot.lot_id,quantity:Number(lot.quantity_available)-take});remove-=take;}}
   if(row.available>current)additions.push({id:'CLOS-'+createHash('sha256').update(marker+':'+row.sku).digest('hex').slice(0,32),sku:row.sku,quantity:row.available-current});
  }
- await db.query(`INSERT INTO products(sku,name,category,unit,default_weight_kg,tolerance_kg,tolerance_percent,allowed_warehouse_ids_json,slabs_json,barcode,mrp,rsp,created_by)
- SELECT x.sku,x.name,'Articles','PCS',0,0,1,jsonb_build_array($2::text),x.slabs,x.barcode,x.mrp,x.rsp,'Closing stock import' FROM jsonb_to_recordset($1::jsonb) AS x(sku text,name text,slabs jsonb,barcode text,mrp float,rsp float)`,[JSON.stringify(productRows.filter(r=>r.create)),warehouse]);
+ await db.query(`INSERT INTO products(sku,name,division,department,section_name,category,sub_category,unit,default_weight_kg,tolerance_kg,tolerance_percent,allowed_warehouse_ids_json,slabs_json,barcode,mrp,rsp,created_by)
+ SELECT x.sku,x.name,x.division,x.department,x.section,x.category,x."subCategory",'PCS',0,0,1,jsonb_build_array($2::text),x.slabs,x.barcode,x.mrp,x.rsp,'Closing stock import' FROM jsonb_to_recordset($1::jsonb) AS x(sku text,name text,division text,department text,section text,category text,"subCategory" text,slabs jsonb,barcode text,mrp float,rsp float)`,[JSON.stringify(productRows.filter(r=>r.create)),warehouse]);
  await db.query(`UPDATE products p SET mrp=CASE WHEN COALESCE(p.mrp,0)=0 THEN x.mrp ELSE p.mrp END,allowed_warehouse_ids_json=CASE WHEN p.allowed_warehouse_ids_json ? $2 THEN p.allowed_warehouse_ids_json ELSE p.allowed_warehouse_ids_json || to_jsonb($2::text) END FROM jsonb_to_recordset($1::jsonb) AS x(sku text,mrp float) WHERE p.sku=x.sku`,[JSON.stringify(productRows.filter(r=>!r.create)),warehouse]);
  await db.query(`UPDATE inventory_lots l SET quantity_available=x.quantity FROM jsonb_to_recordset($1::jsonb) AS x(id text,quantity float) WHERE l.lot_id=x.id`,[JSON.stringify(adjustments)]);
  await db.query(`INSERT INTO inventory_lots(lot_id,source_order_id,source_type,warehouse_id,product_sku,quantity_available,quantity_reserved,quantity_blocked,status,created_at) SELECT x.id,$2,'Closing opening',$3,x.sku,x.quantity,0,0,'Available',NOW() FROM jsonb_to_recordset($1::jsonb) AS x(id text,sku text,quantity float)`,[JSON.stringify(additions),marker,warehouse]);

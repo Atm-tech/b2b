@@ -1,5 +1,5 @@
 import type { AppSnapshot } from "@aapoorti-b2b/domain";
-import { inferProductWeightKg,productWeightSearchText } from "@aapoorti-b2b/domain";
+import { catalogArticleAlias,inferProductWeightKg,productWeightSearchText } from "@aapoorti-b2b/domain";
 
 export type CatalogDisplayProduct = {
   key: string;
@@ -72,7 +72,7 @@ export function staplesVariantSortWeight(product: AppSnapshot["products"][number
 
 export function normalizeCatalogFamilyLabel(product: AppSnapshot["products"][number]) {
   const explicitBase = String((product as AppSnapshot["products"][number] & { baseProduct?: string }).baseProduct || "").trim();
-  if (explicitBase) return explicitBase.toUpperCase();
+  if (explicitBase) return catalogArticleAlias(explicitBase);
   const primaryLabel = (
     product.name
     || product.shortName
@@ -90,7 +90,7 @@ export function normalizeCatalogFamilyLabel(product: AppSnapshot["products"][num
     .trim();
   // These catalogue aliases are production locations of the same Sanchi ghee article.
   // Keep every SKU, barcode, MRP and stock balance as a separate selectable variant.
-  const family=cleaned.replace(/^SANCHI GHEE (?:JBL|BPL|BHL)$/,'SANCHI GHEE');
+  const family=catalogArticleAlias(cleaned).replace(/^SANCHI GHEE (?:JBL|BPL|BHL)$/,'SANCHI GHEE');
   return family || primaryLabel.trim();
 }
 
@@ -170,4 +170,20 @@ export function productDisplayLabel(product: AppSnapshot["products"][number]) {
   const family = normalizeCatalogFamilyLabel(product);
   if (!family) return product.name;
   return `${family} - ${catalogVariantOptionLabel(product, [product])}`;
+}
+
+/** Article-first search, including verified aliases; every query term must match. */
+export function catalogSearchScore(product:AppSnapshot['products'][number],query:string){
+ const normalized=catalogArticleAlias(query).toLowerCase();if(!normalized)return 0;
+ const name=catalogArticleAlias(product.name||'').toLowerCase(),sku=(product.sku||'').toLowerCase(),barcode=(product.barcode||'').toLowerCase();
+ if(name===normalized||name.replace(/\s/g,'')===normalized.replace(/\s/g,''))return 1000;
+ if(sku===query.trim().toLowerCase()||barcode===query.trim().toLowerCase())return 950;
+ if(name.startsWith(normalized))return 900;
+ if(name.includes(normalized))return 700;
+ const identity=[name,sku,barcode,catalogArticleAlias(product.shortName||''),catalogArticleAlias(product.articleName||''),catalogArticleAlias(product.itemName||''),product.size||'',String(product.mrp||'')].join(' ').toLowerCase();
+ const metadata=[product.brand,product.division,product.department,product.section,product.category,product.subCategory].filter(Boolean).join(' ').toLowerCase();
+ const tokens=normalized.split(/\s+/).filter(Boolean);
+ if(tokens.every(token=>identity.includes(token)))return 500+tokens.length*25;
+ if(tokens.every(token=>(identity+' '+metadata).includes(token)))return 250;
+ return 0;
 }

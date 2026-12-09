@@ -35,5 +35,5 @@ export function uniqueProductFieldOptions(
 }
 
 export function productCategoryLabel(product: AppSnapshot["products"][number]) {
-  return product.division?.trim() || product.department?.trim() || product.section?.trim() || "All Products";
+  return product.division?.trim() || product.department?.trim() || product.section?.trim() || "Other Products";
 }
