@@ -1,5 +1,5 @@
 import {WorkPage} from './WorkPage';
-import {useScannedBillWork} from './BillActionScope';
+import {useScannedBillWork,useScannedBillTarget} from './BillActionScope';
 import {useOperationsClient} from '../app/operationsClient';
 import {publishWorkflowState,requestWorkflowPoll,subscribeWorkflowState} from '../app/workflowPolling';
 import {useCallback,useEffect,useRef,useState,type ReactNode} from 'react';
@@ -8,8 +8,9 @@ import {rememberWorkflow,forgetWorkflow,type WorkflowKey,type WorkflowState} fro
 import {notify} from '../app/feedback';
 export function WorkflowItem({kind,id,label,children,workPage=false,onOpenWork}:{kind:string;id:string;label?:string;children:ReactNode;workPage?:boolean;onOpenWork?:()=>void}){
  const {api}=useOperationsClient();
- const scanned=useScannedBillWork(id),attempted=useRef('');
- const [pageOpen,setPageOpen]=useState(false),openCallback=useRef(onOpenWork);openCallback.current=onOpenWork;const pageAttempt=useRef('');
+ const scanTarget=useScannedBillTarget(),scanned=useScannedBillWork(id),attempted=useRef('');
+ const [pageOpen,setPageOpen]=useState(false),openCallback=useRef(onOpenWork);openCallback.current=onOpenWork;const pageAttempt=useRef(''),pageIntent=useRef(scanTarget);
+ useEffect(()=>{if(!scanned){pageAttempt.current='';attempted.current='';}},[scanned]);
  const enterPage=()=>{openCallback.current?.();setPageOpen(true);};
  const [state,setState]=useState<WorkflowState|null>(null),[opened,setOpened]=useState<number|null>(null),[busy,setBusy]=useState(false),[reason,setReason]=useState(''),[scanError,setScanError]=useState(''),[history,setHistory]=useState<{previous_channel:string;channel:string;version:number;reason:string;actor_name:string;created_at:string}[]|null>(null);
  const key:WorkflowKey={kind,id};const token=window.localStorage.getItem(TOKEN_KEY)||'';
@@ -25,7 +26,7 @@ export function WorkflowItem({kind,id,label,children,workPage=false,onOpenWork}:
  useEffect(()=>{const reset=(event:Event)=>{const key=(event as CustomEvent).detail;if(key.kind===kind&&(key.id===id||key.id===state?.id))setOpened(null);};window.addEventListener('workflow-channel-reset',reset);return()=>window.removeEventListener('workflow-channel-reset',reset);},[kind,id,state?.id]);
  async function open(takeover=false){if(busy)return;setBusy(true);try{const {data}=await api.post<WorkflowState>('/workflow-channel/'+(takeover?'takeover':'select'),{...key,channel:'App',version:state?.version,reason},{headers:{authorization:'Bearer '+token}});rememberWorkflow(data);if(takeover)window.dispatchEvent(new window.CustomEvent('workflow-channel-reset',{detail:key}));publishWorkflowState({...data,whatsappUrl:state?.whatsappUrl},token);setState({...data,whatsappUrl:state?.whatsappUrl});setOpened(data.version);if(workPage)enterPage();setReason('');notify(takeover?'Taken over in App. Recheck the saved work before continuing.':'Opened in App.','success');}catch(e:any){notify(e.response?.data?.message||e.message||'Unable to open work.','error');void load().catch(()=>{});}finally{setBusy(false);}}
  // A scanned job must not wait for the background queue batch (or fail silently with it).
- useEffect(()=>{if(!scanned)return;let live=true;setScanError('');void load().catch((e:any)=>{if(live)setScanError(e.response?.data?.message||e.message||'Unable to open this scanned job. Retry.');});return()=>{live=false;};},[scanned,load]);
+ useEffect(()=>{if(!scanned)return;let live=true;setScanError('');void load().catch((e:any)=>{if(live)setScanError(e.response?.data?.message||e.message||'Unable to open this scanned job. Retry.');});return()=>{live=false;};},[scanned,load,scanTarget]);
  useEffect(()=>{if(!scanned||!state||state.channel||busy)return;const key=kind+'|'+id+'|'+state.version;if(attempted.current===key)return;attempted.current=key;void open();},[scanned,state?.channel,state?.version,busy,kind,id]);
  async function openWhatsApp(){
   if(busy||!state?.whatsappUrl)return;
@@ -38,7 +39,7 @@ export function WorkflowItem({kind,id,label,children,workPage=false,onOpenWork}:
   }catch(e:any){popup?.close();notify(e.response?.data?.message||e.message||'Unable to open WhatsApp.','error');void load().catch(()=>{});}finally{setBusy(false);}
  }
  const active=opened!==null&&state?.channel==='App'&&state.ownedByMe!==false&&opened===state.version;
- useEffect(()=>{if(!workPage||!scanned||!active)return;const key=kind+'|'+id+'|'+opened;if(pageAttempt.current===key)return;pageAttempt.current=key;enterPage();},[workPage,scanned,active,kind,id,opened]);
+ useEffect(()=>{if(!workPage||!scanned||!active)return;const key=kind+'|'+id+'|'+opened;if(pageAttempt.current===key&&pageIntent.current===scanTarget)return;pageAttempt.current=key;pageIntent.current=scanTarget;enterPage();},[workPage,scanned,active,kind,id,opened,scanTarget]);
  useEffect(()=>{if(!scanned||!active||workPage)return;const frame=window.requestAnimationFrame(()=>{const action=surface.current?.querySelector<HTMLElement>('[data-bill-work-form]')||surface.current?.querySelector<HTMLElement>('[data-bill-action-body]');action?.scrollIntoView?.({block:'start',behavior:'auto'});action?.focus({preventScroll:true});});return()=>window.cancelAnimationFrame(frame);},[scanned,active,id,opened,workPage]);
  return <section ref={surface} className="workflow-item" data-workflow-id={id}><div className="workflow-channel-bar"><div><strong>{label||id}</strong>{label?<small>{id}</small>:null}<small>{state?.channel?'Open in '+state.channel:'Choose where to work'}{state?.actor_name?' / '+state.actor_name:''}</small></div>{!active?<button type="button" className="ghost-button" disabled={busy||!state||state.channel==='WhatsApp'} onClick={()=>void open()}>Open in App</button>:<>{workPage?<button type="button" className="primary-button" onClick={enterPage}>Open work page</button>:<span className="status-pill">Working in App</span>}</>}{state?.whatsappUrl?<a className="ghost-button" href={state.whatsappUrl} target="_blank" rel="noreferrer" aria-disabled={busy} onClick={event=>{event.preventDefault();void openWhatsApp();}}>Open in WhatsApp</a>:null}</div>
  <details className="workflow-takeover"><summary onClick={()=>{if(history===null)void api.post<{events:NonNullable<typeof history>}>('/workflow-channel/history',key,{headers:{authorization:'Bearer '+token}}).then(({data})=>setHistory(data.events)).catch(()=>notify('Unable to load takeover history.','error'));}}>Channel history</summary>{history?.map((event,index)=><p key={index}>{event.previous_channel||'Unselected'} ? {event.channel} / {event.actor_name} / {new Date(event.created_at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})} IST<br/>{event.reason}</p>)}</details>

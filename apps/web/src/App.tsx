@@ -299,7 +299,7 @@ function App() {
   const [billAutoOpen,setBillAutoOpen]=useState(false),[billFocus,setBillFocus]=useState<(BillQrResult&{openedView:ViewKey})|null>(null);
   const [orderStatusTarget, setOrderStatusTarget] = useState<OrderQrTarget | null>(null);
   useEffect(()=>{setBillFocus(null);setOrderStatusTarget(null);},[sessionToken]);
-  useEffect(()=>{const back=()=>setBillFocus(null);window.addEventListener('bconnect-work-page-back',back);return()=>window.removeEventListener('bconnect-work-page-back',back);},[]);
+  useEffect(()=>{const back=()=>setBillFocus(null);window.addEventListener('bconnect-work-page-back',back);window.addEventListener('bconnect-work-page-home',back);return()=>{window.removeEventListener('bconnect-work-page-back',back);window.removeEventListener('bconnect-work-page-home',back);};},[]);
   useEffect(()=>{if(!currentUser||!new URLSearchParams(window.location.search).has('stockRequests'))return;stockHomeNavigation.current();const url=new URL(window.location.href);url.searchParams.delete('stockRequests');window.history.replaceState(window.history.state,'',url.pathname+url.search+url.hash);},[currentUser?.id]);
   const [pendingQrTarget, setPendingQrTarget] = useState<OrderQrTarget | null>(() => readOrderQrTargetFromLocation());
   const [purchaseCatalogSearchToken, setPurchaseCatalogSearchToken] = useState(0);
@@ -601,6 +601,7 @@ function App() {
       closeSalesEditor();
     }
     if (nextView === "Sales" && activeView !== "Sales") setSalesUpdateOrderId("");
+    setBillFocus(null);
     setActiveView(nextView);
     return true;
   }
@@ -1811,7 +1812,7 @@ function App() {
             isAdminUser && !(billFocus&&activeView===billFocus.openedView) ? (
               <Panel title="Receipt Checks" eyebrow="Admin view"><DataTable headers={["GRC","PO","Warehouse","Received","Pending","Flagged"]} rows={snapshot.receiptChecks.map((item) => [item.grcNumber, item.purchaseOrderId, item.warehouseId, item.receivedQuantity, item.pendingQuantity, item.flagged ? "Yes" : "No"])} /></Panel>
             ) : isAdminUser || isWarehouseOnly || currentRoles.includes("Warehouse Manager") ? (
-              <WarehouseOperationsViewV2 billFocus={billFocus&&activeView===billFocus.openedView?{id:billFocus.target.orderId,side:billFocus.target.side,step:billFocus.action?.step}:undefined}
+              <WarehouseOperationsViewV2 onRefreshQueue={async()=>{await refresh();if(Date.now()<snapshotRetryAfter.current)throw Error('Queue could not refresh');}} billFocus={billFocus&&activeView===billFocus.openedView?{id:billFocus.target.orderId,side:billFocus.target.side,step:billFocus.action?.step}:undefined}
                 snapshot={actionSnapshot}
                 currentUser={currentUser}
                 onUploadProof={async (file) => uploadFile("/receipt-checks/upload-proof", "receiptProof", file, "Weighing proof uploaded.")}
@@ -1824,7 +1825,7 @@ function App() {
                 onMergeDeliveryTasks={(body) => post("/delivery-tasks/merge", body, "Outbound deliveries merged.")}
                 onCreateConsignment={(body) => post("/delivery-consignments", body, "Consignment created.")}
                 canManageDeliveryTagging={isAdminUser}
-                screen={billFocus?.target.side==='Sales'?'out':'in'}
+                screen={billFocus&&activeView===billFocus.openedView&&billFocus.target.side==='Sales'?'out':'in'}
               />
             ) : null
           ) : null}
@@ -1832,7 +1833,7 @@ function App() {
           {activeView === "Ledger" ? (isAccountsUser ? <AccountsLedgerWorkspace snapshot={actionSnapshot} /> : <TwoCol left={<Panel title="Ledger" eyebrow="Accounts visibility"><DataTable headers={["ID","Side","Order","Party","Goods","Paid","Pending"]} rows={snapshot.ledgerEntries.map((l) => [l.id, l.side, l.linkedOrderId, l.partyName, l.goodsValue, l.paidAmount, l.pendingAmount])} /></Panel>} right={<Panel title="Order Financial State" eyebrow="Pending vs settled"><DataTable headers={["Purchase/Sales","ID","Status"]} rows={[...groupPurchaseRows(snapshot.purchaseOrders).map((row) => ["Purchase", row[0], row[6]]), ...groupSalesRows(snapshot.salesOrders).map((row) => ["Sales", row[0], row[6]])]} /></Panel>} />) : null}
           {isDataAnalyst&&['WarehouseAnalysis','CollectionAnalysis','DeliveryAnalysis'].includes(activeView)&&<RoleAnalysis key={activeView} team={activeView==='WarehouseAnalysis'?'Warehouse':activeView==='CollectionAnalysis'?'Collection':'Delivery'} snapshot={actionSnapshot} onRefresh={async range=>{await refresh(currentUser,range);if(Date.now()<snapshotRetryAfter.current)throw Error('Analysis refresh failed');}}/>}
           {activeView === "Stock" ? (isDataAnalyst?<AnalystInventoryView snapshot={actionSnapshot}/>:<StockWorkspace salesOnly={currentRoles.includes("Sales")&&!isSalesTeamManager(currentUser)} snapshot={actionSnapshot} token={sessionToken} onRefresh={()=>refresh()}/>) : null}
-          {activeView === "WarehouseDispatch" && currentRoles.includes("Warehouse Manager")?<WarehouseDispatchDesk focusKey={billFocus?billFocus.target.orderId+':'+billFocus.action?.step:undefined} snapshot={actionSnapshot} token={sessionToken}><WarehouseOperationsViewV2 billFocus={billFocus&&activeView===billFocus.openedView?{id:billFocus.target.orderId,side:billFocus.target.side,step:billFocus.action?.step}:undefined}
+          {activeView === "WarehouseDispatch" && currentRoles.includes("Warehouse Manager")?<WarehouseDispatchDesk focusKey={billFocus&&activeView===billFocus.openedView?billFocus.target.orderId+':'+billFocus.action?.step:undefined} snapshot={actionSnapshot} token={sessionToken}><WarehouseOperationsViewV2 onRefreshQueue={async()=>{await refresh();if(Date.now()<snapshotRetryAfter.current)throw Error('Queue could not refresh');}} billFocus={billFocus&&activeView===billFocus.openedView?{id:billFocus.target.orderId,side:billFocus.target.side,step:billFocus.action?.step}:undefined}
                 snapshot={actionSnapshot}
                 currentUser={currentUser}
                 onUploadProof={async (file) => uploadFile("/receipt-checks/upload-proof", "receiptProof", file, "Weighing proof uploaded.")}
@@ -1884,7 +1885,7 @@ function App() {
                     ))}
                   </div>
                 </Panel>
-                <WarehouseOperationsViewV2 billFocus={billFocus&&activeView===billFocus.openedView?{id:billFocus.target.orderId,side:billFocus.target.side,step:billFocus.action?.step}:undefined}
+                <WarehouseOperationsViewV2 onRefreshQueue={async()=>{await refresh();if(Date.now()<snapshotRetryAfter.current)throw Error('Queue could not refresh');}} billFocus={billFocus&&activeView===billFocus.openedView?{id:billFocus.target.orderId,side:billFocus.target.side,step:billFocus.action?.step}:undefined}
                   snapshot={deliveryManagerSnapshot}
                   currentUser={currentUser}
                   onUploadProof={async (file) => uploadFile("/receipt-checks/upload-proof", "receiptProof", file, "Weighing proof uploaded.")}
@@ -1903,7 +1904,7 @@ function App() {
               </>
               )
             ) : (isWarehouseOnly || currentRoles.includes("Warehouse Manager")) ? (
-              <WarehouseOperationsViewV2 billFocus={billFocus&&activeView===billFocus.openedView?{id:billFocus.target.orderId,side:billFocus.target.side,step:billFocus.action?.step}:undefined}
+              <WarehouseOperationsViewV2 onRefreshQueue={async()=>{await refresh();if(Date.now()<snapshotRetryAfter.current)throw Error('Queue could not refresh');}} billFocus={billFocus&&activeView===billFocus.openedView?{id:billFocus.target.orderId,side:billFocus.target.side,step:billFocus.action?.step}:undefined}
                 snapshot={actionSnapshot}
                 currentUser={currentUser}
                 onUploadProof={async (file) => uploadFile("/receipt-checks/upload-proof", "receiptProof", file, "Weight proof uploaded.")}

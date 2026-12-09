@@ -1,4 +1,5 @@
-import {WorkPage} from '../../components/WorkPage';
+import {useWarehouseDrafts} from './useWarehouseDrafts';
+import {WorkPage,WorkPageHome} from '../../components/WorkPage';
 import {WarehouseHandover} from './WarehouseHandover';
 import {useBillQueueRange} from './useBillQueueRange';
 import {useScannedBillIds} from '../../components/BillActionScope';
@@ -272,6 +273,8 @@ export function WarehouseOperationsView({
 
 export function WarehouseOperationsViewV2({
   billFocus,
+  onRefreshQueue,
+  draftScope="old",
   snapshot,
   currentUser,
   onUploadProof,
@@ -287,6 +290,8 @@ export function WarehouseOperationsViewV2({
   canManageDeliveryTagging = false,
   canManageWarehouseChecks = true
 }: {
+  draftScope?:string;
+  onRefreshQueue?:()=>Promise<unknown>;
   billFocus?:{id:string;side:"Sales"|"Purchase";step?:string};
   snapshot: AppSnapshot;
   currentUser: AppUser;
@@ -326,7 +331,8 @@ export function WarehouseOperationsViewV2({
   }
   type PurchaseGroup = { id: string; lines: PurchaseOrder[] };
   type SalesGroup = { id: string; lines: SalesOrder[] };
-  const persistKey = workspaceStorageKey(currentUser.id, `warehouse-ops-${screen}`);
+  const persistKey = workspaceStorageKey(currentUser.id, draftScope==='old'?`warehouse-ops-${screen}`:`warehouse-ops-${draftScope}-${screen}`);
+  const draftRevisions=useMemo(()=>{const map=new Map<string,string>(),groups=new Map<string,string[]>();for(const o of [...snapshot.salesOrders,...snapshot.purchaseOrders]){const revision=JSON.stringify([o.id,o.productSku,o.warehouseId,o.totalAmount,o.status,'quantity' in o?o.quantity:o.quantityOrdered,'quantityReceived' in o?o.quantityReceived:0]);map.set(o.id,revision);const group=o.cartId||o.id;groups.set(group,[...groups.get(group)||[],revision]);}for(const [id,lines]of groups)map.set(id,lines.sort().join('|'));for(const t of snapshot.deliveryTasks){const revision=JSON.stringify([t.status,t.routeStops,t.linkedOrderIds]);map.set(t.id,revision);for(const id of t.linkedOrderIds||[])map.set(t.id+':'+id,revision);}return map;},[snapshot.salesOrders,snapshot.purchaseOrders,snapshot.deliveryTasks]);
   const persisted = readStoredJson(persistKey, {
     activeTab: screen === "in" ? "in" : screen === "out" ? "out" : "home" as "home" | "in" | "out",
     inboundStep: "pickup" as "pickup" | "dealer" | "receive" | "planned" | "completed",
@@ -342,7 +348,7 @@ export function WarehouseOperationsViewV2({
   const [expandedSendStop, setExpandedSendStop] = useState<Record<string, boolean>>({});
   const [expandedReceiveSummary, setExpandedReceiveSummary] = useState<Record<string, boolean>>({});
   const [expandedSendSummary, setExpandedSendSummary] = useState<Record<string, boolean>>({});
-  const [selectedReceiveLines, setSelectedReceiveLines] = useState<Record<string, string[]>>({});
+  const [selectedReceiveLines, setSelectedReceiveLines] = useWarehouseDrafts<string[]>(persistKey+':receive-lines',draftRevisions);
   const [receivingVendorKeys, setReceivingVendorKeys] = useState<Record<string, boolean>>({});
   const [finalizingReceiveDockets, setFinalizingReceiveDockets] = useState<Record<string, boolean>>({});
   const [processingSendKeys, setProcessingSendKeys] = useState<Record<string, boolean>>({});
@@ -364,22 +370,14 @@ export function WarehouseOperationsViewV2({
   const [receiptStage, setReceiptStage] = useState<"checks" | "planned">("checks");
   const [dispatchesMode, setDispatchesMode] = useState<"dispatch" | "tag">("dispatch");
   const [inboundStep, setInboundStep] = useState<"pickup" | "dealer" | "receive" | "planned" | "completed">(persisted.inboundStep || (canManageWarehouseChecks ? "dealer" : "pickup"));
-  const [outboundStep, setOutboundStep] = useState<"check" | "self" | "tag" | "bundle" | "planned" | "completed">(persisted.outboundStep || (
-    canManageDeliveryTagging && snapshot.deliveryDockets.some((item) => item.status === "Ready" && !item.consignmentId)
-      ? "bundle"
-      : canManageDeliveryTagging && snapshot.deliveryConsignments.some((item) => item.status === "Ready")
-        ? "bundle"
-        : snapshot.deliveryTasks.some((task) => task.side === "Sales" && task.mode === "Delivery" && task.consignmentId && task.status === "Planned")
-          ? "planned"
-          : "check"
-  ));
-  useEffect(()=>{setStagePage(['bundle','tag'].includes(outboundStep));},[outboundStep]);
+  const [outboundStep, setOutboundStage] = useState<"check" | "self" | "tag" | "bundle" | "planned" | "completed">('check');
+  function setOutboundStep(step:typeof outboundStep){setOutboundStage(step);setStagePage(['bundle','tag'].includes(step));}
   useEffect(()=>{if(!billFocus)return;setActiveTab(billFocus.side==='Purchase'?'in':'out');if(billFocus.side==='Purchase'&&['pickup','dealer','receive','planned','completed'].includes(billFocus.step||''))setInboundStep(billFocus.step as typeof inboundStep);if(billFocus.side==='Sales'&&['check','self','tag','bundle','planned','completed'].includes(billFocus.step||''))setOutboundStep(billFocus.step as typeof outboundStep);setExpandedReceive(v=>({...v,[billFocus.id]:true}));setExpandedSend(v=>({...v,[billFocus.id]:true}));const tasks=snapshot.deliveryTasks.filter(t=>t.side===billFocus.side&&[t.linkedOrderId,...t.linkedOrderIds||[]].includes(billFocus.id));const taskIds=Object.fromEntries(tasks.map(t=>[t.id,true]));const stops=Object.fromEntries(tasks.map(t=>[t.id+':'+billFocus.id,true]));setExpandedReceive(v=>({...v,...taskIds}));setExpandedSend(v=>({...v,...taskIds}));setExpandedSendStop(v=>({...v,...stops}));setExpandedReceiveVendor(v=>({...v,...stops}));setCommandOrderId('');setWarehouseCommand('');},[billFocus?.id,billFocus?.side,billFocus?.step]);
 
-  const [incomingDrafts, setIncomingDrafts] = useState<Record<string, { actualMrp?:string;receivedQuantity: string; actualWeightKg: string; containerWeightKg: string; weighingProofName: string; cashProofName: string; note: string }>>({});
-  const [outgoingDrafts, setOutgoingDrafts] = useState<Record<string, { containerWeightKg: string; weighingProofName: string; assignedTo: string }>>({});
-  const [receiveSummaryDrafts, setReceiveSummaryDrafts] = useState<Record<string, { proofName: string }>>({});
-  const [sendSummaryDrafts, setSendSummaryDrafts] = useState<Record<string, { proofName: string }>>({});
+  const [incomingDrafts, setIncomingDrafts] = useWarehouseDrafts<{ actualMrp?:string;receivedQuantity: string; actualWeightKg: string; containerWeightKg: string; weighingProofName: string; cashProofName: string; note: string }>(persistKey+':incoming',draftRevisions);
+  const [outgoingDrafts, setOutgoingDrafts] = useWarehouseDrafts<{ containerWeightKg: string; weighingProofName: string; assignedTo: string }>(persistKey+':outgoing',draftRevisions);
+  const [receiveSummaryDrafts, setReceiveSummaryDrafts] = useWarehouseDrafts<{ proofName: string }>(persistKey+':receive-summary',draftRevisions);
+  const [sendSummaryDrafts, setSendSummaryDrafts] = useWarehouseDrafts<{ proofName: string }>(persistKey+':send-summary',draftRevisions);
   const [consignmentDraft, setConsignmentDraft] = useState(persisted.consignmentDraft || { docketIds: [] as string[], warehouseId: "", assignedTo: ["out"] as string[] });
   const [inboundDatePreset, setInboundDatePreset] = useState<"all" | "today" | "yesterday" | "custom">("all");
   const [inboundFromDate, setInboundFromDate] = useState(indiaDateKey());
@@ -496,6 +494,12 @@ export function WarehouseOperationsViewV2({
     : inboundDatePreset === "yesterday"
       ? { fromDate: yesterdayDate, toDate: yesterdayDate }
       : {fromDate:inboundFromDate,toDate:inboundToDate};
+  const [refreshingQueue,setRefreshingQueue]=useState(false),[queueRefreshError,setQueueRefreshError]=useState('');
+  async function refreshQueue(){if(refreshingQueue||!onRefreshQueue)return;setRefreshingQueue(true);setQueueRefreshError('');try{await onRefreshQueue();}catch{setQueueRefreshError('Queue could not refresh. Your draft is kept. Retry.');}finally{setRefreshingQueue(false);}}
+  const moduleHomeLabel=screen==='in'?'Receipts home':screen==='out'?'Dispatch home':'Warehouse home';
+  function resetModuleHome(){setStagePage(false);setOutboundStage('check');setInboundStep(canManageWarehouseChecks?'dealer':'pickup');setActiveTab(screen==='in'?'in':screen==='out'?'out':'home');setCommandOrderId('');setWarehouseCommand('');setQueueSearch('');}
+  function moduleHome(){resetModuleHome();window.dispatchEvent(new CustomEvent('bconnect-work-page-home'));void refreshQueue();}
+  useEffect(()=>{window.addEventListener('bconnect-work-page-home',resetModuleHome);return()=>window.removeEventListener('bconnect-work-page-home',resetModuleHome);},[screen,canManageWarehouseChecks]);
   const rangeLoad=useBillQueueRange(activeInboundRange.fromDate,activeInboundRange.toDate,!billFocus);
   const warehousePageKey=JSON.stringify([queueSearch,queueSort,activeInboundRange.fromDate,activeInboundRange.toDate,activeTab,inboundStep,outboundStep,billFocus?.id]);
   const queueFilter={search:queueSearch,from:activeInboundRange.fromDate,to:activeInboundRange.toDate};
@@ -1771,7 +1775,7 @@ export function WarehouseOperationsViewV2({
           </Panel>}</> : null}
     </section>
   );
-  return stagePage?<WorkPage open title={outboundStep==='bundle'?'Create DCO':'Assign delivery agent'} reference={billFocus?.id||'Outbound dispatch'} onBack={()=>{setStagePage(false);setOutboundStep('check');window.dispatchEvent(new CustomEvent('bconnect-work-page-back'));}}>{content}</WorkPage>:content;
+  return <WorkPageHome.Provider value={{label:moduleHomeLabel,onHome:moduleHome,onRefresh:()=>void refreshQueue()}}>{!billFocus&&!stagePage&&<div className="payment-card-actions"><button type="button" className="ghost-button" onClick={moduleHome}>{moduleHomeLabel}</button><button type="button" className="ghost-button" disabled={refreshingQueue||!onRefreshQueue} onClick={()=>void refreshQueue()}>{refreshingQueue?'Refreshing queue...':'Refresh queue'}</button><small>Unfinished entries are kept as drafts on this device.</small></div>}{queueRefreshError&&<p role="alert">{queueRefreshError}</p>}{stagePage?<WorkPage open title={outboundStep==='bundle'?'Create DCO':'Assign delivery agent'} reference={billFocus?.id||'Outbound dispatch'} onBack={()=>{setStagePage(false);setOutboundStep('check');window.dispatchEvent(new CustomEvent('bconnect-work-page-back'));}}>{content}</WorkPage>:content}</WorkPageHome.Provider>;
 }
 
 export function DeliveryJobsView({

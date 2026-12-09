@@ -1,7 +1,9 @@
-import {useEffect,useRef,type ReactNode} from 'react';
+import {createContext,useContext,useEffect,useRef,type ReactNode} from 'react';
 import {createPortal} from 'react-dom';
+export const WorkPageHome=createContext<{label:string;onHome:()=>void;onRefresh?:()=>void}|null>(null);
 /** A job occupies its own browser-history entry; the queue remains mounted with its drafts. */
 export function WorkPage({open,title,reference,onBack,children}:{open:boolean;title:string;reference:string;onBack:()=>void;children:ReactNode}){
+ const home=useContext(WorkPageHome);
  const host=useRef<HTMLElement|null>(null),back=useRef(onBack);back.current=onBack;
  const entry=useRef('work-'+Math.random().toString(36).slice(2));
  useEffect(()=>{if(!open)return;const current={state:window.history.state,url:window.location.href};window.history.pushState({...current.state as object,bconnectWorkPage:entry.current},'',window.location.pathname+window.location.search+'#work/'+encodeURIComponent(reference));
@@ -14,5 +16,5 @@ export function WorkPage({open,title,reference,onBack,children}:{open:boolean;ti
  },[open,reference]);
  if(!open)return null;
  const close=()=>{if(window.history.state?.bconnectWorkPage===entry.current)window.history.back();else back.current();};
- return createPortal(<div className="job-work-page-root"><main ref={host} className="job-work-page" tabIndex={-1} aria-label={title+' / '+reference}><header className="job-work-page-header"><button type="button" className="ghost-button" onClick={close}>Back to list</button><div><span className="eyebrow">Work page</span><h1>{title}</h1><strong>{reference}</strong></div></header><div className="job-work-page-content">{children}</div></main></div>,document.body);
+ return createPortal(<div className="job-work-page-root"><main ref={host} className="job-work-page" tabIndex={-1} aria-label={title+' / '+reference}><header className="job-work-page-header"><button type="button" className="ghost-button" onClick={close}>Back to list</button>{<button type="button" className="ghost-button" onClick={()=>{back.current();if(home)home.onHome();else window.dispatchEvent(new CustomEvent('bconnect-work-page-home'));}}>{home?.label||'Module home'}</button>}{home?.onRefresh&&<button type="button" className="ghost-button" onClick={home.onRefresh}>Refresh status</button>}<div><span className="eyebrow">Work page</span><h1>{title}</h1><strong>{reference}</strong></div></header><div className="job-work-page-content">{children}</div></main></div>,document.body);
 }
