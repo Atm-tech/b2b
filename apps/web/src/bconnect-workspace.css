@@ -332,3 +332,6 @@
 .catalog-search-sheet-results>.operations-paged-list{width:100%}
 .operations-paged-list>.ana-id-grid>div{min-width:0}
 .operations-paged-list>.ana-id-grid>div>.ana-id-card{width:100%;height:100%}
+
+[data-bill-action-body],[data-bill-work-form]{scroll-margin-top:130px;outline:none}
+@media(max-width:600px){[data-bill-action-body],[data-bill-work-form]{scroll-margin-top:190px}.bill-action-banner{padding:10px 12px;gap:8px}.bill-action-banner>div{flex-basis:100%}.bill-action-banner .ghost-button{padding:8px 10px;font-size:12px}}

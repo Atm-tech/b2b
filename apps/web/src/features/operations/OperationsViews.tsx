@@ -1120,7 +1120,7 @@ export function WarehouseOperationsViewV2({
       </button>
       {mode==='check-out'&&!isSelfCollection&&canManageDeliveryTagging&&openDockets.some(docket=>group.lines.some(line=>line.id===docket.salesOrderId))?<div className="payment-card-actions top-gap"><span className="small-label">Next: create DCO and assign delivery.</span><button type="button" className="primary-button" onClick={async()=>{await selectOutboundDockets(openDockets.filter(docket=>group.lines.some(line=>line.id===docket.salesOrderId)));setOutboundStep('bundle');}}>Create DCO</button></div>:null}
       {expanded ? <div className="form-grid top-gap"><div className="wide-field"><CopyOrderReference value={group.id}/></div>
-        <article className="list-card warehouse-summary-card wide-field">
+        <article className="list-card warehouse-summary-card wide-field" data-bill-work-form tabIndex={-1} aria-label="SO picking and dispatch check">
           <strong>SO Dispatch Sheet</strong>
           <div className="payment-meta-grid top-gap">
             <div><span className="small-label">Customer</span><strong>{first.shopName}</strong></div>
@@ -1336,8 +1336,8 @@ export function WarehouseOperationsViewV2({
 
   return (
     <section className="dashboard-grid warehouse-ops">
-      {billQueueControls}
-      {canManageWarehouseChecks ? <details className="operations-other-tools"><summary>Find by PO / SO number</summary><Panel title="Warehouse command" eyebrow="Type IN or OUT, then the last 4 digits of PO / SO">
+      {!billFocus&&billQueueControls}
+      {canManageWarehouseChecks && !billFocus ? <details className="operations-other-tools"><summary>Find by PO / SO number</summary><Panel title="Warehouse command" eyebrow="Type IN or OUT, then the last 4 digits of PO / SO">
         <form className="form-grid" onSubmit={(event) => {
           event.preventDefault();
           const command = warehouseCommand.trim().toLowerCase();
@@ -1369,7 +1369,7 @@ export function WarehouseOperationsViewV2({
           }}><strong><CopyOrderReference value={group.id} showButton={false}/></strong><PendingAge since={group.lines.map(line=>line.createdAt).sort(oldestFirst)[0]} now={now}/><p>{activeTab === "in" ? `${(first as PurchaseOrder).supplierName} · ${group.lines.length} product(s)` : `${(first as SalesOrder).shopName} · ${group.lines.length} product(s)`}</p></button>;
         })}</div> : null}
       </Panel></details> : null}
-      {screen === "full" ? <Panel title={canManageWarehouseChecks ? "Warehouse" : "Delivery Manager"} eyebrow="Home / In / Out">
+      {screen === "full" && !billFocus ? <Panel title={canManageWarehouseChecks ? "Warehouse" : "Delivery Manager"} eyebrow="Home / In / Out">
         <div className="segmented-tabs">
           <button className={activeTab === "home" ? "tab-button active" : "tab-button"} type="button" onClick={() => setActiveTab("home")}><LabelWithBadge label="Home" count={inboundTotalPendingCount + outboundTotalPendingCount} /></button>
           <button className={activeTab === "in" ? "tab-button active" : "tab-button"} type="button" onClick={() => setActiveTab("in")}><LabelWithBadge label="In" count={inboundTotalPendingCount} /></button>
@@ -1587,7 +1587,7 @@ export function WarehouseOperationsViewV2({
         </div> : null}
       </> : null}
       {(screen === "full" ? activeTab === "out" : screen === "out") ? <>
-        <Panel title="Dispatches" eyebrow="Outgoing orders">
+        {!billFocus&&<Panel title="Dispatches" eyebrow="Outgoing orders">
           <div className="segmented-tabs">
             {canManageWarehouseChecks ? <button className={outboundStep === "check" ? "tab-button active" : "tab-button"} type="button" onClick={() => setOutboundStep("check")}><LabelWithBadge label="Check goods" count={outboundCheckPendingCount} /></button> : null}
             {canManageWarehouseChecks ? <button className={outboundStep === "self" ? "tab-button active" : "tab-button"} type="button" onClick={() => setOutboundStep("self")}><LabelWithBadge label="Customer pickup" count={selfCollectionPendingCount} /></button> : null}
@@ -1596,7 +1596,7 @@ export function WarehouseOperationsViewV2({
             <button className={outboundStep === "planned" ? "tab-button active" : "tab-button"} type="button" onClick={() => setOutboundStep("planned")}><LabelWithBadge label={canManageDeliveryTagging ? (canManageWarehouseChecks ? "5. Planned" : "3. Planned") : "3. Planned"} count={outboundPlannedPendingCount} /></button>
             <button className={outboundStep === "completed" ? "tab-button active" : "tab-button"} type="button" onClick={() => setOutboundStep("completed")}><LabelWithBadge label={canManageDeliveryTagging ? (canManageWarehouseChecks ? "6. Completed" : "4. Completed") : "4. Completed"} count={outboundCompletedCount} /></button>
           </div>
-        </Panel>
+        </Panel>}
         {outboundStep === "completed" ? <>
           <div className="payment-card-actions">
             <button className="ghost-button" type="button" onClick={() => downloadReportCsv(outboundExportPrefix, outboundExportHeaders, outboundExportRowsData(), activeInboundRange.fromDate, activeInboundRange.toDate)}>Download CSV</button>
