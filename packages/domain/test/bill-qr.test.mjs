@@ -70,3 +70,13 @@ test('module preference never strands a combined-role ID after delivery or wareh
  assert.equal(resolveBillQr(delivered,actor('Out Delivery'),'CurrentDelivery').state,'done');
  assert.notEqual(resolveBillQr({...delivered,collectors:['other']},combined,'CurrentDelivery').state,'action');
 });
+
+test('completed role work explains the next responsible role and task, with DCO and dispatch still stage-specific',()=>{
+ const ready={warehouseReady:true,dockets:true};assert.equal(scan('Warehouse Manager',ready).action.step,'bundle');assert.match(scan('Warehouse Manager',ready).nextInstruction,/create the DCO/);
+ const handover=scan('Warehouse Manager',{warehouseDone:true,tasks:[{id:'T',assignedTo:'staff',status:'Planned',cashDue:false}]});assert.equal(handover.action.step,'planned');assert.match(handover.nextInstruction,/Warehouse.*physical handover/);
+ const delivered={warehouseDone:true,deliveryDone:true};const wh=scan('Warehouse Manager',{warehouseDone:true});assert.equal(wh.state,'done');assert.match(wh.nextInstruction,/Assigned delivery staff.*deliver/);
+ const delivery=scan('Out Delivery',{...delivered,tasks:[{id:'T',assignedTo:'staff',status:'Delivered',cashDue:false}]});assert.equal(delivery.state,'done');assert.match(delivery.nextInstruction,/collection staff.*remaining payment/);
+ assert.match(scan('Warehouse Manager',{...delivered,unverified:1}).nextInstruction,/Accounts.*verification/);
+ assert.match(scan('Accounts',{...delivered,due:0}).nextInstruction,/No further action/);
+ assert.match(scan('Accounts',{cancelled:true}).nextInstruction,/cancelled/);
+});
