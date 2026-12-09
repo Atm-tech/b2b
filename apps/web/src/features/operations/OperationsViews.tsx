@@ -1,3 +1,4 @@
+import {WorkPage} from '../../components/WorkPage';
 import {WarehouseHandover} from './WarehouseHandover';
 import {useBillQueueRange} from './useBillQueueRange';
 import {useScannedBillIds} from '../../components/BillActionScope';
@@ -333,6 +334,7 @@ export function WarehouseOperationsViewV2({
     consignmentDraft: { docketIds: [] as string[], warehouseId: "", assignedTo: ["out"] as string[] }
   });
   const [activeTab, setActiveTab] = useState<"home" | "in" | "out">(persisted.activeTab || (screen === "in" ? "in" : screen === "out" ? "out" : "home"));
+  const [stagePage,setStagePage]=useState(false);
   const [expandedReceive, setExpandedReceive] = useState<Record<string, boolean>>({});
   const [expandedReceiveVendor, setExpandedReceiveVendor] = useState<Record<string, boolean>>({});
   const [expandedReceiveDocketSummary, setExpandedReceiveDocketSummary] = useState<Record<string, boolean>>({});
@@ -371,6 +373,7 @@ export function WarehouseOperationsViewV2({
           ? "planned"
           : "check"
   ));
+  useEffect(()=>{setStagePage(['bundle','tag'].includes(outboundStep));},[outboundStep]);
   useEffect(()=>{if(!billFocus)return;setActiveTab(billFocus.side==='Purchase'?'in':'out');if(billFocus.side==='Purchase'&&['pickup','dealer','receive','planned','completed'].includes(billFocus.step||''))setInboundStep(billFocus.step as typeof inboundStep);if(billFocus.side==='Sales'&&['check','self','tag','bundle','planned','completed'].includes(billFocus.step||''))setOutboundStep(billFocus.step as typeof outboundStep);setExpandedReceive(v=>({...v,[billFocus.id]:true}));setExpandedSend(v=>({...v,[billFocus.id]:true}));const tasks=snapshot.deliveryTasks.filter(t=>t.side===billFocus.side&&[t.linkedOrderId,...t.linkedOrderIds||[]].includes(billFocus.id));const taskIds=Object.fromEntries(tasks.map(t=>[t.id,true]));const stops=Object.fromEntries(tasks.map(t=>[t.id+':'+billFocus.id,true]));setExpandedReceive(v=>({...v,...taskIds}));setExpandedSend(v=>({...v,...taskIds}));setExpandedSendStop(v=>({...v,...stops}));setExpandedReceiveVendor(v=>({...v,...stops}));setCommandOrderId('');setWarehouseCommand('');},[billFocus?.id,billFocus?.side,billFocus?.step]);
 
   const [incomingDrafts, setIncomingDrafts] = useState<Record<string, { actualMrp?:string;receivedQuantity: string; actualWeightKg: string; containerWeightKg: string; weighingProofName: string; cashProofName: string; note: string }>>({});
@@ -1334,10 +1337,10 @@ export function WarehouseOperationsViewV2({
     </Panel>;
   }
 
-  return (
+  const content = (
     <section className="dashboard-grid warehouse-ops">
-      {!billFocus&&billQueueControls}
-      {canManageWarehouseChecks && !billFocus ? <details className="operations-other-tools"><summary>Find by PO / SO number</summary><Panel title="Warehouse command" eyebrow="Type IN or OUT, then the last 4 digits of PO / SO">
+      {!billFocus&&!stagePage&&billQueueControls}
+      {canManageWarehouseChecks && !billFocus && !stagePage ? <details className="operations-other-tools"><summary>Find by PO / SO number</summary><Panel title="Warehouse command" eyebrow="Type IN or OUT, then the last 4 digits of PO / SO">
         <form className="form-grid" onSubmit={(event) => {
           event.preventDefault();
           const command = warehouseCommand.trim().toLowerCase();
@@ -1369,7 +1372,7 @@ export function WarehouseOperationsViewV2({
           }}><strong><CopyOrderReference value={group.id} showButton={false}/></strong><PendingAge since={group.lines.map(line=>line.createdAt).sort(oldestFirst)[0]} now={now}/><p>{activeTab === "in" ? `${(first as PurchaseOrder).supplierName} · ${group.lines.length} product(s)` : `${(first as SalesOrder).shopName} · ${group.lines.length} product(s)`}</p></button>;
         })}</div> : null}
       </Panel></details> : null}
-      {screen === "full" && !billFocus ? <Panel title={canManageWarehouseChecks ? "Warehouse" : "Delivery Manager"} eyebrow="Home / In / Out">
+      {screen === "full" && !billFocus && !stagePage ? <Panel title={canManageWarehouseChecks ? "Warehouse" : "Delivery Manager"} eyebrow="Home / In / Out">
         <div className="segmented-tabs">
           <button className={activeTab === "home" ? "tab-button active" : "tab-button"} type="button" onClick={() => setActiveTab("home")}><LabelWithBadge label="Home" count={inboundTotalPendingCount + outboundTotalPendingCount} /></button>
           <button className={activeTab === "in" ? "tab-button active" : "tab-button"} type="button" onClick={() => setActiveTab("in")}><LabelWithBadge label="In" count={inboundTotalPendingCount} /></button>
@@ -1505,7 +1508,7 @@ export function WarehouseOperationsViewV2({
         </Panel></> : inboundStep === "dealer" ? <>
             <Panel title="Dealer Delivery Receipts" eyebrow="Receive direct vendor drops">
               <div className="warehouse-order-list">
-                {directReceiveGroups.length === 0 ? <div className="empty-card">No dealer-delivery receipts pending.</div> : <PaginatedList resetKey={warehousePageKey} key="directReceiveGroups" items={directReceiveGroups} getKey={group=>group.id} renderItem={group=><WorkflowItem kind="warehouse-po" id={group.id} label={group.lines[0]?.supplierName}>{renderReceiveGroup(group, false)}</WorkflowItem>}/>}
+                {directReceiveGroups.length === 0 ? <div className="empty-card">No dealer-delivery receipts pending.</div> : <PaginatedList resetKey={warehousePageKey} key="directReceiveGroups" items={directReceiveGroups} getKey={group=>group.id} renderItem={group=><WorkflowItem workPage onOpenWork={()=>setExpandedReceive(v=>({...v,[group.id]:true}))} kind="warehouse-po" id={group.id} label={group.lines[0]?.supplierName}>{renderReceiveGroup(group, false)}</WorkflowItem>}/>}
               </div>
             </Panel>
             <div className="payment-card-actions">
@@ -1518,7 +1521,7 @@ export function WarehouseOperationsViewV2({
             <Panel title="Pickup Receipts" eyebrow="Receive tagged self-collection loads">
               <div className="warehouse-order-list">
                 {receivingInboundDockets.length === 0 ? <div className="empty-card">No pickup receipts pending.</div> : <>
-                  {<PaginatedList resetKey={warehousePageKey} key="receivingInboundDockets" items={receivingInboundDockets} getKey={item=>item.task.id} renderItem={item=><WorkflowItem kind="warehouse-dco" id={item.task.id}><PendingAge since={taskSince(item.task)} now={now}/>{renderReceiveTaskDocket(item.task, false)}</WorkflowItem>}/>}
+                  {<PaginatedList resetKey={warehousePageKey} key="receivingInboundDockets" items={receivingInboundDockets} getKey={item=>item.task.id} renderItem={item=><WorkflowItem workPage onOpenWork={()=>{setExpandedReceive(v=>({...v,[item.task.id]:true}));setExpandedReceiveVendor(v=>({...v,...Object.fromEntries(item.task.routeStops.map(stop=>[item.task.id+':'+stop.orderId,true]))}));setExpandedSend(v=>({...v,[item.task.id]:true}));setExpandedSendStop(v=>({...v,...Object.fromEntries(item.task.routeStops.map(stop=>[item.task.id+':'+stop.orderId,true]))}));}} kind="warehouse-dco" id={item.task.id}><PendingAge since={taskSince(item.task)} now={now}/>{renderReceiveTaskDocket(item.task, false)}</WorkflowItem>}/>}
                 </>}
               </div>
             </Panel>
@@ -1529,7 +1532,7 @@ export function WarehouseOperationsViewV2({
             </div>
           </> : inboundStep === "planned" ? <><Panel title="Planned Inbound Dockets" eyebrow="Awaiting delivery start">
             <div className="warehouse-order-list">
-              {plannedInboundDockets.length === 0 ? <div className="empty-card">No planned inbound dockets.</div> : <PaginatedList resetKey={warehousePageKey} key="plannedInboundDockets" items={plannedInboundDockets} getKey={item=>item.task.id} renderItem={item=><WorkflowItem kind="warehouse-dco" id={item.task.id}><PendingAge since={taskSince(item.task)} now={now}/>{renderReceiveTaskDocket(item.task, false)}</WorkflowItem>}/>}
+              {plannedInboundDockets.length === 0 ? <div className="empty-card">No planned inbound dockets.</div> : <PaginatedList resetKey={warehousePageKey} key="plannedInboundDockets" items={plannedInboundDockets} getKey={item=>item.task.id} renderItem={item=><WorkflowItem workPage onOpenWork={()=>{setExpandedReceive(v=>({...v,[item.task.id]:true}));setExpandedReceiveVendor(v=>({...v,...Object.fromEntries(item.task.routeStops.map(stop=>[item.task.id+':'+stop.orderId,true]))}));setExpandedSend(v=>({...v,[item.task.id]:true}));setExpandedSendStop(v=>({...v,...Object.fromEntries(item.task.routeStops.map(stop=>[item.task.id+':'+stop.orderId,true]))}));}} kind="warehouse-dco" id={item.task.id}><PendingAge since={taskSince(item.task)} now={now}/>{renderReceiveTaskDocket(item.task, false)}</WorkflowItem>}/>}
             </div>
             <div className="payment-card-actions top-gap">
               {canManageDeliveryTagging ? <button className="ghost-button" type="button" onClick={() => setInboundStep("pickup")}>Back to pickup</button> : null}
@@ -1587,7 +1590,7 @@ export function WarehouseOperationsViewV2({
         </div> : null}
       </> : null}
       {(screen === "full" ? activeTab === "out" : screen === "out") ? <>
-        {!billFocus&&<Panel title="Dispatches" eyebrow="Outgoing orders">
+        {!billFocus&&!stagePage&&<Panel title="Dispatches" eyebrow="Outgoing orders">
           <div className="segmented-tabs">
             {canManageWarehouseChecks ? <button className={outboundStep === "check" ? "tab-button active" : "tab-button"} type="button" onClick={() => setOutboundStep("check")}><LabelWithBadge label="Check goods" count={outboundCheckPendingCount} /></button> : null}
             {canManageWarehouseChecks ? <button className={outboundStep === "self" ? "tab-button active" : "tab-button"} type="button" onClick={() => setOutboundStep("self")}><LabelWithBadge label="Customer pickup" count={selfCollectionPendingCount} /></button> : null}
@@ -1613,8 +1616,8 @@ export function WarehouseOperationsViewV2({
           }) ? <p className="message success top-gap">Some customer payments are still pending, but outbound processing is allowed for now.</p> : null}
           <div className="warehouse-order-list">
             {activeOutboundDockets.length === 0 && directOutboundGroups.length === 0 ? <div className="empty-card">No outgoing orders pending.</div> : <>
-              {<PaginatedList resetKey={warehousePageKey} items={activeOutboundDockets} getKey={item=>item.task.id} renderItem={(item) => <WorkflowItem key={item.task.id} kind="warehouse-dco" id={item.task.id}><PendingAge since={taskSince(item.task)} now={now}/>{renderSendTaskDocket(item.task, "check-out")}</WorkflowItem>}/>}
-              {<PaginatedList resetKey={warehousePageKey} key="directOutboundGroups" items={directOutboundGroups} getKey={group=>group.id} renderItem={group=><WorkflowItem kind="warehouse-so" id={group.id} label={group.lines[0]?.shopName}>{renderOutgoingGroup(group, "check-out")}</WorkflowItem>}/>}
+              {<PaginatedList resetKey={warehousePageKey} items={activeOutboundDockets} getKey={item=>item.task.id} renderItem={(item) => <WorkflowItem workPage onOpenWork={()=>{setExpandedSend(v=>({...v,[item.task.id]:true}));setExpandedSendStop(v=>({...v,...Object.fromEntries(item.task.routeStops.map(stop=>[item.task.id+':'+stop.orderId,true]))}));}} key={item.task.id} kind="warehouse-dco" id={item.task.id}><PendingAge since={taskSince(item.task)} now={now}/>{renderSendTaskDocket(item.task, "check-out")}</WorkflowItem>}/>}
+              {<PaginatedList resetKey={warehousePageKey} key="directOutboundGroups" items={directOutboundGroups} getKey={group=>group.id} renderItem={group=><WorkflowItem workPage onOpenWork={()=>setExpandedSend(v=>({...v,[group.id]:true}))} kind="warehouse-so" id={group.id} label={group.lines[0]?.shopName}>{renderOutgoingGroup(group, "check-out")}</WorkflowItem>}/>}
             </>}
           </div>
           <div className="payment-card-actions top-gap">
@@ -1624,7 +1627,7 @@ export function WarehouseOperationsViewV2({
           </div>
         </Panel> : outboundStep === "self" ? <Panel title="Self Collection Handovers" eyebrow="Customer pickup from godown">
           <div className="warehouse-order-list">
-            {selfCollectionOutboundGroups.length === 0 ? <div className="empty-card">No self-collection handovers pending.</div> : <PaginatedList resetKey={warehousePageKey} key="selfCollectionOutboundGroups" items={selfCollectionOutboundGroups} getKey={group=>group.id} renderItem={group=><WorkflowItem kind="warehouse-so" id={group.id} label={group.lines[0]?.shopName}>{renderOutgoingGroup(group, "check-out")}</WorkflowItem>}/>}
+            {selfCollectionOutboundGroups.length === 0 ? <div className="empty-card">No self-collection handovers pending.</div> : <PaginatedList resetKey={warehousePageKey} key="selfCollectionOutboundGroups" items={selfCollectionOutboundGroups} getKey={group=>group.id} renderItem={group=><WorkflowItem workPage onOpenWork={()=>setExpandedSend(v=>({...v,[group.id]:true}))} kind="warehouse-so" id={group.id} label={group.lines[0]?.shopName}>{renderOutgoingGroup(group, "check-out")}</WorkflowItem>}/>}
           </div>
           <div className="payment-card-actions top-gap">
             {canManageWarehouseChecks ? <button className="ghost-button" type="button" onClick={() => setOutboundStep("check")}>Back to check</button> : null}
@@ -1740,7 +1743,7 @@ export function WarehouseOperationsViewV2({
               {plannedOutboundDockets.length === 0 ? <div className="empty-card">No outbound delivery tasks planned yet.</div> : <PaginatedList resetKey={warehousePageKey} items={plannedOutboundDockets} getKey={item=>item.task.id} renderItem={(item) => <label className="list-card big-checkbox" key={`planned-${item.task.id}`}>
                 <input type="checkbox" checked={selectedPlannedOutboundTaskIds.includes(item.task.id)} onChange={(e) => setSelectedPlannedOutboundTaskIds((current) => e.target.checked ? [...new Set([...current, item.task.id])] : current.filter((taskId) => taskId !== item.task.id))} />
                 <span />
-                <div className="wide-field"><WorkflowItem kind="warehouse-dco" id={item.task.id}><PendingAge since={taskSince(item.task)} now={now}/>{renderSendTaskDocket(item.task, "tag-out")}</WorkflowItem></div>
+                <div className="wide-field"><WorkflowItem workPage onOpenWork={()=>{setExpandedReceive(v=>({...v,[item.task.id]:true}));setExpandedReceiveVendor(v=>({...v,...Object.fromEntries(item.task.routeStops.map(stop=>[item.task.id+':'+stop.orderId,true]))}));setExpandedSend(v=>({...v,[item.task.id]:true}));setExpandedSendStop(v=>({...v,...Object.fromEntries(item.task.routeStops.map(stop=>[item.task.id+':'+stop.orderId,true]))}));}} kind="warehouse-dco" id={item.task.id}><PendingAge since={taskSince(item.task)} now={now}/>{renderSendTaskDocket(item.task, "tag-out")}</WorkflowItem></div>
               </label>}/>}
             </div>
             <div className="payment-card-actions top-gap">
@@ -1757,7 +1760,7 @@ export function WarehouseOperationsViewV2({
             <div className="warehouse-order-list">
               {completedOutboundDockets.length === 0 && completedDirectOutboundGroups.length === 0 ? <div className="empty-card">No completed outbound deliveries yet.</div> : <>
                 {<PaginatedList resetKey={warehousePageKey} items={completedOutboundDockets} getKey={item=>item.task.id} renderItem={(item) => renderSendTaskDocket(item.task, "check-out")}/>}
-                {<PaginatedList resetKey={warehousePageKey} key="completedDirectOutboundGroups" items={completedDirectOutboundGroups} getKey={group=>group.id} renderItem={group=><WorkflowItem kind="warehouse-so" id={group.id} label={group.lines[0]?.shopName}>{renderOutgoingGroup(group, "check-out")}</WorkflowItem>}/>}
+                {<PaginatedList resetKey={warehousePageKey} key="completedDirectOutboundGroups" items={completedDirectOutboundGroups} getKey={group=>group.id} renderItem={group=><WorkflowItem workPage onOpenWork={()=>setExpandedSend(v=>({...v,[group.id]:true}))} kind="warehouse-so" id={group.id} label={group.lines[0]?.shopName}>{renderOutgoingGroup(group, "check-out")}</WorkflowItem>}/>}
               </>}
             </div>
             <div className="payment-card-actions top-gap">
@@ -1768,6 +1771,7 @@ export function WarehouseOperationsViewV2({
           </Panel>}</> : null}
     </section>
   );
+  return stagePage?<WorkPage open title={outboundStep==='bundle'?'Create DCO':'Assign delivery agent'} reference={billFocus?.id||'Outbound dispatch'} onBack={()=>{setStagePage(false);setOutboundStep('check');window.dispatchEvent(new CustomEvent('bconnect-work-page-back'));}}>{content}</WorkPage>:content;
 }
 
 export function DeliveryJobsView({
@@ -1812,6 +1816,7 @@ export function DeliveryJobsView({
   const taskSince=(task:DeliveryTask)=>deliveryPendingSince(task,orderDates);
   const [drafts, setDrafts] = useState<Record<string, { routeHint: string; weightProofName: string; cashProofName: string; cashHandoverMarked: boolean; status: DeliveryTask["status"]; routeStops: DeliveryTask["routeStops"] }>>({});
   const [currentPosition, setCurrentPosition] = useState<{ latitude: number; longitude: number } | null>(null);
+  const [openedDeliveryTask,setOpenedDeliveryTask]=useState('');
   const [deliveryTab, setDeliveryTab] = useState<"current" | "new">(initialTab);
   const [startedStops, setStartedStops] = useState<Record<string, boolean>>({});
   const [collectionDrafts, setCollectionDrafts] = useState<Record<string, { mode: PaymentMode; amount: string; reference: string; proofName: string; denominations: Record<string, string> }>>({});
@@ -2329,8 +2334,8 @@ export function DeliveryJobsView({
         </div>
         <div className="stack-list payment-update-list">
           {deliveryTab === "current"
-            ? (currentAssignments.length > 0 ? <PaginatedList key="active" items={currentAssignments} getKey={task=>task.id} renderItem={task=><WorkflowItem kind="delivery-dco" id={task.id} label={task.to}><details className="operations-job" open={scannedIds.has(task.id)||undefined}><summary><div><strong>{task.id}</strong><small>{task.routeStops.find(stop=>!stop.delivered)?.supplierName||task.to}</small></div><PendingAge since={taskSince(task)} now={now}/><span>{taskDraft(task).status} / Open job</span></summary>{renderTask(task)}</details></WorkflowItem>}/> : <div className="empty-card">No current active delivery. Start from New Assignment.</div>)
-            : (newAssignments.length === 0 ? <div className="empty-card">No new assignments.</div> : <PaginatedList key="new" items={newAssignments} getKey={task=>task.id} renderItem={task=><WorkflowItem kind="delivery-dco" id={task.id} label={task.to}>{renderTask(task,true)}</WorkflowItem>}/>)}
+            ? (currentAssignments.length > 0 ? <PaginatedList key="active" items={currentAssignments} getKey={task=>task.id} renderItem={task=><WorkflowItem workPage onOpenWork={()=>setOpenedDeliveryTask(task.id)} kind="delivery-dco" id={task.id} label={task.to}><details className="operations-job" open={scannedIds.has(task.id)||openedDeliveryTask===task.id||undefined}><summary><div><strong>{task.id}</strong><small>{task.routeStops.find(stop=>!stop.delivered)?.supplierName||task.to}</small></div><PendingAge since={taskSince(task)} now={now}/><span>{taskDraft(task).status} / Open job</span></summary>{renderTask(task)}</details></WorkflowItem>}/> : <div className="empty-card">No current active delivery. Start from New Assignment.</div>)
+            : (newAssignments.length === 0 ? <div className="empty-card">No new assignments.</div> : <PaginatedList key="new" items={newAssignments} getKey={task=>task.id} renderItem={task=><WorkflowItem workPage onOpenWork={()=>setOpenedDeliveryTask(task.id)} kind="delivery-dco" id={task.id} label={task.to}>{renderTask(task,true)}</WorkflowItem>}/>)}
         </div>
       </Panel>
 

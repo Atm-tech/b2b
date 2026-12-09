@@ -335,3 +335,8 @@
 
 [data-bill-action-body],[data-bill-work-form]{scroll-margin-top:130px;outline:none}
 @media(max-width:600px){[data-bill-action-body],[data-bill-work-form]{scroll-margin-top:190px}.bill-action-banner{padding:10px 12px;gap:8px}.bill-action-banner>div{flex-basis:100%}.bill-action-banner .ghost-button{padding:8px 10px;font-size:12px}}
+
+.job-work-page-root{position:fixed;inset:0;z-index:12000;background:#f0f6f8;overflow:auto;overscroll-behavior:contain;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+.job-work-page{min-height:100%;outline:none;color:#173348}.job-work-page-header{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:20px;padding:16px 24px;border-bottom:1px solid #c9dedf;background:#fff}.job-work-page-header h1{font-size:24px;margin:3px 0}.job-work-page-header strong{font-size:13px;overflow-wrap:anywhere}.job-work-page-content{max-width:1240px;margin:auto;padding:20px 24px 48px}.job-work-page-content [data-bill-work-form]{scroll-margin-top:120px}.job-work-page-content .operations-job>summary{display:none}.job-work-page-content .warehouse-order-row{pointer-events:none}.job-work-page-header .ghost-button{flex-shrink:0}
+body.ana-session .job-work-page-root{background:#091b28}body.ana-session .job-work-page{color:#eaf4ff}body.ana-session .job-work-page-header{background:#132d3d;border-color:#315368}
+@media(max-width:600px){.job-work-page-header{padding:12px;gap:12px}.job-work-page-header h1{font-size:20px}.job-work-page-content{padding:12px 10px 36px}.job-work-page-header .ghost-button{padding:10px;font-size:12px}}

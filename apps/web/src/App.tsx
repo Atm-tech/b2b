@@ -293,6 +293,7 @@ function App() {
   const [billAutoOpen,setBillAutoOpen]=useState(false),[billFocus,setBillFocus]=useState<(BillQrResult&{openedView:ViewKey})|null>(null);
   const [orderStatusTarget, setOrderStatusTarget] = useState<OrderQrTarget | null>(null);
   useEffect(()=>{setBillFocus(null);setOrderStatusTarget(null);},[sessionToken]);
+  useEffect(()=>{const back=()=>setBillFocus(null);window.addEventListener('bconnect-work-page-back',back);return()=>window.removeEventListener('bconnect-work-page-back',back);},[]);
   const [pendingQrTarget, setPendingQrTarget] = useState<OrderQrTarget | null>(() => readOrderQrTargetFromLocation());
   const [purchaseCatalogSearchToken, setPurchaseCatalogSearchToken] = useState(0);
   const [salesCatalogSearchToken, setSalesCatalogSearchToken] = useState(0);

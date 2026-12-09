@@ -1,3 +1,4 @@
+import {WorkPage} from '../../components/WorkPage';
 import {useScannedBillIds,useScannedBillStep} from '../../components/BillActionScope';
 import {WorkspaceTabs} from "../../components/ui";
 import {PendingAge,usePendingClock} from "../../components/PendingAge";
@@ -558,7 +559,7 @@ export function SalesPaymentsView({
               <div className="payment-card-actions top-gap">
                 <button className="ghost-button" type="button" onClick={() => setExpandedOrderId((current) => current === group.id ? "" : group.id)}>{expanded ? "Hide collection" : "Collect / update"}</button>
               </div>
-              {expanded ? <form className="form-grid top-gap" onSubmit={async (event) => {
+              {expanded ? <WorkPage open title="Collect / update payment" reference={group.id} onBack={()=>{setExpandedOrderId('');window.dispatchEvent(new CustomEvent('bconnect-work-page-back'));}}><form className="form-grid top-gap" onSubmit={async (event) => {
                 event.preventDefault();
                 await onCreatePayment({
                   side: "Sales",
@@ -593,7 +594,7 @@ export function SalesPaymentsView({
                   {proofUrl ? <a className="ghost-button" href={proofUrl} target="_blank" rel="noreferrer">Show proof</a> : null}
                 </div>
                 {Number(draft.amount || 0) > 0 && Number(draft.amount || 0) < group.pendingAmount ? <p className="message success wide-field">This will settle the order partially. Remaining amount stays pending.</p> : null}
-              </form> : null}
+              </form></WorkPage> : null}
             </article>;
           }}/>}
         </div>
@@ -870,8 +871,11 @@ function sanitizeExcelPayeeName(value: string) {
   const [deliveryAssignments, setDeliveryAssignments] = useState<Record<string, string>>({});
   const [expandedAccountsOrder, setExpandedAccountsOrder] = useState("");
   const scannedIds=useScannedBillIds();
+  const [verificationWorkId,setVerificationWorkId]=useState('');
   const scannedOrder=[...purchaseOrderRows,...salesOrderRows].find(o=>scannedIds.has(o.id));
   const scannedStep=useScannedBillStep();
+  const scannedPayment=snapshot.payments.find(p=>scannedIds.has(p.linkedOrderId)&&!['Verified','Resolved'].includes(p.verificationStatus));
+  useEffect(()=>{if(scannedStep==='verify'&&scannedPayment)setVerificationWorkId(scannedPayment.id);},[scannedStep,scannedPayment?.id]);
   const scannedVerification=useRef<HTMLDivElement|null>(null);
   useEffect(()=>{if(scannedStep!=='verify'||!scannedOrder)return;const frame=requestAnimationFrame(()=>{scannedVerification.current?.scrollIntoView?.({block:'start'});scannedVerification.current?.focus({preventScroll:true});});return()=>cancelAnimationFrame(frame);},[scannedOrder?.id,scannedStep]);
   useEffect(()=>{if(!scannedOrder)return;if(scannedStep!=='verify')setCreateForm(v=>({...v,side:scannedOrder.side,linkedOrderId:scannedOrder.id,amount:String(scannedOrder.pendingAmount)}));setExpandedAccountsOrder(scannedOrder.side.toLowerCase()+'-'+scannedOrder.id);setOpenAccountsSections(v=>({...v,posting:scannedStep!=='verify',orders:scannedStep!=='verify',record:scannedStep!=='verify',pending:true}));},[scannedOrder?.id,scannedOrder?.side,scannedStep]);
@@ -1690,7 +1694,6 @@ function sanitizeExcelPayeeName(value: string) {
         {renderAccountsPaymentPreview()}
       </CollapsiblePanel>
       <CollapsiblePanel title="Pending Verification" eyebrow="Accounts must complete payment" open={openAccountsSections.pending} onToggle={() => toggleAccountsSection("pending")}>
-      {scannedStep==='verify'&&<div ref={scannedVerification} tabIndex={-1} aria-label="Scanned bill payment verification"/>}
 
         <div className="stack-list payment-update-list">
           {pending.length === 0 ? <div className="empty-card">No pending payments.</div> : <PaginatedList items={pending} getKey={payment=>payment.id} renderItem={(payment) => {
@@ -1709,6 +1712,10 @@ function sanitizeExcelPayeeName(value: string) {
                 </div>
                 <span className={`status-pill ${payment.verificationStatus === "Rejected" || payment.verificationStatus === "Disputed" ? "status-rejected" : "status-pending"}`}>{payment.verificationStatus}</span>
               </div>
+              <button type="button" className="primary-button" onClick={()=>setVerificationWorkId(payment.id)}>Verify payment</button>
+              <WorkPage open={verificationWorkId===payment.id} title="Payment verification" reference={payment.linkedOrderId+' / '+payment.id} onBack={()=>{setVerificationWorkId('');window.dispatchEvent(new CustomEvent('bconnect-work-page-back'));}}>
+      {scannedStep==='verify'&&<div ref={scannedVerification} tabIndex={-1} aria-label="Scanned bill payment verification"/>}
+              <p>{payment.side} / {payment.linkedOrderId} / {orderName}</p>
               <div className="payment-meta-grid">
                 <div><span className="small-label">Amount</span><strong>{payment.amount}</strong></div>
                 <div><span className="small-label">Mode</span><strong>{payment.mode}</strong></div>
@@ -1741,6 +1748,7 @@ function sanitizeExcelPayeeName(value: string) {
                 </div>
               </div> : null}
               {warehouseCashOnDelivery ? <p className="message success top-gap">Vendor delivers to warehouse. Accounts should wait for warehouse cash proof and warehouse confirmation. No cash-to-delivery handoff is needed here.</p> : null}
+              </WorkPage>
             </article>;
           }}/>}
         </div>
