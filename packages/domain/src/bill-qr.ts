@@ -53,8 +53,8 @@ function resolveBillQrForRoles(f:BillQrFacts,u:Pick<AppUser,'id'|'username'|'rol
  if(has('Accounts')||admin){
   if(f.workspace==='new'&&!f.warehouseDone&&!f.billingDue&&!f.unverified&&f.due<=0.01)return wait('Wait for a confirmed receipt / dispatch before billing this order.');
   if(f.billingDue)return act('Next: bill confirmed stock movements.',f.workspace==='new'?'Billing':'Payments');
-  if(f.unverified)return act('Next: verify the submitted payment proof.','Payments');
-  if(!financeDone){if(!paymentReady)return wait('Wait for the required physical milestone before settling this bill.');return act('Next: reconcile the remaining bill payment.','Payments');}
+  if(f.unverified)return act('Next: verify the submitted payment proof.','Payments','verify');
+  if(!financeDone){if(!paymentReady)return wait('Wait for the required physical milestone before settling this bill.');return act('Next: reconcile the remaining bill payment.','Payments','reconcile');}
   return done('Already done: payment is reconciled. Current milestone: '+milestone+'.');
  }
  if(has('Collection Agent')){
@@ -62,7 +62,7 @@ function resolveBillQrForRoles(f:BillQrFacts,u:Pick<AppUser,'id'|'username'|'rol
   if(financeDone)return done('Already done: this bill is paid and reconciled.');
   if(f.unverified)return wait('Already submitted: wait for Accounts to verify the payment.');
   if(!paymentReady)return wait('Wait for delivery / handover before collecting this bill.');
-  return act('Next: record collection against this bill.','Payments');
+  return act('Next: record collection against this bill.','Payments','collect');
  }
  if(has('Sales','Purchaser'))return f.ownerId===u.id||u.username.toLowerCase()==='sm'?done('Already done: order booking is complete. Current milestone: '+milestone+'.'):wait('Wait: this bill belongs to another booking ID.');
  return wait('Wait: your role has no actionable step at this milestone.');
@@ -83,5 +83,9 @@ export function resolveBillQr(f:BillQrFacts,u:Pick<AppUser,'id'|'username'|'role
  const roles=[u.role,...u.roles||[]],admin=roles.includes('Admin');
  const requested=(!module?[]:(['Receipts','Dispatch','WarehouseDispatch'].includes(module)?['Warehouse Manager']:['Delivery'].includes(module)?['Delivery Manager']:['CurrentDelivery','NewAssignment'].includes(module)?['Delivery','In Delivery','Out Delivery']:['Payments','Billing'].includes(module)?['Accounts','Collection Agent']:[]));
  const available=(requested||[])?.filter(r=>roles.includes(r as AppUser['role'])||admin&&['Warehouse Manager','Delivery Manager','Accounts'].includes(r));
- return resolveBillQrForRoles(f,available?.length?{...u,role:available[0] as AppUser['role'],roles:available as AppUser['role'][]}:u);
+ const full=resolveBillQrForRoles(f,u);
+ if(!available?.length)return full;
+ const contextual=resolveBillQrForRoles(f,{...u,role:available[0] as AppUser['role'],roles:available as AppUser['role'][]});
+ // The module is a preference, not a restriction on this authenticated ID's next job.
+ return contextual.state==='action'?contextual:full.state==='action'?full:contextual;
 }

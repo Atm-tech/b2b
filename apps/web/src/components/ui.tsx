@@ -1,5 +1,5 @@
 import { PaginatedTable } from "./PaginatedTable";
-import { Children, Fragment, cloneElement, isValidElement, useId, useMemo, useState } from "react";
+import { Children, Fragment, cloneElement, isValidElement, useId, useMemo, useState, useEffect } from "react";
 import type { ReactNode } from "react";
 
 export function PendingBadge({ count }: { count: number }) {
@@ -64,7 +64,7 @@ export function TwoCol({ left, right }: { left: ReactNode; right: ReactNode }) {
 }
 
 /** Keep each workspace on one task, while retaining drafts in inactive sections. */
-export function WorkspaceTabs({ children }: { children: ReactNode }) {
+export function WorkspaceTabs({ children, focusTitle, focusKey }: { children: ReactNode; focusTitle?:string; focusKey?:string }) {
   const id=useId();
   const flatten=(nodes:ReactNode,prefix=''):ReactNode[]=>Children.toArray(nodes).flatMap((node,index)=>{
     if(!isValidElement<{children?:ReactNode}>(node))return [node];
@@ -77,6 +77,7 @@ export function WorkspaceTabs({ children }: { children: ReactNode }) {
   const keyFor=(node:ReactNode,index:number)=>isValidElement<SectionProps>(node)?String(node.key??node.props.title??index):String(index);
   const [selected,setSelected]=useState<string|null>(null);
   const [visited,setVisited]=useState<Set<string>>(()=>new Set());
+  useEffect(()=>{if(!focusTitle)return;const index=sections.findIndex(node=>isValidElement<SectionProps>(node)&&node.props.title===focusTitle);if(index>=0)setSelected(keyFor(sections[index],index));},[focusTitle,focusKey]);
   const active=sections.findIndex((node,index)=>keyFor(node,index)===selected);
   const current=active<0?0:active;
   const choose=(index:number)=>{setVisited(old=>new Set([...old,keyFor(sections[current],current),keyFor(sections[index],index)]));setSelected(keyFor(sections[index],index));};

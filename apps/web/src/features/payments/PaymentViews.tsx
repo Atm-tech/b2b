@@ -1,4 +1,4 @@
-import {useScannedBillIds} from '../../components/BillActionScope';
+import {useScannedBillIds,useScannedBillStep} from '../../components/BillActionScope';
 import {WorkspaceTabs} from "../../components/ui";
 import {PendingAge,usePendingClock} from "../../components/PendingAge";
 import {oldestFirst} from "../../utils/pendingAge";
@@ -13,7 +13,7 @@ Counterparty,
 DeliveryTask,
 PaymentMode
 } from "@aapoorti-b2b/domain";
-import { useEffect,useState } from "react";
+import { useEffect,useRef,useState } from "react";
 import { CollapsiblePanel,DataTable,Panel,TwoCol } from "../../components/ui";
 import { downloadExcelWorkbook } from "../../utils/excel";
 
@@ -531,7 +531,7 @@ export function SalesPaymentsView({
   const filteredGroups = collectionGroups.filter((group) => group.searchText.includes(searchText.trim().toLowerCase()));
 
   return (
-    <WorkspaceTabs>
+    <WorkspaceTabs focusTitle={scannedSalesId?(scope==='all'?'Customer Collections':'My Customer Collections'):undefined} focusKey={scannedSalesId}>
       <Panel title={scope === "all" ? "Customer Collections" : "My Customer Collections"} eyebrow="Search and settle unpaid SOs">
         <div className="form-grid">
           <label className="wide-field">Search SO / customer<input value={searchText} onChange={(e) => setSearchText(e.target.value)} placeholder="SO number or customer name" /></label>
@@ -871,7 +871,10 @@ function sanitizeExcelPayeeName(value: string) {
   const [expandedAccountsOrder, setExpandedAccountsOrder] = useState("");
   const scannedIds=useScannedBillIds();
   const scannedOrder=[...purchaseOrderRows,...salesOrderRows].find(o=>scannedIds.has(o.id));
-  useEffect(()=>{if(!scannedOrder)return;setExpandedAccountsOrder(scannedOrder.side.toLowerCase()+'-'+scannedOrder.id);setOpenAccountsSections(v=>({...v,posting:true,orders:true,record:true,pending:true}));},[scannedOrder?.id,scannedOrder?.side]);
+  const scannedStep=useScannedBillStep();
+  const scannedVerification=useRef<HTMLDivElement|null>(null);
+  useEffect(()=>{if(scannedStep!=='verify'||!scannedOrder)return;const frame=requestAnimationFrame(()=>{scannedVerification.current?.scrollIntoView?.({block:'start'});scannedVerification.current?.focus({preventScroll:true});});return()=>cancelAnimationFrame(frame);},[scannedOrder?.id,scannedStep]);
+  useEffect(()=>{if(!scannedOrder)return;if(scannedStep!=='verify')setCreateForm(v=>({...v,side:scannedOrder.side,linkedOrderId:scannedOrder.id,amount:String(scannedOrder.pendingAmount)}));setExpandedAccountsOrder(scannedOrder.side.toLowerCase()+'-'+scannedOrder.id);setOpenAccountsSections(v=>({...v,posting:scannedStep!=='verify',orders:scannedStep!=='verify',record:scannedStep!=='verify',pending:true}));},[scannedOrder?.id,scannedOrder?.side,scannedStep]);
   const [advanceSearch, setAdvanceSearch] = useState("");
   const [advanceMakerError, setAdvanceMakerError] = useFeedbackState("error");
   const [advanceMakerSupplierFix, setAdvanceMakerSupplierFix] = useState<null | { supplierId: string; supplierName: string; message: string }>(null);
@@ -1364,7 +1367,7 @@ function sanitizeExcelPayeeName(value: string) {
   }
 
   return (
-    <WorkspaceTabs>
+    <WorkspaceTabs focusTitle={scannedOrder?(scannedStep==='verify'?'Pending Verification':'Record Payment'):undefined} focusKey={scannedOrder?.id}>
       <CollapsiblePanel title="Accounts Queue" eyebrow="Pending vs completed" open={openAccountsSections.queue} onToggle={() => toggleAccountsSection("queue")}>
         <div className="simple-summary payment-summary-grid">
           <div className="list-card"><div><strong>{purchaseOrderRows.filter((item) => item.pendingAmount > 0).length}</strong><p>Purchase pending</p></div></div>
@@ -1687,6 +1690,8 @@ function sanitizeExcelPayeeName(value: string) {
         {renderAccountsPaymentPreview()}
       </CollapsiblePanel>
       <CollapsiblePanel title="Pending Verification" eyebrow="Accounts must complete payment" open={openAccountsSections.pending} onToggle={() => toggleAccountsSection("pending")}>
+      {scannedStep==='verify'&&<div ref={scannedVerification} tabIndex={-1} aria-label="Scanned bill payment verification"/>}
+
         <div className="stack-list payment-update-list">
           {pending.length === 0 ? <div className="empty-card">No pending payments.</div> : <PaginatedList items={pending} getKey={payment=>payment.id} renderItem={(payment) => {
             const orderName = payment.side === "Purchase"

@@ -61,3 +61,12 @@ test('warehouse scan opens picking, DCO creation and planned handover at the exa
 test('New DCO records actual physical dispatch before warehouse handover and does not repeat dispatch after it',()=>{const f={workspace:'new',warehouseReady:true,dockets:true,consignment:true,tasks:[{id:'T',assignedTo:'staff',status:'Planned',cashDue:false}]};assert.equal(scan('Warehouse Manager',f).action.step,'physical');assert.equal(scan('Warehouse Manager',{...f,warehouseDone:true}).action.step,'planned');assert.equal(scan('Warehouse Manager',{...f,warehouseDone:true,tasks:[{...f.tasks[0],status:'Handed Over'}]}).state,'done');});
 
 test('same-DCO guidance opens the next un-dispatched bill and respects another warehouse owner',()=>{const f={workspace:'new',warehouseDone:true,dockets:true,consignment:true,routePendingOrders:[{orderId:'SO2-NEXT',createdAt:'2026-12-08T08:00:00Z'}],tasks:[{id:'T',assignedTo:'staff',status:'Planned',cashDue:false}]};const r=scan('Warehouse Manager',f);assert.equal(r.target.orderId,'SO2-NEXT');assert.equal(r.action.step,'physical');assert.equal(scan('Warehouse Manager',{...f,routePendingOrders:[{...f.routePendingOrders[0],claimedBy:3}]}).state,'wait');});
+
+test('module preference never strands a combined-role ID after delivery or warehouse work',()=>{
+ const delivered={...base,warehouseDone:true,deliveryDone:true,collectors:['staff'],tasks:[{id:'T',assignedTo:'staff',status:'Delivered',cashDue:false}]};
+ const combined=actor('Out Delivery',['Collection Agent']);
+ for(const module of ['CurrentDelivery','NewAssignment','WarehouseDispatch','Overview']){const r=resolveBillQr(delivered,combined,module);assert.equal(r.state,'action');assert.deepEqual(r.action,{view:'Payments',step:'collect'});}
+ const accounts=actor('Warehouse Manager',['Accounts']);assert.equal(resolveBillQr({...delivered,unverified:1},accounts,'WarehouseDispatch').action.step,'verify');
+ assert.equal(resolveBillQr(delivered,actor('Out Delivery'),'CurrentDelivery').state,'done');
+ assert.notEqual(resolveBillQr({...delivered,collectors:['other']},combined,'CurrentDelivery').state,'action');
+});

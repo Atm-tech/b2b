@@ -1992,7 +1992,7 @@ export function DeliveryJobsView({
     const weightUrl = draft.weightProofName ? `${API_BASE}/uploads/delivery-proofs/${draft.weightProofName}` : "";
     const cashUrl = draft.cashProofName ? `${API_BASE}/uploads/delivery-proofs/${draft.cashProofName}` : "";
     const routeMapUrl = mapsDirectionsUrl([...(draft.routeStops || []).map((stop) => liveStopLocation(stop)), task.to]);
-    const nextStop = draft.routeStops.find((stop) => !stop.picked) || draft.routeStops[0];
+    const nextStop = draft.routeStops.find(stop => scannedIds.has(stop.orderId) && !stop.picked && !stop.delivered) || draft.routeStops.find((stop) => !stop.picked) || draft.routeStops[0];
     const allPicked = draft.routeStops.every((stop) => stop.picked);
     const warehouseReached = outboundWarehouseReached(task, draft);
     const completedStops = draft.routeStops.filter((stop) => stop.picked);
@@ -2004,7 +2004,7 @@ export function DeliveryJobsView({
     const startKey = nextStop ? `${task.id}-${nextStop.orderId}-started` : "";
     const itemCheckState = nextStop ? drafts[itemCheckKey as keyof typeof drafts] : undefined;
     const checkedItems = Array.isArray(itemCheckState) ? itemCheckState as unknown as boolean[] : itemChecks.map(() => false);
-    const currentStopStarted = startKey ? Boolean(startedStops[startKey]) : false;
+    const currentStopStarted = startKey ? Boolean(startedStops[startKey]) || Boolean(nextStop && scannedIds.has(nextStop.orderId)) : false;
 
     function setCheckedItems(values: boolean[]) {
       setDrafts((current) => ({ ...current, [itemCheckKey]: values as unknown as { routeHint: string; weightProofName: string; cashProofName: string; cashHandoverMarked: boolean; status: DeliveryTask["status"]; routeStops: DeliveryTask["routeStops"] } }));
@@ -2103,11 +2103,11 @@ export function DeliveryJobsView({
                   <div><span className="small-label">SO</span><strong>{stop.orderId}</strong></div>
                   <div><span className="small-label">Approx km</span><strong>{approxDistanceKmFromCurrent(stop)?.toFixed(1) || "Pending"}</strong></div>
                   <div><span className="small-label">Contact</span><strong>{liveStopContact(stop)}</strong></div>
-                  <div><span className="small-label">Selected</span><strong>{index === 0 ? "Yes" : "No"}</strong></div>
+                  <div><span className="small-label">Selected</span><strong>{stop.orderId === nextStop?.orderId ? "Yes" : "No"}</strong></div>
                 </div>
                 <p>{stop.productSummary}</p>
               </div>
-              {index !== 0 ? <div className="payment-card-actions top-gap"><button className="ghost-button" type="button" onClick={() => moveStopToFront(task.id, task, stop.orderId)}>{task.side === "Sales" ? "Choose this customer first" : "Choose this vendor first"}</button></div> : null}
+              {stop.orderId !== nextStop?.orderId ? <div className="payment-card-actions top-gap"><button className="ghost-button" type="button" onClick={() => moveStopToFront(task.id, task, stop.orderId)}>{task.side === "Sales" ? "Choose this customer first" : "Choose this vendor first"}</button></div> : null}
             </article>)}
           </div>
           {!currentStopStarted ? <div className="payment-card-actions top-gap">

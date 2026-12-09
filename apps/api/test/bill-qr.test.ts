@@ -18,3 +18,10 @@ test('supplier handover unlocks GRC before the warehouse closes the pickup task'
  const state={orders:[{id:'PO2-1',side:'Purchase',createdBy:1,createdAt:'2026-12-08T08:00:00Z',lines:[{id:'LINE',quantity:2,cancelled:0,fulfilled:0,rate:10,gstRate:0}],details:{deliveryMode:'Self Collection'}}],movements:[],bills:[],payments:[],shortages:[],deliveryTasks:[{id:'T',side:'Purchase',linkedOrderId:'PO2-1',linkedOrderIds:[],status:'Handed Over',assignedTo:'staff'}]};
  const f=await billQrFacts({query:async()=>({rows:[{warehouse_id:'W',state}]})},{side:'Purchase',orderId:'PO2-1'});assert.equal(f?.warehouseDone,false);assert.equal(f?.deliveryDone,true);
 });
+
+test('Old multi-stop route resolves this delivered bill independently of the other pending stops',async()=>{
+ const task={id:'T',assigned_to:'staff',status:'In Transit',route_json:[{orderId:'C1',picked:true},{orderId:'C2',picked:false}]};
+ const db={query:async(sql:string)=>({rows:sql.includes('FROM delivery_tasks')?[task]:sql.includes('FROM sales_orders')?[{...order,status:'Out for Delivery'}]:sql.includes('FROM ledger_entries')?[{linked_order_id:'C1',pending_amount:100}]:sql.includes('FROM sales_collection_assignments')?[{collector_username:'staff'}]:[]})};
+ const f=await billQrFacts(db,{side:'Sales',orderId:'C1'});assert.equal(f?.deliveryDone,true);assert.equal(f?.warehouseDone,true);
+ task.route_json[0].picked=false;assert.equal((await billQrFacts(db,{side:'Sales',orderId:'C1'}))?.deliveryDone,false);
+});
