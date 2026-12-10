@@ -1707,7 +1707,7 @@ function App() {
               onEditorDirtyChange={setPurchaseEditorDirty}
             />
           </>) : null}
-          {activeView === "Purchases" ? ((isDataAnalyst || isAccountsUser) ? <AnalystPurchaseView visual={isDataAnalyst} snapshot={actionSnapshot} orders={purchaseOrdersView} onLoadDateRange={(range) => void refresh(currentUser, range)} /> : <PurchaserPurchaseSummary snapshot={actionSnapshot} currentUser={currentUser} orders={purchaseOrdersView.filter((order) => isAdminUser || order.purchaserId === currentUser.id || order.purchaserName === currentUser.fullName)} onUpdatePo={(orderId) => { setPurchaseEditorDirty(false); setPurchaseUpdateOrderId(orderId); setActiveView("Purchase"); }} onOpenStatus={(target) => openOrderStatus(target)} onLoadDateRange={(range) => void refresh(currentUser, range)} />) : null}
+          {activeView === "Purchases" ? ((isDataAnalyst || isAccountsUser) ? <AnalystPurchaseView visual={isDataAnalyst} snapshot={actionSnapshot} orders={purchaseOrdersView} onLoadDateRange={(range) => void refresh(currentUser, range)} /> : <PurchaserPurchaseSummary bulkCloseToken={sessionToken} snapshot={actionSnapshot} currentUser={currentUser} orders={purchaseOrdersView.filter((order) => isAdminUser || order.purchaserId === currentUser.id || order.purchaserName === currentUser.fullName)} onUpdatePo={(orderId) => { setPurchaseEditorDirty(false); setPurchaseUpdateOrderId(orderId); setActiveView("Purchase"); }} onOpenStatus={(target) => openOrderStatus(target)} onLoadDateRange={(range) => void refresh(currentUser, range)} />) : null}
           {activeView === "PurchaseReturns" ? <ReturnsWorkspace
             side="Purchase"
             snapshot={actionSnapshot}
