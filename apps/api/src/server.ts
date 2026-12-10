@@ -681,7 +681,7 @@ app.post("/purchase-orders/cart", async (req, res) => wrap(res, async () => {
 }));
 
 app.post("/purchase-orders/bulk-close", async (req, res) => wrap(res, async () => {
-  const user = await requireRole(req, ["Purchaser", "Admin"]);
+  const user = await requireRole(req, ["Purchaser", "Admin", "Warehouse Manager"]);
   const supplierId = requiredString(req.body?.supplierId, "Supplier");
   const fromDate = requiredString(req.body?.fromDate, "From date");
   const toDate = requiredString(req.body?.toDate, "To date");
@@ -1108,7 +1108,7 @@ app.post("/purchase-orders/sic-preview", async (req, res) => wrap(res, async () 
 }));
 
 app.post("/sales-orders/document-preview/:kind", async (req, res) => wrap(res, async () => {
-  const user = await requireRole(req, ["Admin", "Sales"]);
+  const user = await requireRole(req, ["Admin", "Sales", "Warehouse Manager"]);
   const kind = req.params.kind;
   if (kind !== "sic" && kind !== "invoice") throw new Error("Choose SIC or Sales Invoice.");
   await new Promise<void>((resolve, reject) => sicUpload(req, res, error => error ? reject(error) : resolve()));
@@ -1117,8 +1117,11 @@ app.post("/sales-orders/document-preview/:kind", async (req, res) => wrap(res, a
   const document = kind === "invoice" ? await readGenesisSalesInvoice(bytes) : await readGenesisTransferOut(bytes);
   const partyName = "customer" in document ? document.customer : document.site;
   const selectedReference = optionalString(req.body?.salesOrderId);
-  const manager = user.roles.includes("Admin") || isSalesTeamManager(user);
-  const warehouses = user.roles.includes("Admin") ? [] : user.warehouseIds ?? [];
+  const isAdmin = user.roles.includes("Admin");
+  const isWarehouseManager = user.roles.includes("Warehouse Manager");
+  const manager = isAdmin || isWarehouseManager || isSalesTeamManager(user);
+  const warehouses = isAdmin ? [] : user.warehouseIds ?? [];
+  if (!isAdmin && isWarehouseManager && !warehouses.length) throw new Error("Assign a warehouse before reviewing dispatch uploads.");
   const rows = await executeDatabaseReadTransaction(async client => (await client.query<{
     reference: string; line_id: string; barcode: string; quantity: number; name: string; aliases: string[];
   }>(`
@@ -1130,7 +1133,11 @@ app.post("/sales-orders/document-preview/:kind", async (req, res) => wrap(res, a
     LEFT JOIN products product ON product.sku = so.product_sku
     WHERE so.status NOT IN ('Draft', 'Cancelled')
       AND ($1::boolean OR so.salesman_id = $2)
-      AND (cardinality($3::text[]) = 0 OR so.warehouse_id = ANY($3))
+      AND (cardinality($3::text[]) = 0 OR NOT EXISTS (
+        SELECT 1 FROM sales_orders other
+        WHERE COALESCE(other.cart_id, other.id) = COALESCE(so.cart_id, so.id)
+          AND NOT (other.warehouse_id = ANY($3))
+      ))
       AND (
         REGEXP_REPLACE(UPPER(shop.name), '[^A-Z0-9]+', '', 'g') = REGEXP_REPLACE(UPPER($4), '[^A-Z0-9]+', '', 'g')
         OR ($5::boolean AND UPPER(TRIM(shop.name)) = 'AAPOORTI SHOPPING MALLS LTD')
@@ -1172,6 +1179,9 @@ async function previewPurchaseReceipt(
   selectedReference?: string
 ) {
   const scopedWarehouses = user.roles.includes("Admin") ? [] : user.warehouseIds ?? [];
+  if (!user.roles.includes("Admin") && user.roles.includes("Warehouse Manager") && !scopedWarehouses.length) {
+    throw new Error("Assign a warehouse before reviewing receipt uploads.");
+  }
   const rows = await executeDatabaseReadTransaction(async client => (await client.query<{
     reference: string; line_id: string; barcode: string; quantity: number; name: string; aliases: string[];
   }>(`
@@ -1186,7 +1196,11 @@ async function previewPurchaseReceipt(
         WHEN $6::text IS NOT NULL THEN UPPER(TRIM(supplier.gst_number)) = UPPER(TRIM($6))
         ELSE REGEXP_REPLACE(UPPER(supplier.name), '[^A-Z0-9]+', '', 'g') = REGEXP_REPLACE(UPPER($7), '[^A-Z0-9]+', '', 'g') END
       AND po.status NOT IN ('Draft', 'Cancelled')
-      AND (cardinality($1::text[]) = 0 OR po.warehouse_id = ANY($1))
+      AND (cardinality($1::text[]) = 0 OR NOT EXISTS (
+        SELECT 1 FROM purchase_orders other
+        WHERE COALESCE(other.cart_id, other.id) = COALESCE(po.cart_id, po.id)
+          AND NOT (other.warehouse_id = ANY($1))
+      ))
       AND (
         COALESCE(po.cart_id, po.id) = $2 OR po.id = $2
         OR COALESCE(po.cart_id, po.id) = ANY($3::text[]) OR po.id = ANY($3::text[])

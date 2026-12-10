@@ -2353,7 +2353,9 @@ export async function bulkClosePurchaseOrders(input: {
 }, user: CurrentUser) {
   const { supplierId, fromDate, toDate, confirmedIds } = input;
   const isAdmin = currentUserHasRole(user, "Admin");
+  const isWarehouseManager = currentUserHasRole(user, "Warehouse Manager");
   const warehouses = isAdmin ? [] : user.warehouseIds ?? [];
+  if (!isAdmin && isWarehouseManager && !warehouses.length) throw new Error("Assign a warehouse before closing POs.");
   const readGroups = async (client: DbClient, lock: boolean) => {
     const rows = await client.query<{
       id: string; reference: string; order_date: string; status: string; received: boolean;
@@ -2381,7 +2383,7 @@ export async function bulkClosePurchaseOrders(input: {
       FROM matching JOIN purchase_orders po ON COALESCE(po.cart_id, po.id) = matching.reference
       ORDER BY po.id
       ${lock ? "FOR UPDATE OF po" : ""}
-    `, [supplierId, fromDate, toDate, isAdmin, user.id, warehouses, confirmedIds ?? null]);
+    `, [supplierId, fromDate, toDate, isAdmin || isWarehouseManager, user.id, warehouses, confirmedIds ?? null]);
     const groups = new Map<string, typeof rows.rows>();
     for (const line of rows.rows) {
       const group = groups.get(line.reference) ?? [];
