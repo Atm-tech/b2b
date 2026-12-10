@@ -583,8 +583,12 @@ export function escapeHtml(value: string) {
 
 export function printInvoiceDocument(title: string, bodyHtml: string) {
   if (typeof window === "undefined") return;
-  const popup = window.open("", "_blank", "noopener,noreferrer,width=900,height=1200");
-  if (!popup) return;
+  const popup = window.open("", "_blank", "width=900,height=1200");
+  if (!popup) {
+    notify("Allow pop-ups to open the print dialog.", "error");
+    return;
+  }
+  popup.opener = null;
   popup.document.write(`<!doctype html>
 <html>
   <head>

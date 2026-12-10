@@ -33,6 +33,7 @@ import { LabelWithBadge,Panel } from "../../components/ui";
 
 import {
 API_BASE,
+buildTablePdfBlob,
 
 deliveryTasksForUser,
 consignmentExportHeaders,
@@ -47,6 +48,8 @@ docketExportRows,
 downloadReportCsv,
 downloadReportPdf,
 downloadSalesInvoicePdf,
+escapeHtml,
+formatCurrencyInr,
 formatDateTimeIst,
 groupNewestCreatedAt,
 inboundOpsExportHeaders,
@@ -66,6 +69,7 @@ orderPublicId,
 outboundOpsExportHeaders,
 outboundOpsExportRows,
 printSalesInvoice,
+printInvoiceDocument,
 productNameBySku,
 purchaseOrderExportHeaders,
 purchaseOrderExportRows,
@@ -74,6 +78,8 @@ readStoredJson,
 salesInvoiceWhatsappText,
 salesOrderPublicTotal,
 salesStatusLabel,
+safePdfFileName,
+shareInvoicePdfFile,
 snapshotForWarehouseScope,
 statusPillClass,
 userWarehouseScope,
@@ -1209,20 +1215,31 @@ export function WarehouseOperationsViewV2({
 
   function renderSendTaskDocket(task: DeliveryTask, mode: "check-out" | "tag-out") {
     const consignment = task.consignmentId ? consignmentById.get(task.consignmentId) : undefined;
-    const groups = outgoingGroups.filter((group) => task.linkedOrderIds.includes(group.id));
+    const groups = outgoingGroups.filter((group) => task.linkedOrderId === group.id || task.linkedOrderIds.includes(group.id) || task.routeStops.some(stop => stop.orderId === group.id));
     if (groups.length === 0) return null;
     const expanded = expandedSend[task.id] ?? false;
     const totalQty = groups.reduce((sum, group) => sum + group.lines.reduce((lineSum, line) => lineSum + line.quantity, 0), 0);
     const totalAmount = groups.reduce((sum, group) => sum + group.lines.reduce((lineSum, line) => lineSum + line.totalAmount, 0), 0);
-    return <article className="list-card payment-update-card warehouse-order-card" key={task.id}>
-      <button className="warehouse-order-row" type="button" onClick={() => setExpandedSend((current) => ({ ...current, [task.id]: !expanded }))}>
+    const title = `DCO handover ${task.id}`;
+    const pdfHeaders = ["SO", "Customer", "Product", "Qty", "Amount (INR)"];
+    const pdfRows = groups.flatMap(group => group.lines.map(line => [
+      group.id, line.shopName, productNameBySku(snapshot.products, line.productSku), line.quantity, line.totalAmount.toFixed(2)
+    ]));
+    const pdfSummary = [
+      consignment ? `Consignment: ${consignment.id}` : "",
+      `${deliveryTaskStatusLabel(task)} · ${task.transportType}${task.vehicleNumber ? ` · ${task.vehicleNumber}` : ""}`,
+      `${groups.length} stops · ${totalQty} qty · ${totalAmount.toFixed(2)} INR${consignment ? ` · ${consignment.totalWeightKg.toFixed(2)} kg` : ""}`,
+      formatDateTimeIst(task.createdAt)
+    ].filter(Boolean);
+    return <article className="list-card payment-update-card warehouse-order-card dco-handover-card" key={task.id}>
+      <button className="warehouse-order-row" type="button" aria-expanded={expanded} onClick={() => setExpandedSend((current) => ({ ...current, [task.id]: !expanded }))}>
         <div className="warehouse-order-main">
-          <strong>{consignment ? `${consignment.id} / ${task.id}` : task.id}</strong>
-          <span>{groups.length} stop(s)</span>
+          <strong>{consignment?.id || task.id}</strong>
+          {consignment && <span>{task.id}</span>}
         </div>
         <div className="warehouse-order-meta">
           <span>{totalQty} qty</span>
-          <span>{totalAmount.toFixed(2)}</span>
+          <span>{formatCurrencyInr(totalAmount)}</span>
           {consignment ? <span>{consignment.totalWeightKg.toFixed(2)} kg</span> : null}
           <span>{task.transportType}</span>
           {task.vehicleNumber ? <span>{task.vehicleNumber}</span> : null}
@@ -1231,18 +1248,32 @@ export function WarehouseOperationsViewV2({
         <span className={`status-pill ${statusPillClass(deliveryTaskStatusLabel(task))}`}>{deliveryTaskStatusLabel(task)}</span>
       </button>
       {task.transportType === "External" && task.freightAmount ? <p className="message success">External vehicle {task.vehicleNumber || "Pending"} · Freight {task.freightAmount.toFixed(2)}</p> : null}
-      {expanded ? <div className="stack-list top-gap">
+      {expanded ? <div className="dco-handover-body">
+        <div className="dco-pdf-actions" aria-label="DCO PDF actions">
+          <button className="ghost-button" type="button" onClick={() => printInvoiceDocument(title,
+            `<main class="invoice-shell"><h1>${escapeHtml(title)}</h1>${pdfSummary.map(line => `<p>${escapeHtml(line)}</p>`).join("")}<table><thead><tr>${pdfHeaders.map(header => `<th>${escapeHtml(header)}</th>`).join("")}</tr></thead><tbody>${pdfRows.map(row => `<tr>${row.map(value => `<td>${escapeHtml(String(value))}</td>`).join("")}</tr>`).join("")}</tbody></table></main>`
+          )}>Print PDF</button>
+          <button className="primary-button" type="button" onClick={async () => {
+            try {
+              const pdf = await buildTablePdfBlob(title, pdfSummary, pdfHeaders, pdfRows);
+              await shareInvoicePdfFile(safePdfFileName(`${task.id}-handover.pdf`), pdf, title);
+            } catch (error) {
+              if (!(error instanceof Error && error.name === "AbortError")) notify("Could not share the DCO PDF.", "error");
+            }
+          }}>Share PDF</button>
+        </div>
         {canManageWarehouseChecks&&["Planned","Picked"].includes(task.status)&&<WarehouseHandover task={task} staff={outboundDeliveryUsers.filter(u=>u.active)} onCommit={body=>onUpdateTask(task.id,body)}/>}
-        {<PaginatedList items={groups} getKey={item=>String(item.id)} searchable={false} renderItem={(group) => {
+        {<PaginatedList items={groups} getKey={item=>String(item.id)} searchable={false} listClassName="dco-stop-list" renderItem={(group) => {
           const stopKey = `${task.id}:${group.id}`;
           const stopExpanded = expandedSendStop[stopKey] ?? false;
           const first = group.lines[0];
           const paymentPending = snapshot.ledgerEntries.find((item) => item.side === "Sales" && item.linkedOrderId === group.id)?.pendingAmount ?? salesOrderPublicTotal(snapshot.salesOrders, group.id);
-          return <article className="list-card" key={stopKey}>
-            <button className="warehouse-order-row" type="button" onClick={() => setExpandedSendStop((current) => ({ ...current, [stopKey]: !stopExpanded }))}>
+          return <article className="dco-stop" key={stopKey}>
+            <button className="warehouse-order-row" type="button" aria-expanded={stopExpanded} onClick={() => setExpandedSendStop((current) => ({ ...current, [stopKey]: !stopExpanded }))}>
               <div className="warehouse-order-main">
                 <strong>{first.shopName}</strong>
                 <span>{customerAddress(first)}</span>
+                <span>{group.id}</span>
               </div>
               <div className="warehouse-order-meta">
                 <span>{group.lines.length} products</span>
@@ -1621,7 +1652,7 @@ export function WarehouseOperationsViewV2({
           }) ? <p className="message success top-gap">Some customer payments are still pending, but outbound processing is allowed for now.</p> : null}
           <div className="warehouse-order-list">
             {activeOutboundDockets.length === 0 && directOutboundGroups.length === 0 ? <div className="empty-card">No outgoing orders pending.</div> : <>
-              {<PaginatedList resetKey={warehousePageKey} items={activeOutboundDockets} getKey={item=>item.task.id} renderItem={(item) => <WorkflowItem workPage onOpenWork={()=>{setExpandedSend(v=>({...v,[item.task.id]:true}));setExpandedSendStop(v=>({...v,...Object.fromEntries(item.task.routeStops.map(stop=>[item.task.id+':'+stop.orderId,true]))}));}} key={item.task.id} kind="warehouse-dco" id={item.task.id}><PendingAge since={taskSince(item.task)} now={now}/>{renderSendTaskDocket(item.task, "check-out")}</WorkflowItem>}/>}
+              {<PaginatedList resetKey={warehousePageKey} items={activeOutboundDockets} getKey={item=>item.task.id} renderItem={(item) => <WorkflowItem workPage onOpenWork={()=>setExpandedSend(v=>({...v,[item.task.id]:true}))} key={item.task.id} kind="warehouse-dco" id={item.task.id}><PendingAge since={taskSince(item.task)} now={now}/>{renderSendTaskDocket(item.task, "check-out")}</WorkflowItem>}/>}
               {<PaginatedList resetKey={warehousePageKey} key="directOutboundGroups" items={directOutboundGroups} getKey={group=>group.id} renderItem={group=><WorkflowItem workPage onOpenWork={()=>setExpandedSend(v=>({...v,[group.id]:true}))} kind="warehouse-so" id={group.id} label={group.lines[0]?.shopName}>{renderOutgoingGroup(group, "check-out")}</WorkflowItem>}/>}
             </>}
           </div>

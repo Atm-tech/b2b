@@ -357,3 +357,56 @@ body.ana-session .job-work-page-root{background:#091b28}body.ana-session .job-wo
 .queue-legend { font-size:.85rem; }
 
 .job-work-page-header{flex-wrap:wrap;gap:10px}.job-work-page-header>div{flex:1;min-width:0}@media(max-width:600px){.job-work-page-header>div{flex-basis:100%;order:-1}}
+
+.job-work-page:has(.dco-handover-card) .job-work-page-header > div {
+  order: -1;
+}
+.job-work-page:has(.dco-handover-card) .job-work-page-content {
+  max-width: 1060px;
+}
+.job-work-page .dco-handover-card {
+  display: grid;
+  gap: 1rem;
+  margin-top: .5rem;
+}
+.dco-handover-body, .dco-stop-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .85rem;
+}
+.dco-pdf-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: .5rem;
+}
+.dco-stop {
+  min-width: 0;
+}
+.job-work-page .dco-handover-card .warehouse-order-row {
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) auto;
+}
+.job-work-page .dco-handover-card .warehouse-order-meta span {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.job-work-page .dco-stop .warehouse-order-row {
+  pointer-events: auto;
+}
+@media (max-width: 680px) {
+  .job-work-page .dco-handover-card .warehouse-order-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .job-work-page .dco-handover-card .warehouse-order-meta {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
+@media (max-width: 380px) {
+  .job-work-page .dco-handover-card .warehouse-order-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .job-work-page .dco-handover-card .status-pill {
+    justify-self: start;
+  }
+}
