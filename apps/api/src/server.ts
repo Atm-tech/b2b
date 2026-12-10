@@ -1,3 +1,4 @@
+import { bulkClosePurchaseOrders } from "./db.js";
 import {createWarehousePickingRouter} from './warehouse-picking.js';
 import {sendPushToUser} from './push-notifications.js';
 import {createBillQrRouter} from './bill-qr.js';
@@ -675,6 +676,20 @@ app.post("/purchase-orders/cart", async (req, res) => wrap(res, async () => {
     advancePayment: parseOptionalAdvancePayment(req.body?.advancePayment),
     lines
   }, currentUser);
+}));
+
+app.post("/purchase-orders/bulk-close", async (req, res) => wrap(res, async () => {
+  const user = await requireRole(req, ["Purchaser", "Admin"]);
+  const supplierId = requiredString(req.body?.supplierId, "Supplier");
+  const fromDate = requiredString(req.body?.fromDate, "From date");
+  const toDate = requiredString(req.body?.toDate, "To date");
+  if (![fromDate, toDate].every(date => /^\d{4}-\d{2}-\d{2}$/.test(date)) || fromDate > toDate) {
+    throw new Error("Choose a valid date range.");
+  }
+  const confirmedIds = req.body?.confirmedIds === undefined ? undefined
+    : [...new Set(requiredArray(req.body.confirmedIds, "Reviewed PO references").map(value => requiredString(value, "PO reference")))];
+  if (confirmedIds?.length === 0) throw new Error("Preview and confirm at least one PO.");
+  return bulkClosePurchaseOrders({ supplierId, fromDate, toDate, confirmedIds }, user);
 }));
 
 app.patch("/purchase-orders/:id", async (req, res) => wrap(res, async () => {

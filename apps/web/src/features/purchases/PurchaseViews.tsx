@@ -1,3 +1,4 @@
+import { BulkClosePurchaseOrders } from "./BulkClosePurchaseOrders";
 import {PaginatedList} from "../../components/PaginatedList";
 import {CopyOrderReference} from "../../components/CopyOrderReference";
 import type {
@@ -147,7 +148,7 @@ export function PurchaserPurchaseWorkspace({
   );
 }
 
-export function PurchaserPurchaseSummary({ snapshot, currentUser, orders, onUpdatePo, onOpenStatus, onLoadDateRange }: { snapshot: AppSnapshot; currentUser?: AppUser; orders: AppSnapshot["purchaseOrders"]; onUpdatePo?: (orderId: string) => void; onOpenStatus?: (target: OrderQrTarget) => void; onLoadDateRange?: (range: { fromDate: string; toDate: string }) => void }) {
+export function PurchaserPurchaseSummary({ snapshot, currentUser, orders, bulkCloseToken, onUpdatePo, onOpenStatus, onLoadDateRange }: { snapshot: AppSnapshot; currentUser?: AppUser; bulkCloseToken?: string; orders: AppSnapshot["purchaseOrders"]; onUpdatePo?: (orderId: string) => void; onOpenStatus?: (target: OrderQrTarget) => void; onLoadDateRange?: (range: { fromDate: string; toDate: string }) => void }) {
   const allGroups = groupPurchaseOrders(orders).sort((left, right) => groupNewestCreatedAt(right.lines) - groupNewestCreatedAt(left.lines));
   const todayDate = indiaDateKey();
   const yesterdayDate = indiaYesterdayDateKey();
@@ -156,7 +157,9 @@ export function PurchaserPurchaseSummary({ snapshot, currentUser, orders, onUpda
     .filter((item) => item.side === "Purchase" && (item.verificationStatus === "Verified" || item.verificationStatus === "Resolved"))
     .sort((left, right) => new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime());
   const [openGroupId, setOpenGroupId] = useState("");
-  const [viewMode, setViewMode] = useState<"orders" | "payments">("orders");
+  const [viewMode, setViewMode] = useState<"orders" | "history" | "payments">("orders");
+  const [bulkCloseOpen, setBulkCloseOpen] = useState(false);
+  const canBulkClose = currentUser && userRoleList(currentUser).some(role => role === "Purchaser" || role === "Admin");
   const [openPaymentId, setOpenPaymentId] = useState("");
   const [searchText, setSearchText] = useState("");
   const [datePreset, setDatePreset] = useState<"all" | "last7" | "today" | "yesterday" | "custom">("last7");
@@ -177,21 +180,30 @@ export function PurchaserPurchaseSummary({ snapshot, currentUser, orders, onUpda
   const groups = allGroups.filter((group) =>
     dateKeyInRange(indiaDateKey(new Date(groupNewestCreatedAt(group.lines))), activeRange.fromDate, activeRange.toDate)
   );
-  const pickupPendingCount = groups.filter((group) => !purchaseDeliveryTask(snapshot, group.id) && purchaseNeedsInternalPickup(group.lines) && purchaseWarehouseStatus(group.lines) !== "Received").length;
-  const receivingPendingCount = groups.filter((group) => purchaseWarehouseStatus(group.lines) !== "Received").length;
+  const isFinished = (group: typeof groups[number]) => group.lines.every(line => ["Received", "Closed", "Cancelled"].includes(line.status));
+  const pickupPendingCount = groups.filter((group) => !isFinished(group) && !purchaseDeliveryTask(snapshot, group.id) && purchaseNeedsInternalPickup(group.lines)).length;
+  const receivingPendingCount = groups.filter((group) => !isFinished(group)).length;
   const paymentPendingCount = groups.filter((group) => ["Pending", "Partial", "Cash With Delivery"].includes(purchasePaymentStatus(snapshot, group.id))).length;
-  const filteredGroups = groups.filter((group) => `${group.id} ${group.lines[0]?.supplierName || ""} ${group.lines.map((line) => line.productSku).join(" ")}`.toLowerCase().includes(searchText.trim().toLowerCase()));
+  const filteredGroups = groups.filter((group) => {
+    return isFinished(group) === (viewMode === "history")
+      && `${group.id} ${group.lines[0]?.supplierName || ""} ${group.lines.map((line) => line.productSku).join(" ")}`.toLowerCase().includes(searchText.trim().toLowerCase());
+  });
   const filteredCompletedPayments = completedPayments.filter((payment) => {
     const order = findPurchaseOrderByPublicId(snapshot.purchaseOrders, payment.linkedOrderId);
     return dateKeyInRange(indiaDateKey(payment.createdAt), activeRange.fromDate, activeRange.toDate) && `${payment.linkedOrderId} ${order?.supplierName || ""} ${payment.referenceNumber || ""} ${payment.utrNumber || ""}`.toLowerCase().includes(searchText.trim().toLowerCase());
   });
-  const purchaseExportHeaders = viewMode === "orders" ? purchaseOrderExportHeaders() : purchasePaymentExportHeaders();
-  const purchaseExportRowsData = () => viewMode === "orders" ? purchaseOrderExportRows(snapshot, filteredGroups) : purchasePaymentExportRows(snapshot, filteredCompletedPayments);
-  const purchaseExportTitle = viewMode === "orders" ? "Purchase Orders Report" : "Purchase Payments Report";
-  const purchaseExportPrefix = viewMode === "orders" ? "purchase-orders" : "purchase-payments";
+  const purchaseExportHeaders = viewMode !== "payments" ? purchaseOrderExportHeaders() : purchasePaymentExportHeaders();
+  const purchaseExportRowsData = () => viewMode !== "payments" ? purchaseOrderExportRows(snapshot, filteredGroups) : purchasePaymentExportRows(snapshot, filteredCompletedPayments);
+  const purchaseExportTitle = viewMode !== "payments" ? "Purchase Orders Report" : "Purchase Payments Report";
+  const purchaseExportPrefix = viewMode !== "payments" ? "purchase-orders" : "purchase-payments";
 
   return (
     <section className="collapse-stack order-command-center purchase-command-center">
+      {bulkCloseOpen && bulkCloseToken && <BulkClosePurchaseOrders
+        suppliers={snapshot.counterparties.filter(party => party.type === "Supplier")}
+        token={bulkCloseToken} fromDate={activeRange.fromDate} toDate={activeRange.toDate}
+        onBack={() => setBulkCloseOpen(false)} onClosed={() => onLoadDateRange?.(activeRange)}
+      />}
       <header className="order-command-header">
         <div>
           <span className="eyebrow">Procurement operations</span>
@@ -205,7 +217,9 @@ export function PurchaserPurchaseSummary({ snapshot, currentUser, orders, onUpda
         </div>
       </header>
       <div className="summary-switch-bar">
-        <button className={viewMode === "orders" ? "tab-button active" : "tab-button"} type="button" onClick={() => setViewMode("orders")}>Orders</button>
+        <button className={viewMode === "orders" ? "tab-button active" : "tab-button"} type="button" onClick={() => setViewMode("orders")}>Pending POs</button>
+        <button className={viewMode === "history" ? "tab-button active" : "tab-button"} type="button" onClick={() => setViewMode("history")}>PO history</button>
+        {canBulkClose && bulkCloseToken && <button className="ghost-button" type="button" onClick={() => setBulkCloseOpen(true)}>Quick PO close</button>}
         <button className={viewMode === "payments" ? "tab-button active" : "tab-button"} type="button" onClick={() => setViewMode("payments")}><LabelWithBadge label="Payments" count={paymentPendingCount} /></button>
       </div>
       <section className="order-control-surface">
@@ -227,10 +241,10 @@ export function PurchaserPurchaseSummary({ snapshot, currentUser, orders, onUpda
       </div>
       <div className="payment-card-actions">
         <button className="ghost-button" type="button" onClick={() => downloadStatusWorkbook(purchaseExportPrefix, purchaseExportHeaders, purchaseExportRowsData(), activeRange.fromDate, activeRange.toDate)}>Download Excel (status sheets)</button>
-        <button className="ghost-button" type="button" onClick={() => downloadReportPdf(purchaseExportTitle, purchaseExportPrefix, purchaseExportHeaders, purchaseExportRowsData(), activeRange.fromDate, activeRange.toDate, [viewMode === "orders" ? `Orders: ${filteredGroups.length}` : `Payments: ${filteredCompletedPayments.length}`])}>Download PDF</button>
+        <button className="ghost-button" type="button" onClick={() => downloadReportPdf(purchaseExportTitle, purchaseExportPrefix, purchaseExportHeaders, purchaseExportRowsData(), activeRange.fromDate, activeRange.toDate, [viewMode !== "payments" ? `Orders: ${filteredGroups.length}` : `Payments: ${filteredCompletedPayments.length}`])}>Download PDF</button>
       </div>
       </section>
-      {viewMode === "orders" ? <>
+      {viewMode !== "payments" ? <>
       {groups.length > 0 ? <article className="list-card purchase-summary-stats order-kpi-strip">
         <div className="payment-meta-grid">
           <div><span className="small-label">Pickup queue</span><strong className="summary-stat-value"><span>Pickup pending</span><PendingBadge count={pickupPendingCount} /></strong></div>
@@ -240,10 +254,11 @@ export function PurchaserPurchaseSummary({ snapshot, currentUser, orders, onUpda
       </article> : null}
       {filteredGroups.length === 0 ? <Panel title="Purchases" eyebrow="Your purchase orders"><div className="empty-card">No purchase orders matched the selected filters. Choose All dates to include older POs.</div></Panel> : <Panel title="Purchases" eyebrow="Your purchase orders">
         <div className="stack-list purchase-summary-scroll">
-          {<PaginatedList items={filteredGroups} resetKey={JSON.stringify([searchText,activeRange.fromDate,activeRange.toDate])} getKey={item=>String(item.id)} searchable={false} renderItem={(group) => {
+          {<PaginatedList items={filteredGroups} resetKey={JSON.stringify([viewMode,searchText,activeRange.fromDate,activeRange.toDate])} getKey={item=>String(item.id)} searchable={false} renderItem={(group) => {
             const first = group.lines[0];
             const editState = currentUser ? purchaseCartEditState(snapshot, group.id, currentUser) : { editable: false, reason: "Open PO to update." };
             const cancelled = group.lines.every((line) => line.status === "Cancelled");
+            const closed = !cancelled && group.lines.every(line => line.status === "Closed" || line.status === "Cancelled");
             const expanded = !cancelled && openGroupId === group.id;
             return (
               <article className={`list-card purchase-summary-card${cancelled ? " order-is-cancelled" : ""}`} key={group.id}>
@@ -261,7 +276,7 @@ export function PurchaserPurchaseSummary({ snapshot, currentUser, orders, onUpda
                     <div><span>Created</span><strong>{new Date(groupNewestCreatedAt(group.lines)).toLocaleDateString("en-IN", { day: "2-digit", month: "short" })}</strong></div>
                   </div>
                   {cancelled ? <span className="cancelled-order-label">Cancelled order</span> : <div className="purchase-status-chips top-gap">
-                    <span className="status-pill status-pending"><LabelWithBadge label="PO" count={1} /></span>
+                    <span className={`status-pill ${isFinished(group) ? statusPillClass("Received") : "status-pending"}`}>{closed ? "Closed" : isFinished(group) ? "Received" : "PO"}</span>
                     <span className={`status-pill ${statusPillClass(purchaseDeliveryStatus(snapshot, group.id))}`}>{purchaseDeliveryStatus(snapshot, group.id)}</span>
                     <span className={`status-pill ${statusPillClass(`Payment ${purchasePaymentStatus(snapshot, group.id)}`)}`}>{purchasePaymentStatus(snapshot, group.id)}</span>
                   </div>}

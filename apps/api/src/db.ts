@@ -2345,6 +2345,79 @@ function currentUserHasRole(currentUser: CurrentUser, role: UserRole) {
   return currentUser.role === role || currentUser.roles.includes(role);
 }
 
+export async function bulkClosePurchaseOrders(input: {
+  supplierId: string;
+  fromDate: string;
+  toDate: string;
+  confirmedIds?: string[];
+}, user: CurrentUser) {
+  const { supplierId, fromDate, toDate, confirmedIds } = input;
+  const isAdmin = currentUserHasRole(user, "Admin");
+  const warehouses = isAdmin ? [] : user.warehouseIds ?? [];
+  const readGroups = async (client: DbClient, lock: boolean) => {
+    const rows = await client.query<{
+      id: string; reference: string; order_date: string; status: string; received: boolean;
+    }>(`
+      WITH matching AS (
+        SELECT COALESCE(cart_id, id) AS reference
+        FROM purchase_orders
+        WHERE COALESCE(cart_id, id) IN (
+          SELECT COALESCE(candidate.cart_id, candidate.id)
+          FROM purchase_orders candidate
+          WHERE candidate.supplier_id = $1
+            AND candidate.created_at >= ($2::date::timestamp AT TIME ZONE 'Asia/Kolkata')
+            AND candidate.created_at < (($3::date + 1)::timestamp AT TIME ZONE 'Asia/Kolkata')
+            AND ($7::text[] IS NULL OR COALESCE(candidate.cart_id, candidate.id) = ANY($7))
+        )
+        GROUP BY COALESCE(cart_id, id)
+        HAVING BOOL_AND(supplier_id = $1)
+          AND ($4::boolean OR BOOL_AND(purchaser_id = $5))
+          AND (cardinality($6::text[]) = 0 OR BOOL_AND(warehouse_id = ANY($6)))
+          AND (MAX(created_at) AT TIME ZONE 'Asia/Kolkata')::date BETWEEN $2::date AND $3::date
+      )
+      SELECT po.id, matching.reference,
+        TO_CHAR(po.created_at AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM-DD') AS order_date,
+        po.status, po.quantity_received >= po.quantity_ordered AND po.quantity_ordered > 0 AS received
+      FROM matching JOIN purchase_orders po ON COALESCE(po.cart_id, po.id) = matching.reference
+      ORDER BY po.id
+      ${lock ? "FOR UPDATE OF po" : ""}
+    `, [supplierId, fromDate, toDate, isAdmin, user.id, warehouses, confirmedIds ?? null]);
+    const groups = new Map<string, typeof rows.rows>();
+    for (const line of rows.rows) {
+      const group = groups.get(line.reference) ?? [];
+      group.push(line);
+      groups.set(line.reference, group);
+    }
+    return [...groups.entries()].map(([id, lines]) => {
+      const active = lines.filter(line => line.status !== "Cancelled" && line.status !== "Closed");
+      const eligible = active.length > 0 && active.every(line => line.status === "Received" && line.received);
+      return { id, date: lines.map(line => line.order_date).sort().at(-1)!, lineCount: lines.length,
+        status: eligible ? "Ready to close" : active.length ? "Receiving pending" : "Already closed or cancelled",
+        lineIds: eligible ? active.map(line => line.id) : [] };
+    }).sort((a, b) => b.date.localeCompare(a.date) || a.id.localeCompare(b.id));
+  };
+  if (!confirmedIds) {
+    return executeDatabaseReadTransaction(async client => ({
+      orders: (await readGroups(client, false)).map(({ lineIds, ...order }) => ({ ...order, eligible: lineIds.length > 0 }))
+    }));
+  }
+  return executeDatabaseTransaction(async client => {
+    const groups = await readGroups(client, true);
+    if (groups.length !== confirmedIds.length || groups.some(group => !group.lineIds.length)) {
+      throw new Error("The PO list changed. Preview the matching orders again before closing.");
+    }
+    const lineIds = groups.flatMap(group => group.lineIds);
+    await query("UPDATE purchase_orders SET status = 'Closed' WHERE id = ANY($1::text[])", [lineIds], client);
+    await query(`
+      INSERT INTO note_records (id, entity_type, entity_id, note, created_by, visibility, created_at)
+      SELECT $1 || '-' || row_number() OVER (), 'Purchase Order', reference,
+        'Closed in bulk after full receipt.', $3, 'Operational', NOW()
+      FROM unnest($2::text[]) AS reference
+    `, [makeId("NOTE"), groups.map(group => group.id), user.fullName], client);
+    return { closedIds: groups.map(group => group.id), closedLines: lineIds.length };
+  });
+}
+
 async function assertPurchaseCartEditable(orderId: string, currentUser: CurrentUser, client?: DbClient) {
   const linesResult = await query<Record<string, unknown>>(
     `SELECT *
