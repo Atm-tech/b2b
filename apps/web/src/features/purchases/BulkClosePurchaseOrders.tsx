@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { Counterparty } from "@aapoorti-b2b/domain";
 import { api } from "../../app/shared";
+import { PaginatedTable } from "../../components/PaginatedTable";
 import { WorkPage } from "../../components/WorkPage";
 
 type ReviewedOrder = { id: string; date: string; lineCount: number; status: string; eligible: boolean };
@@ -80,10 +81,12 @@ export function BulkClosePurchaseOrders({ suppliers, token, fromDate, toDate, on
       {result && <p role="status">{result}</p>}
       {orders && <section className="top-gap">
         <p>{orders.length ? `${eligible.length} of ${orders.length} POs ready to close.` : "No POs found for this supplier and date range."}</p>
-        {orders.length > 0 && <div className="table-wrap"><table>
+        {orders.length > 0 && <div className="table-wrap"><PaginatedTable rows={orders}
+          resetKey={`${supplierId}/${from}/${to}`}
+          renderRow={order => <tr key={order.id}><td>{order.id}</td><td>{order.date}</td><td>{order.lineCount}</td><td>{order.status}</td></tr>}>
           <thead><tr><th>PO</th><th>Order date</th><th>Lines</th><th>Status</th></tr></thead>
-          <tbody>{orders.map(order => <tr key={order.id}><td>{order.id}</td><td>{order.date}</td><td>{order.lineCount}</td><td>{order.status}</td></tr>)}</tbody>
-        </table></div>}
+          <tbody />
+        </PaginatedTable></div>}
         {eligible.length > 0 && <div className="payment-card-actions top-gap">
           <button type="button" className="primary-button" disabled={busy} onClick={() => void submit(true)}>
             {busy ? "Closing…" : `Close ${eligible.length} ${eligible.length === 1 ? "PO" : "POs"}`}
