@@ -1,3 +1,5 @@
+import {matchSicOrders,readGenesisSalesInvoice,readGenesisTransferOut,type SicLine} from './genesis-sic.js';
+import {isSalesTeamManager} from '@aapoorti-b2b/domain';
 import { bulkClosePurchaseOrders } from "./db.js";
 import {createWarehousePickingRouter} from './warehouse-picking.js';
 import {sendPushToUser} from './push-notifications.js';
@@ -1095,6 +1097,125 @@ app.delete("/goods-warrants", async (req, res) => {
     res.status(400).json({ message });
   }
 });
+
+const sicUpload = multer({ storage: multer.memoryStorage(), limits: { files: 1, fileSize: 8 * 1024 * 1024, fields: 1 } }).single("sic");
+app.post("/purchase-orders/sic-preview", async (req, res) => wrap(res, async () => {
+  const user = await requireRole(req, ["Admin", "Purchaser", "Warehouse Manager"]);
+  await new Promise<void>((resolve, reject) => sicUpload(req, res, error => error ? reject(error) : resolve()));
+  if (!req.file || req.file.buffer.subarray(0, 5).toString() !== "%PDF-") throw new Error("Choose a SIC PDF.");
+  const sic = await readGenesisTransferOut(new Uint8Array(req.file.buffer));
+  return { sic, ...await previewPurchaseReceipt(user, sic, { name: "AAPOORTI SHOPPING MALLS LTD" }, optionalString(req.body?.purchaseOrderId)) };
+}));
+
+app.post("/sales-orders/document-preview/:kind", async (req, res) => wrap(res, async () => {
+  const user = await requireRole(req, ["Admin", "Sales"]);
+  const kind = req.params.kind;
+  if (kind !== "sic" && kind !== "invoice") throw new Error("Choose SIC or Sales Invoice.");
+  await new Promise<void>((resolve, reject) => sicUpload(req, res, error => error ? reject(error) : resolve()));
+  if (!req.file || req.file.buffer.subarray(0, 5).toString() !== "%PDF-") throw new Error("Choose a PDF.");
+  const bytes = new Uint8Array(req.file.buffer);
+  const document = kind === "invoice" ? await readGenesisSalesInvoice(bytes) : await readGenesisTransferOut(bytes);
+  const partyName = "customer" in document ? document.customer : document.site;
+  const selectedReference = optionalString(req.body?.salesOrderId);
+  const manager = user.roles.includes("Admin") || isSalesTeamManager(user);
+  const warehouses = user.roles.includes("Admin") ? [] : user.warehouseIds ?? [];
+  const rows = await executeDatabaseReadTransaction(async client => (await client.query<{
+    reference: string; line_id: string; barcode: string; quantity: number; name: string; aliases: string[];
+  }>(`
+    SELECT COALESCE(so.cart_id, so.id) AS reference, so.id AS line_id,
+      COALESCE(product.barcode, '') AS barcode, so.quantity, COALESCE(product.name, '') AS name,
+      ARRAY[COALESCE(product.article_name, ''), COALESCE(product.item_name, '')] AS aliases
+    FROM sales_orders so
+    JOIN counterparties shop ON shop.id = so.shop_id
+    LEFT JOIN products product ON product.sku = so.product_sku
+    WHERE so.status NOT IN ('Draft', 'Cancelled')
+      AND ($1::boolean OR so.salesman_id = $2)
+      AND (cardinality($3::text[]) = 0 OR so.warehouse_id = ANY($3))
+      AND (
+        REGEXP_REPLACE(UPPER(shop.name), '[^A-Z0-9]+', '', 'g') = REGEXP_REPLACE(UPPER($4), '[^A-Z0-9]+', '', 'g')
+        OR ($5::boolean AND UPPER(TRIM(shop.name)) = 'AAPOORTI SHOPPING MALLS LTD')
+      )
+      AND ($6::text IS NULL OR so.cart_id = $6 OR so.id = $6)
+  `, [manager, user.id, warehouses, partyName, kind === "sic", selectedReference ?? null])).rows);
+  const orders = groupReceiptOrderLines(rows, ["SCART", "SO"]);
+  if (selectedReference && orders.size === 0) throw new Error("The selected SO is unavailable for this customer.");
+  const matched = matchSicOrders(document, [...orders.values()]);
+  const selectedComparison = selectedReference
+    ? matchSicOrders({ ...document, references: [selectedReference] }, [...orders.values()]).suggested
+    : null;
+  return { document, ...matched, selectedComparison };
+}));
+
+app.post("/purchase-orders/grc-preview", async (req, res) => wrap(res, async () => {
+  const user = await requireRole(req, ["Admin", "Purchaser", "Warehouse Manager"]);
+  const grcNumber = requiredString(req.body?.grcNumber, "GRC number");
+  const documentDate = requiredString(req.body?.documentDate, "GRC date");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(documentDate)) throw new Error("Use YYYY-MM-DD for the GRC date.");
+  const party = { id: optionalString(req.body?.supplierId), name: optionalString(req.body?.supplierName), gstin: optionalString(req.body?.supplierGstin) };
+  if (!party.id && !party.name && !party.gstin) throw new Error("Enter the supplier from the GRC.");
+  const reference = optionalString(req.body?.purchaseReference);
+  const lines = parseCartLines(req.body?.lines).map(line => {
+    const barcode = optionalString(line?.barcode) ?? "";
+    const name = optionalString(line?.name);
+    const quantity = requiredNumber(line?.quantity, "Received quantity");
+    if ((!barcode && !name) || quantity <= 0) throw new Error("Enter a product name or barcode and positive received quantity.");
+    return { barcode, name, quantity, mrp: optionalNumber(line?.mrp) };
+  });
+  const grc = { grcNumber, documentDate, references: reference ? [reference] : [], lines };
+  return { grc, ...await previewPurchaseReceipt(user, grc, party, optionalString(req.body?.purchaseOrderId)) };
+}));
+
+async function previewPurchaseReceipt(
+  user: Awaited<ReturnType<typeof requireRole>>,
+  document: { documentDate: string; references: string[]; lines: SicLine[] },
+  party: { id?: string; name?: string; gstin?: string },
+  selectedReference?: string
+) {
+  const scopedWarehouses = user.roles.includes("Admin") ? [] : user.warehouseIds ?? [];
+  const rows = await executeDatabaseReadTransaction(async client => (await client.query<{
+    reference: string; line_id: string; barcode: string; quantity: number; name: string; aliases: string[];
+  }>(`
+    SELECT COALESCE(po.cart_id, po.id) AS reference, po.id AS line_id,
+      COALESCE(product.barcode, '') AS barcode, po.quantity_ordered AS quantity,
+      COALESCE(product.name, '') AS name, ARRAY[COALESCE(product.article_name, ''), COALESCE(product.item_name, '')] AS aliases
+    FROM purchase_orders po
+    JOIN counterparties supplier ON supplier.id = po.supplier_id
+    LEFT JOIN products product ON product.sku = po.product_sku
+    WHERE supplier.type = 'Supplier'
+      AND CASE WHEN $5::text IS NOT NULL THEN supplier.id = $5
+        WHEN $6::text IS NOT NULL THEN UPPER(TRIM(supplier.gst_number)) = UPPER(TRIM($6))
+        ELSE REGEXP_REPLACE(UPPER(supplier.name), '[^A-Z0-9]+', '', 'g') = REGEXP_REPLACE(UPPER($7), '[^A-Z0-9]+', '', 'g') END
+      AND po.status NOT IN ('Draft', 'Cancelled')
+      AND (cardinality($1::text[]) = 0 OR po.warehouse_id = ANY($1))
+      AND (
+        COALESCE(po.cart_id, po.id) = $2 OR po.id = $2
+        OR COALESCE(po.cart_id, po.id) = ANY($3::text[]) OR po.id = ANY($3::text[])
+        OR (po.created_at >= $4::date - INTERVAL '45 days'
+          AND po.created_at < $4::date + INTERVAL '8 days')
+      )
+  `, [scopedWarehouses, selectedReference ?? null, document.references, document.documentDate, party.id ?? null, party.gstin ?? null, party.name ?? null])).rows);
+  const orders = groupReceiptOrderLines(rows, []);
+  const selected = selectedReference ? [...orders.values()].find(order => order.reference === selectedReference || order.aliases.includes(selectedReference)) : undefined;
+  if (selectedReference && !selected) throw new Error("The selected PO is unavailable for this supplier.");
+  const matched = matchSicOrders(document, selected ? [selected] : [...orders.values()]);
+  const selectedComparison = selected ? matchSicOrders({ ...document, references: [selected.reference] }, [selected]).suggested : null;
+  return { ...matched, selectedComparison };
+}
+
+function groupReceiptOrderLines(rows: (SicLine & { reference: string; line_id: string })[], numericPrefixes: string[]) {
+  const orders = new Map<string, { reference: string; aliases: string[]; lines: SicLine[] }>();
+  for (const row of rows) {
+    const order = orders.get(row.reference) ?? { reference: row.reference, aliases: [], lines: [] };
+    order.aliases.push(row.line_id);
+    for (const reference of [row.reference, row.line_id]) {
+      const [prefix, ...suffix] = reference.split("-");
+      if (numericPrefixes.includes(prefix)) order.aliases.push(suffix.join("-"));
+    }
+    order.lines.push({ barcode: row.barcode, name: row.name, aliases: row.aliases, quantity: row.quantity });
+    orders.set(row.reference, order);
+  }
+  return orders;
+}
 
 app.post("/receipt-checks", async (req, res) => wrap(res, async () => {
   const currentUser = await requireRole(req, ["Warehouse Manager"]);

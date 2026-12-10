@@ -95,6 +95,7 @@ const AnalystSalesView = lazy(() => import("./features/admin/AdminAndSupportView
 const GoodsWarrantView = lazy(() => import("./features/admin/AdminAndSupportViews").then((module) => ({ default: module.GoodsWarrantView })));
 const PartyVitalsList = lazy(() => import("./features/admin/AdminAndSupportViews").then((module) => ({ default: module.PartyVitalsList })));
 const ProductAdminView = lazy(() => import("./features/admin/AdminAndSupportViews").then((module) => ({ default: module.ProductAdminView })));
+const BulkProcessHome = lazy(() => import("./features/operations/BulkProcessHome").then(module => ({ default: module.BulkProcessHome })));
 const OperationsHome = lazy(() => import("./features/operations/OperationsHome").then(module=>({default:module.OperationsHome})));
 const WarehouseDispatchDesk = lazy(() => import("./features/operations/WarehouseDispatchDesk").then(module=>({default:module.WarehouseDispatchDesk})));
 const ErrorLogBook = lazy(() => import("./features/admin/ErrorLogBook").then(module=>({default:module.ErrorLogBook})));
@@ -1634,6 +1635,8 @@ function App() {
           {currentRoles.includes("Warehouse Manager")&&activeView==="ReturnReceiving"?<details className="operations-other-tools"><summary>Undelivered route returns</summary><DeliveryExceptionRegister focusId={smApprovalFocus?.type==='Delivery exception'?smApprovalFocus.id:undefined} snapshot={actionSnapshot} sessionToken={sessionToken} currentUser={currentUser} onChanged={()=>void refresh()}/></details>:null}
           {((isSalesTeamManager(currentUser)&&activeView==="SalesReturns")||(currentRoles.includes("Warehouse Manager")&&activeView==="ReturnReceiving"))?<ReturnTransfersBoard focusId={smApprovalFocus?.type==='Sales return'?smApprovalFocus.id:undefined} user={currentUser} token={sessionToken} onStockChanged={()=>void refresh()}/>:null}
           {activeView==="Overview"&&isOperationsHomeUser?<><OperationsHome snapshot={actionSnapshot} user={currentUser} token={sessionToken} onOpen={navigateToView}/></>:null}
+          {activeView === "Overview" && <BulkProcessHome snapshot={actionSnapshot} user={currentUser} token={sessionToken}
+            views={safeVisibleViews} onOpen={navigateToView} onChanged={() => void refresh()} />}
           {activeView === "ErrorLog" && (isAdminUser||isSalesTeamManager(currentUser))?<ErrorLogBook token={sessionToken}/>:null}
           {activeView === 'WorkflowTracker' && isAdminUser?<WorkflowTracker token={sessionToken}/>:null}
           {activeView === "SalesPromotions" && isSalesTeamManager(currentUser)?<SpecialPricesManager snapshot={actionSnapshot} token={sessionToken}/>:null}

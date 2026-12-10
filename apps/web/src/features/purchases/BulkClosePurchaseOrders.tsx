@@ -5,13 +5,14 @@ import { WorkPage } from "../../components/WorkPage";
 
 type ReviewedOrder = { id: string; date: string; lineCount: number; status: string; eligible: boolean };
 
-export function BulkClosePurchaseOrders({ suppliers, token, fromDate, toDate, onBack, onClosed }: {
+export function BulkClosePurchaseOrders({ suppliers, token, fromDate, toDate, onBack, onClosed, inline = false }: {
   suppliers: Counterparty[];
   token: string;
   fromDate: string;
   toDate: string;
   onBack: () => void;
   onClosed: () => void;
+  inline?: boolean;
 }) {
   const [search, setSearch] = useState("");
   const [supplierId, setSupplierId] = useState("");
@@ -55,7 +56,7 @@ export function BulkClosePurchaseOrders({ suppliers, token, fromDate, toDate, on
     }
   }
 
-  return <WorkPage open title="Quick PO close" reference="Purchase orders" onBack={onBack}>
+  const form = (
     <section className="list-card">
       <form className="form-grid" onSubmit={event => { event.preventDefault(); void submit(false); }}>
         <fieldset className="wide-field form-grid" disabled={busy}>
@@ -90,5 +91,6 @@ export function BulkClosePurchaseOrders({ suppliers, token, fromDate, toDate, on
         </div>}
       </section>}
     </section>
-  </WorkPage>;
+  );
+  return inline ? form : <WorkPage open title="Quick PO close" reference="Purchase orders" onBack={onBack}>{form}</WorkPage>;
 }
