@@ -1,5 +1,5 @@
 import {matchSicOrders,readGenesisSalesInvoice,readGenesisTransferOut,type SicLine} from './genesis-sic.js';
-import {isSalesTeamManager} from '@aapoorti-b2b/domain';
+import {canUseBulkProcess,isSalesTeamManager} from '@aapoorti-b2b/domain';
 import { bulkClosePurchaseOrders } from "./db.js";
 import {createWarehousePickingRouter} from './warehouse-picking.js';
 import {sendPushToUser} from './push-notifications.js';
@@ -682,6 +682,7 @@ app.post("/purchase-orders/cart", async (req, res) => wrap(res, async () => {
 
 app.post("/purchase-orders/bulk-close", async (req, res) => wrap(res, async () => {
   const user = await requireRole(req, ["Purchaser", "Admin", "Warehouse Manager"]);
+  assertBulkProcessAllowed(user);
   const supplierId = requiredString(req.body?.supplierId, "Supplier");
   const fromDate = requiredString(req.body?.fromDate, "From date");
   const toDate = requiredString(req.body?.toDate, "To date");
@@ -1103,8 +1104,10 @@ app.post("/purchase-orders/sic-preview", async (req, res) => wrap(res, async () 
   const user = await requireRole(req, ["Admin", "Purchaser", "Warehouse Manager"]);
   await new Promise<void>((resolve, reject) => sicUpload(req, res, error => error ? reject(error) : resolve()));
   if (!req.file || req.file.buffer.subarray(0, 5).toString() !== "%PDF-") throw new Error("Choose a SIC PDF.");
+  const selectedReference = optionalString(req.body?.purchaseOrderId);
+  if (!selectedReference) assertBulkProcessAllowed(user);
   const sic = await readGenesisTransferOut(new Uint8Array(req.file.buffer));
-  return { sic, ...await previewPurchaseReceipt(user, sic, { name: "AAPOORTI SHOPPING MALLS LTD" }, optionalString(req.body?.purchaseOrderId)) };
+  return { sic, ...await previewPurchaseReceipt(user, sic, { name: "AAPOORTI SHOPPING MALLS LTD" }, selectedReference) };
 }));
 
 app.post("/sales-orders/document-preview/:kind", async (req, res) => wrap(res, async () => {
@@ -1113,10 +1116,11 @@ app.post("/sales-orders/document-preview/:kind", async (req, res) => wrap(res, a
   if (kind !== "sic" && kind !== "invoice") throw new Error("Choose SIC or Sales Invoice.");
   await new Promise<void>((resolve, reject) => sicUpload(req, res, error => error ? reject(error) : resolve()));
   if (!req.file || req.file.buffer.subarray(0, 5).toString() !== "%PDF-") throw new Error("Choose a PDF.");
+  const selectedReference = optionalString(req.body?.salesOrderId);
+  if (!selectedReference) assertBulkProcessAllowed(user);
   const bytes = new Uint8Array(req.file.buffer);
   const document = kind === "invoice" ? await readGenesisSalesInvoice(bytes) : await readGenesisTransferOut(bytes);
   const partyName = "customer" in document ? document.customer : document.site;
-  const selectedReference = optionalString(req.body?.salesOrderId);
   const isAdmin = user.roles.includes("Admin");
   const isWarehouseManager = user.roles.includes("Warehouse Manager");
   const manager = isAdmin || isWarehouseManager || isSalesTeamManager(user);
@@ -1155,6 +1159,8 @@ app.post("/sales-orders/document-preview/:kind", async (req, res) => wrap(res, a
 
 app.post("/purchase-orders/grc-preview", async (req, res) => wrap(res, async () => {
   const user = await requireRole(req, ["Admin", "Purchaser", "Warehouse Manager"]);
+  const selectedReference = optionalString(req.body?.purchaseOrderId);
+  if (!selectedReference) assertBulkProcessAllowed(user);
   const grcNumber = requiredString(req.body?.grcNumber, "GRC number");
   const documentDate = requiredString(req.body?.documentDate, "GRC date");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(documentDate)) throw new Error("Use YYYY-MM-DD for the GRC date.");
@@ -1169,8 +1175,12 @@ app.post("/purchase-orders/grc-preview", async (req, res) => wrap(res, async () 
     return { barcode, name, quantity, mrp: optionalNumber(line?.mrp) };
   });
   const grc = { grcNumber, documentDate, references: reference ? [reference] : [], lines };
-  return { grc, ...await previewPurchaseReceipt(user, grc, party, optionalString(req.body?.purchaseOrderId)) };
+  return { grc, ...await previewPurchaseReceipt(user, grc, party, selectedReference) };
 }));
+
+function assertBulkProcessAllowed(user: { username: string }) {
+  if (!canUseBulkProcess(user)) throw new Error("Bulk Process is unavailable for this account.");
+}
 
 async function previewPurchaseReceipt(
   user: Awaited<ReturnType<typeof requireRole>>,

@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import type { AppSnapshot, AppUser } from "@aapoorti-b2b/domain";
+import { canUseBulkProcess, type AppSnapshot, type AppUser } from "@aapoorti-b2b/domain";
 import { indiaDateKey, userRoleList, type ViewKey } from "../../app/shared";
 import { OrderDocumentUpload } from "../../components/OrderDocumentUpload";
 import { WorkPage, WorkPageHome } from "../../components/WorkPage";
@@ -25,7 +25,7 @@ export function BulkProcessHome({ snapshot, user, token, views, onOpen, onChange
   const [side, setSide] = useState<"Receipts" | "Dispatch">("Receipts");
   const [task, setTask] = useState<"close" | "upload" | null>(null);
   const home = useMemo(() => ({ label: "Home", onHome: () => setOpen(false) }), []);
-  if (!canUploadReceipts && !canUploadDispatch && !receiptQueue && !dispatchQueue) return null;
+  if (!canUseBulkProcess(user) || (!canUploadReceipts && !canUploadDispatch && !receiptQueue && !dispatchQueue)) return null;
 
   const isReceipt = side === "Receipts";
   const canUpload = isReceipt ? canUploadReceipts : canUploadDispatch;

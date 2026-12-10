@@ -1,3 +1,4 @@
+import { canUseBulkProcess } from "@aapoorti-b2b/domain";
 import { BulkClosePurchaseOrders } from "./BulkClosePurchaseOrders";
 import {PaginatedList} from "../../components/PaginatedList";
 import {CopyOrderReference} from "../../components/CopyOrderReference";
@@ -159,7 +160,7 @@ export function PurchaserPurchaseSummary({ snapshot, currentUser, orders, bulkCl
   const [openGroupId, setOpenGroupId] = useState("");
   const [viewMode, setViewMode] = useState<"orders" | "history" | "payments">("orders");
   const [bulkCloseOpen, setBulkCloseOpen] = useState(false);
-  const canBulkClose = currentUser && userRoleList(currentUser).some(role => role === "Purchaser" || role === "Admin");
+  const canBulkClose = currentUser && canUseBulkProcess(currentUser) && userRoleList(currentUser).some(role => role === "Purchaser" || role === "Admin");
   const [openPaymentId, setOpenPaymentId] = useState("");
   const [searchText, setSearchText] = useState("");
   const [datePreset, setDatePreset] = useState<"all" | "last7" | "today" | "yesterday" | "custom">("last7");

@@ -1,4 +1,8 @@
 export * from "./staff-design.js";
+
+export function canUseBulkProcess(user: { username: string }) {
+  return user.username.trim().toLowerCase() !== "p";
+}
 export const userRoles = ["Owner", "Admin", "Warehouse Manager", "Delivery Manager", "Purchaser", "Accounts", "Sales", "Collection Agent", "Data Analyst", "In Delivery", "Out Delivery", "Delivery", "Genesis Operator"] as const;
 export type UserRole = (typeof userRoles)[number];
 
