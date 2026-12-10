@@ -14,9 +14,11 @@ export function BulkProcessHome({ snapshot, user, token, views, onOpen, onChange
   onChanged: () => void;
 }) {
   const roles = userRoleList(user);
-  const canClose = roles.includes("Admin") || roles.includes("Purchaser");
-  const canUploadReceipts = canClose || roles.includes("Warehouse Manager");
-  const canUploadDispatch = roles.includes("Admin") || roles.includes("Sales");
+  const isWarehouseManager = roles.includes("Warehouse Manager");
+  const warehouseAccess = isWarehouseManager && Boolean(user.warehouseIds?.length);
+  const canClose = roles.includes("Admin") || roles.includes("Purchaser") || warehouseAccess;
+  const canUploadReceipts = canClose;
+  const canUploadDispatch = roles.includes("Admin") || roles.includes("Sales") || warehouseAccess;
   const receiptQueue = views.includes("Receipts") ? "Receipts" : undefined;
   const dispatchQueue = views.includes("WarehouseDispatch") ? "WarehouseDispatch" : undefined;
   const [open, setOpen] = useState(false);
