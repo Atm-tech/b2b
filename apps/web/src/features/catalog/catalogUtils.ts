@@ -18,7 +18,14 @@ export function productUnitWeightKg(product: AppSnapshot["products"][number]) {
   return explicitWeight > 0 ? explicitWeight : inferProductWeightKg(productWeightSearchText(product));
 }
 
+function bonusPackSize(size?: string) {
+  const label = size?.trim().toUpperCase().replace(/\s+/g, "");
+  return label && /^\d+(?:\.\d+)?\+\d+(?:\.\d+)?GM$/.test(label) ? label : "";
+}
+
 export function normalizeStaplesWeightLabel(product: AppSnapshot["products"][number]) {
+  const bonusSize = bonusPackSize(product.size);
+  if (bonusSize) return bonusSize;
   const explicitVariant = String((product as AppSnapshot["products"][number] & { weightVariant?: string }).weightVariant || "").trim().toUpperCase();
   if (explicitVariant && explicitVariant !== "WRONG") {
     return explicitVariant;
@@ -71,6 +78,7 @@ export function staplesVariantSortWeight(product: AppSnapshot["products"][number
 }
 
 export function normalizeCatalogFamilyLabel(product: AppSnapshot["products"][number]) {
+  if (bonusPackSize(product.size) && product.articleName?.trim() === product.name.trim()) return product.name.trim();
   const explicitBase = String((product as AppSnapshot["products"][number] & { baseProduct?: string }).baseProduct || "").trim();
   if (explicitBase) return catalogArticleAlias(explicitBase);
   const primaryLabel = (
