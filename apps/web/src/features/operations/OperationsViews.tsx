@@ -1,3 +1,4 @@
+import { PurchaseOrderRemarks } from "../purchases/PurchaseOrderRemarks";
 import {PickingGame} from './PickingGame';
 import {useWarehouseDrafts} from './useWarehouseDrafts';
 import {WorkPage,WorkPageHome} from '../../components/WorkPage';
@@ -406,7 +407,7 @@ export function WarehouseOperationsViewV2({
   const selectedOptions = (event: ChangeEvent<HTMLSelectElement>) => Array.from(event.target.selectedOptions).map((option) => option.value);
 
 
-  const receiptByOrderId = new Map(snapshot.receiptChecks.map((item) => [item.purchaseOrderId, item]));
+  const receiptByOrderId = new Map(snapshot.receiptChecks.filter(item => item.receivedQuantity > 0).map(item => [item.purchaseOrderId, item]));
   const supplierById = new Map(snapshot.counterparties.filter((item) => item.type === "Supplier").map((item) => [item.id, item]));
   const customerById = new Map(snapshot.counterparties.filter((item) => item.type === "Shop").map((item) => [item.id, item]));
   const warehouseById = new Map(snapshot.warehouses.map((item) => [item.id, item]));
@@ -843,6 +844,7 @@ export function WarehouseOperationsViewV2({
     const checkedLineIds = selectedReceiveLines[group.id] || pendingLines.map((line) => line.id);
     const isSubmitting = vendorKey ? Boolean(receivingVendorKeys[vendorKey]) : false;
     return <>
+      <PurchaseOrderRemarks lines={group.lines} />
       {group.lines.map((line) => {
         const pendingQty = Math.max(line.quantityOrdered - line.quantityReceived, 0);
         const draft = incomingDrafts[line.id] || { receivedQuantity: String(pendingQty), actualWeightKg: String(line.expectedWeightKg), containerWeightKg: "0", weighingProofName: "", cashProofName: "", note: "" };

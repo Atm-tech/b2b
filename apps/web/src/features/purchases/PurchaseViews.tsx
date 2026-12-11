@@ -1,3 +1,4 @@
+import { PurchaseOrderRemarks } from "./PurchaseOrderRemarks";
 import { canUseBulkProcess } from "@aapoorti-b2b/domain";
 import { BulkClosePurchaseOrders } from "./BulkClosePurchaseOrders";
 import {PaginatedList} from "../../components/PaginatedList";
@@ -290,6 +291,7 @@ export function PurchaserPurchaseSummary({ snapshot, currentUser, orders, bulkCl
                   <div><span className="small-label">Payment</span><strong>{purchasePaymentStatus(snapshot, group.id)}</strong></div>
                   <div><span className="small-label">Total</span><strong>{group.lines.reduce((sum, line) => sum + line.totalAmount, 0).toFixed(2)}</strong></div>
                   <div><span className="small-label">Warehouse</span><strong>{purchaseWarehouseStatus(group.lines)}</strong></div>
+                  <PurchaseOrderRemarks lines={group.lines} />
                   <div className="payment-card-actions wide-field top-gap">
                     {editState.editable && onUpdatePo ? <button className="primary-button" type="button" onClick={() => onUpdatePo(group.id)}>Update PO</button> : <span className="small-label">{editState.reason}</span>}
                     <button className="ghost-button" type="button" onClick={() => void printPurchaseInvoice(snapshot, group)}>Print PO</button>

@@ -1,3 +1,4 @@
+import { PurchaseOrderRemarks } from "../purchases/PurchaseOrderRemarks";
 import type {StaffEvent} from '../analytics/analysisModel';
 import {OrderStaffVisuals,InventoryStaffVisuals} from '../analytics/StaffVisuals';
 import {ReportVisuals,InventoryVisuals,PeriodPresets} from '../analytics/ModuleVisuals';
@@ -278,6 +279,7 @@ export function AnalystPurchaseView({ snapshot, orders, onLoadDateRange, visual=
         party: first?.supplierName || "Supplier",
         createdAt: first?.createdAt || "",
         products: group.lines.map((line) => line.productSku),
+        lines: group.lines,
         total,
         taxable: group.lines.reduce((sum, line) => sum + line.taxableAmount, 0),
         gst: group.lines.reduce((sum, line) => sum + line.gstAmount, 0),
@@ -390,6 +392,7 @@ export function AnalystPurchaseView({ snapshot, orders, onLoadDateRange, visual=
               <div><span className="small-label">Warehouse</span><strong>{item.warehouse}</strong></div>
               <div><span className="small-label">Delivery</span><strong>{item.delivery}</strong></div>
               <div className="wide-field"><span className="small-label">Address</span><strong>{item.address}</strong></div>
+              <PurchaseOrderRemarks lines={item.lines} />
             </div> : null}
           </article>;
         }}/>}
