@@ -9,7 +9,7 @@ import {createElement,act,useState} from 'react';
  test('staff New workspace reuses Old role menus, sales home and navigation with New data',async()=>{
  const output=fileURLToPath(new URL(`.staff-ui-${process.pid}.mjs`,import.meta.url));
  const rootDir=fileURLToPath(new URL('../../../',import.meta.url));
- const result=await build({stdin:{contents:"export {api,getVisibleViewsForMode,preferredSimpleMode} from './apps/web/src/app/shared'; export {stockNavigation} from './apps/web/src/features/stock-v2/navigation'; export {StockV2Workspace} from './apps/web/src/features/stock-v2/StockV2Workspace'; export {freshEditor} from './apps/web/src/features/stock-v2/types'; export {emptyGenesisB2bSnapshot} from '@aapoorti-b2b/domain';",resolveDir:rootDir,loader:'tsx'},bundle:true,platform:'node',format:'esm',jsx:'automatic',packages:'external',define:{'import.meta.env':'{}'},loader:{'.svg':'dataurl'},write:false,plugins:[{name:'css',setup(b){b.onLoad({filter:/\.css$/},()=>({contents:'',loader:'js'}));}}]});
+ const result=await build({stdin:{contents:"export {api,getVisibleViewsForMode,preferredSimpleMode} from './apps/web/src/app/shared'; export {productionDemand,productionAttention} from './apps/web/src/features/stock-v2/production'; export {stockNavigation} from './apps/web/src/features/stock-v2/navigation'; export {StockV2Workspace} from './apps/web/src/features/stock-v2/StockV2Workspace'; export {freshEditor} from './apps/web/src/features/stock-v2/types'; export {emptyGenesisB2bSnapshot} from '@aapoorti-b2b/domain';",resolveDir:rootDir,loader:'tsx'},bundle:true,platform:'node',format:'esm',jsx:'automatic',packages:'external',define:{'import.meta.env':'{}'},loader:{'.svg':'dataurl'},write:false,plugins:[{name:'css',setup(b){b.onLoad({filter:/\.css$/},()=>({contents:'',loader:'js'}));}}]});
  await writeFile(output,result.outputFiles[0].contents);
  const dom=new JSDOM('<div id="root"></div>',{url:'http://localhost/'});
  const names=['window','document','HTMLElement','HTMLInputElement','Event','localStorage'];
@@ -21,6 +21,14 @@ import {createElement,act,useState} from 'react';
   const m=await import(pathToFileURL(output).href);
   const salesViews=['Overview','SalesAnalytics','SalesStatus','StockApprovals','Parties','Sales','SalesOrders','SalesReturns','Stock','Notes'];
   const userFor=(username,role='Sales')=>({id:7,username,fullName:username.toUpperCase(),role,roles:[role],warehouseIds:[],active:true,mobileNumber:'',createdAt:''});
+  const demandState={stockRequests:[{status:'Approved',requestedTotal:12,variantId:'v',createdBy:7,cartId:'C'},{status:'Pending',requestedTotal:5,variantId:'v'}],stock:[{variantId:'v',onHand:10,reserved:0}],orders:[],ledger:[],bills:[],movements:[],payments:[]};
+  assert.deepEqual(m.productionDemand(demandState).map(r=>r.shortage),[2]);
+  assert.equal(m.productionAttention(demandState,userFor('sm'),['Stock Approvals'])[0].count,1);
+  assert.equal(m.productionAttention(demandState,userFor('p','Purchaser'),['Demand'])[0].count,1);
+  assert.deepEqual(m.productionAttention(demandState,userFor('wh','Warehouse Manager'),['Receipts','Dispatch']),[]);
+  demandState.stockRequests[0].status='Used';demandState.stock[0].reserved=12;
+  assert.deepEqual(m.productionDemand(demandState).map(r=>r.shortage),[2]);
+  demandState.stock[0].onHand=12;assert.deepEqual(m.productionDemand(demandState),[]);
   for(const username of ['sachin','amar','ashish','gaurav']){
    const user=userFor(username),views=m.getVisibleViewsForMode(user,m.preferredSimpleMode(user)),nav=m.stockNavigation(user,views);
    assert.deepEqual(nav.entries.map(e=>e.view),salesViews,username+' matches Old sales menu');

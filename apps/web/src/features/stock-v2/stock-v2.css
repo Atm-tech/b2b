@@ -42,3 +42,8 @@ body.bconnect-new-version > .cart-overlay:not([data-workspace="new"]),body.bconn
 
 /* Standard pages use the shared workspace controls and card styles. */
 .v2-shared-pages{display:grid;gap:18px;min-width:0}.v2-shared-pages .panel{margin:0}.v2-shared-pages .section-head{align-items:center}.v2-shared-pages .primary-button{background:var(--brand,#087f7b);color:#fff}.v2-shared-pages .ghost-button{background:#fff;color:#087f7b}.v2-shared-pages .table-pagination{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px}
+
+.production-attention{margin:12px 0}
+.production-attention>div:last-child{display:flex;flex-wrap:wrap;gap:10px}
+.production-attention button strong{font-size:1.15em;margin-right:6px}
+.production-attention h2{font-size:1.05rem;margin:0}

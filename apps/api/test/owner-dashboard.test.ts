@@ -45,6 +45,14 @@ test('owner totals group SO lines, exclude UAT/cancelled rows, retain canonical 
   const page2=await ownerReport(db,{tab:'sales',page:2,from:'2026-11-01',to:'2026-11-29'},now);assert.equal(page2.items.length,10);assert.ok(!sales.items.some((a:any)=>page2.items.some((b:any)=>a.reference===b.reference)));
   const delays=await ownerReport(db,{tab:'delays'},now);assert.equal((delays.items[0] as any).reference,'SO2');assert.ok(delays.items.every((d:any)=>d.minutes>480));assert.ok(!JSON.stringify(delays).includes('UAT-SO'));
   const team=await ownerReport(db,{tab:'team',role:'Accounts'},now);assert.equal((team.items[0] as any).completed,2);assert.equal((team.items[0] as any).value,210);assert.ok(!JSON.stringify(home).includes('1234'));assert.ok(!JSON.stringify(home).includes('password'));
+  await db.query('CREATE TABLE stock_v2_workspaces (state jsonb)');
+  const opening={sourceSha256:'verified',cutoff:'2026-12-01T14:00:00Z'};
+  const sale={id:'SO2-LIVE',side:'Sales',party:'Customer',createdBy:2,createdAt:'2026-12-01T15:00:00Z',lines:[{id:'L',quantity:6,cancelled:1,fulfilled:0,rate:10,gstRate:5}]};
+  await db.query('INSERT INTO stock_v2_workspaces VALUES ($1)',[JSON.stringify({opening,orders:[sale],movements:[],bills:[],payments:[],audit:[]})]);
+  const production=await ownerReport(db,{from:'2026-11-01',to:'2026-12-02',tab:'sales'},Date.parse('2026-12-02T06:00:00Z'));
+  assert.equal(production.summary.sales,1);assert.equal(production.summary.salesValue,52.5);assert.equal(production.summary.pendingDeliveries,1);assert.equal(production.summary.pendingCollection,0);
+  assert.equal(production.from,'2026-12-01');
+  assert.equal((await ownerReport(db,{from:'2026-11-01',to:'2026-11-29'},now)).summary.sales,26);
   await assert.rejects(()=>ownerReport(db,{from:'2026-02-30'},now),/valid dates/);await assert.rejects(()=>ownerReport(db,{page:0},now),/valid page/);
  }finally{await db.query('ROLLBACK');await db.end();}
 });

@@ -595,7 +595,8 @@ function App() {
     return window.confirm("Are you sure? This will undo all the changes.");
   }
 
-  function navigateToView(nextView: ViewKey) {
+  function navigateToView(nextView: ViewKey, legacyBill = false) {
+    if(!legacyBill&&!window.dispatchEvent(new CustomEvent('bconnect-production-navigation',{detail:nextView,cancelable:true})))return true;
     setSMApprovalFocus(null);
     if (activeView === "Purchase" && purchaseUpdateOrderId && nextView !== "Purchase") {
       if (!confirmPurchaseEditorDiscard()) return false;
@@ -1049,7 +1050,7 @@ function App() {
     }
     if(!safeVisibleViews.includes(view))throw Error('This step is not available in your role menu.');
     await loadScannedBill(result.target);
-    if(!navigateToView(view))return;
+    if(!navigateToView(view,true))return;
     if(view==='Delivery')setDeliveryManagerScreen(result.target.side==='Purchase'?'in':'out');
     if(view==='Delivery')setDeliveryManagerWarehouseId(result.warehouseId);
     setBillFocus({...result,openedView:view});setOrderStatusTarget(null);
@@ -1549,7 +1550,7 @@ function App() {
   );
 
   return (
-    <VersionWorkspace user={currentUser} token={sessionToken} busy={loading} snapshot={snapshot}>
+    <VersionWorkspace key={currentUser.id} onLogout={()=>void doLogout()} user={currentUser} token={sessionToken} busy={loading} snapshot={snapshot}>
     <main className={`${effectiveSimpleMode ? "app-shell simple-shell" : "app-shell"}${isWhatsAppWorkspaceUser ? " whatsapp-admin-app" : ""}${isOperationsHomeUser?" operations-app":""}`}>
       <header className="app-topbar" ref={observeTopbarHeight}>
         <div className="app-topbar-copy">

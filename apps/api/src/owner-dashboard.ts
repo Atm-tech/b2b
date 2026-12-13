@@ -1,3 +1,4 @@
+import {productionOwnerRows} from './production-owner.js';
 import express from 'express';
 import {isOwnerAccount,ownerWorkingMinutes,type AppUser,type OwnerDelay,type OwnerOrder,type OwnerPerformance,type OwnerReport,type OwnerTab,type OwnerCompletion} from '@aapoorti-b2b/domain';
 import type {PoolClient} from 'pg';
@@ -30,7 +31,14 @@ export async function ownerReport(db:Db,input:{tab?:string;from?:string;to?:stri
  const start=day(from),end=day(to)+86400000;if(start>=end||end-start>3660*86400000)throw Error('Choose a date range of up to ten years.');
  const requested=input.page??1,search=(input.search||'').trim().toLowerCase();if(!Number.isSafeInteger(requested)||requested<1||requested>100000||search.length>160)throw Error('Choose a valid page and search.');
  const range=[new Date(start).toISOString(),new Date(end).toISOString()];
- const facts=(await db.query(`WITH lines AS (
+ // Older date ranges stay accessible without carrying legacy balances into production.
+ const hasWorkspace=(await db.query("SELECT to_regclass('stock_v2_workspaces') AS found")).rows[0]?.found;
+ const states=hasWorkspace?(await db.query("SELECT state FROM stock_v2_workspaces WHERE state->'opening'->>'sourceSha256' IS NOT NULL")).rows.map(r=>r.state):[];
+ const productionStart=Math.min(...states.map(s=>Date.parse(s.opening.cutoff)));
+ const production=end>productionStart;
+ const people=production?(await db.query('SELECT id,username,full_name,role,active FROM users')).rows:[];
+ const live=productionOwnerRows(production?states:[],people,start,end);
+ const facts=production?live.facts:(await db.query(`WITH lines AS (
   SELECT 'Sales'::text AS side,s.id,COALESCE(s.cart_id,s.id) AS reference,s.shop_id AS party_id,s.salesman_id AS owner_id,s.created_at,s.quantity AS quantity,0::double precision AS received,s.total_amount AS goods_value,s.total_amount+s.delivery_charge AS bill,s.status,
    s.status NOT IN ('Delivered','Closed','Cancelled') AS goods_pending
   FROM sales_orders s WHERE NOT EXISTS(SELECT 1 FROM uat_runs u WHERE u.sku=s.product_sku)
@@ -88,14 +96,16 @@ export async function ownerReport(db:Db,input:{tab?:string;from?:string;to?:stri
  delays.sort((a,b)=>Date.parse(a.since)-Date.parse(b.since)||a.id.localeCompare(b.id));
  const referenceIds=new Set(facts.flatMap(f=>[f.reference,...f.ids].map(id=>f.side+':'+id)));
  const hasReference=(side:string,id:string)=>referenceIds.has(side+':'+id);
- const users=tab==='team'?(await db.query('SELECT id,username,full_name,role FROM users WHERE active=TRUE')).rows:[];
+ const users=production?people.filter(p=>p.active):tab==='team'?(await db.query('SELECT id,username,full_name,role FROM users WHERE active=TRUE')).rows:[];
  const byId=new Map(users.map(u=>[Number(u.id),u]));
  const actor=(value:string)=>{const name=String(value||'').trim();return users.find(u=>u.username.toLowerCase()===name.toLowerCase())||users.filter(u=>u.full_name===name).length===1&&users.find(u=>u.full_name===name)||{username:'',full_name:name?name+' (identity not confirmed)':'Not recorded'};};
  const performance:OwnerPerformance[]=[];
  const add=(role:string,person:any,metric:string,completed:number,quantity=0,value=0)=>{if(!completed)return;performance.push({role,username:person?.username||'',name:person?.full_name||'Not recorded',metric,completed,quantity:round(quantity),value:round(value)});};
  for(const side of ['Sales','Purchase'])for(const user of users){const own=selected.filter(f=>f.side===side&&Number(f.owner_id)===Number(user.id));add(side==='Purchase'?'Purchaser':'Sales',user,'Orders booked',own.length,sum(own,'quantity'),sum(own,'goods_value'));}
  const work=(sql:string,args:string[])=>tab==='team'?db.query(sql,args):Promise.resolve({rows:[] as any[]});
- const [receiptRows,returnRows,taskRows,paymentRows,dcoRows]=await Promise.all([
+ const [receiptRows,returnRows,taskRows,paymentRows,dcoRows]=production?[
+  {rows:live.receipts},{rows:live.returns},{rows:live.tasks},{rows:live.payments},{rows:[] as any[]}
+ ]:await Promise.all([
   work(`SELECT r.receiver_id,COUNT(*) AS count,SUM(r.received_quantity) AS quantity FROM receipt_checks r JOIN purchase_orders p ON p.id=r.purchase_order_id WHERE r.created_at>=$1 AND r.created_at<$2 AND NOT EXISTS(SELECT 1 FROM uat_runs u WHERE u.sku=p.product_sku) GROUP BY r.receiver_id`,range),
   work(`SELECT received_by,COUNT(*) AS count,SUM((SELECT SUM((l->>'quantity')::numeric) FROM jsonb_array_elements(lines) l)) AS quantity FROM sales_return_transfers WHERE status='Received' AND received_at>=$1 AND received_at<$2 AND NOT EXISTS(SELECT 1 FROM uat_runs u WHERE u.shop_id=sales_return_transfers.shop_id) GROUP BY received_by`,range),
   work('SELECT id,assigned_to,side,status,linked_order_id,linked_order_ids_json FROM delivery_tasks WHERE created_at>=$1 AND created_at<$2',range),
@@ -104,12 +114,13 @@ export async function ownerReport(db:Db,input:{tab?:string;from?:string;to?:stri
  ]);
  for(const row of receiptRows.rows)add('Warehouse',byId.get(Number(row.receiver_id)),'Receipt checks',Number(row.count),Number(row.quantity));
  // Validate packing references separately so UAT work never enters owner totals.
- const packingRefs=tab==='team'?(await db.query("SELECT cart_id,reported_by FROM whatsapp_packing_reviews WHERE status='Finalized' AND updated_at>=$1 AND updated_at<$2",range)).rows:[];
+ const packingRefs=!production&&tab==='team'?(await db.query("SELECT cart_id,reported_by FROM whatsapp_packing_reviews WHERE status='Finalized' AND updated_at>=$1 AND updated_at<$2",range)).rows:[];
  for(const row of packingRefs)if(hasReference('Sales',row.cart_id))add('Warehouse',byId.get(Number(row.reported_by)),'Packing finalisations',1);
  for(const row of returnRows.rows)add('Warehouse',byId.get(Number(row.received_by)),'Returns inspected',Number(row.count),Number(row.quantity));
  for(const row of taskRows.rows)if([row.linked_order_id,...(row.linked_order_ids_json||[])].some(id=>hasReference(row.side,id))&&row.status==='Delivered')add(row.side==='Purchase'?'In Delivery':'Delivery',actor(row.assigned_to),'Completed assignments',1);
  const filteredPayments=paymentRows.rows.filter(p=>hasReference(p.side,p.linked_order_id));
  for(const row of filteredPayments){if(row.side==='Sales'&&['Submitted','Verified','Resolved'].includes(row.verification_status))add('Collection',actor(row.created_by),'Receipts recorded',1,0,Number(row.amount));if(['Verified','Resolved'].includes(row.verification_status))add('Accounts',actor(row.verified_by),'Receipts verified',1,0,Number(row.amount));}
+ for(const name of live.consignments)add('Delivery Manager',actor(name),'DCOs prepared',1);
  add('Delivery Manager',{full_name:'Team - creator not recorded'},'DCOs prepared',Number(dcoRows.rows[0]?.count||0));
  const merged=new Map<string,OwnerPerformance>();for(const p of performance){const key=p.role+'|'+p.username+'|'+p.name+'|'+p.metric;const previous=merged.get(key);merged.set(key,previous?{...previous,completed:previous.completed+p.completed,quantity:round(previous.quantity+p.quantity),value:round(previous.value+p.value)}:p);}
  const team=[...merged.values()].sort((a,b)=>a.role.localeCompare(b.role)||b.completed-a.completed||a.name.localeCompare(b.name));
@@ -118,7 +129,7 @@ export async function ownerReport(db:Db,input:{tab?:string;from?:string;to?:stri
  const orders=(rows:any[]):OwnerOrder[]=>rows.map(f=>({side:f.side,reference:f.reference,party:f.party||f.party_id,owner:f.username||'Not recorded',createdAt:new Date(f.created_at).toISOString(),quantity:Number(f.quantity),received:Number(f.received),goodsValue:Number(f.goods_value),bill:Number(f.bill),verified:Number(f.verified),pending:Math.max(0,Number(f.ledger_pending)),status:f.statuses.join(' / ')}));
  let items:(OwnerOrder|OwnerDelay|OwnerPerformance)[]=tab==='purchase'?orders(purchases):tab==='sales'?orders(sales):tab==='delays'?delays.filter(d=>(input.pending==='all'||d.minutes>480)&&(!input.role||d.role===input.role)):tab==='team'?team.filter(t=>!input.role||t.role===input.role):[];
  items=items.filter(matches);const total=items.length,page=Math.min(requested,Math.max(1,Math.ceil(total/10)));
- return {asOf:new Date(now).toISOString(),from,to,tab,completion:ownerCompletion(selected,now),summary:{purchases:purchases.length,purchaseValue:sum(purchases,'goods_value'),sales:sales.length,salesValue:sum(sales,'bill'),verifiedCollections:sum(filteredPayments.filter(p=>p.side==='Sales'&&['Verified','Resolved'].includes(p.verification_status)),'amount'),verifiedSupplierPayments:sum(filteredPayments.filter(p=>p.side==='Purchase'&&['Verified','Resolved'].includes(p.verification_status)),'amount'),unverifiedReceipts:facts.reduce((s,f)=>s+Number(f.unverified),0),pendingCollection:sum(facts.filter(f=>f.side==='Sales').map(f=>({pending:Math.max(0,Number(f.ledger_pending))})),'pending'),pendingSupplier:sum(facts.filter(f=>f.side==='Purchase').map(f=>({pending:Math.max(0,Number(f.ledger_pending))})),'pending'),pendingDeliveries:facts.filter(f=>f.side==='Sales'&&f.goods_pending).length,pendingReceipts:facts.filter(f=>f.side==='Purchase'&&f.goods_pending).length,delayedCases:delays.filter(d=>d.minutes>480).length},items:items.slice((page-1)*10,page*10),total,page,pageSize:10,roleTotals};
+ return {asOf:new Date(now).toISOString(),from:production&&start<productionStart?dateKey(productionStart):from,to,tab,completion:ownerCompletion(selected,now),summary:{purchases:purchases.length,purchaseValue:sum(purchases,'goods_value'),sales:sales.length,salesValue:sum(sales,'bill'),verifiedCollections:sum(filteredPayments.filter(p=>p.side==='Sales'&&['Verified','Resolved'].includes(p.verification_status)),'amount'),verifiedSupplierPayments:sum(filteredPayments.filter(p=>p.side==='Purchase'&&['Verified','Resolved'].includes(p.verification_status)),'amount'),unverifiedReceipts:facts.reduce((s,f)=>s+Number(f.unverified),0),pendingCollection:sum(facts.filter(f=>f.side==='Sales').map(f=>({pending:Math.max(0,Number(f.ledger_pending))})),'pending'),pendingSupplier:sum(facts.filter(f=>f.side==='Purchase').map(f=>({pending:Math.max(0,Number(f.ledger_pending))})),'pending'),pendingDeliveries:facts.filter(f=>f.side==='Sales'&&f.goods_pending).length,pendingReceipts:facts.filter(f=>f.side==='Purchase'&&f.goods_pending).length,delayedCases:delays.filter(d=>d.minutes>480).length},items:items.slice((page-1)*10,page*10),total,page,pageSize:10,roleTotals};
 }
 export function createOwnerRouter(deps:Deps){const router=express.Router();router.get('/dashboard',async(req,res)=>{try{
  const user=await deps.getUser(req.headers.authorization?.replace(/^Bearer /,'')||'');if(!user){res.status(401).json({message:'Sign in to view the owner dashboard.'});return;}if(!isOwnerAccount(user)){res.status(403).json({message:'Owner login required.'});return;}

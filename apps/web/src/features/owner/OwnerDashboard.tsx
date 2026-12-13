@@ -7,7 +7,7 @@ import './owner.css';
 const tabs:{id:OwnerTab;label:string;icon:string}[]=[{id:'home',label:'Home',icon:'Overview'},{id:'purchase',label:'Purchase',icon:'Purchase'},{id:'sales',label:'Sales',icon:'Sales'},{id:'delays',label:'Delays',icon:'SalesStatus'},{id:'team',label:'Role performance',icon:'SalesAnalytics'}];
 export function OwnerDashboard({token,user,onLogout}:{token:string;user:AppUser;onLogout:()=>void}){
  const today=indiaDateKey(),[tab,setTab]=useState<OwnerTab>('home');
- const [range,setRange]=useState({from:today.slice(0,8)+'01',to:today}),[from,setFrom]=useState(range.from),[to,setTo]=useState(range.to);
+ const [range,setRange]=useState({from:today,to:today}),[from,setFrom]=useState(range.from),[to,setTo]=useState(range.to);
  const [report,setReport]=useState<OwnerReport|null>(null),[page,setPage]=useState(1),[role,setRole]=useState(''),[pending,setPending]=useState('late'),[query,setQuery]=useState(''),[search,setSearch]=useState('');
  const [refresh,setRefresh]=useState(0),[loading,setLoading]=useState(true),[error,setError]=useFeedbackState('error',{highlight:false});
  useEffect(()=>{if(query.trim()===search)return;const timer=window.setTimeout(()=>{setSearch(query.trim());setPage(1);},300);return()=>clearTimeout(timer);},[query,search]);
@@ -23,6 +23,7 @@ export function OwnerDashboard({token,user,onLogout}:{token:string;user:AppUser;
   <section className="owner-period" aria-label="Reporting period"><div className="owner-presets"><span className="master-period-label">REPORTING PERIOD</span><button type="button" className="ghost-button" onClick={()=>period(today,today)}>Today</button><button type="button" className="ghost-button" onClick={()=>period(today.slice(0,8)+'01',today)}>This month</button></div><form onSubmit={e=>{e.preventDefault();period(from,to);}}><label>From<input type="date" required value={from} onChange={e=>setFrom(e.target.value)}/></label><label>To<input type="date" required min={from} value={to} onChange={e=>setTo(e.target.value)}/></label><button className="primary-button" type="submit" disabled={loading||from>to}>Apply</button></form></section>
   <section className="owner-content" aria-busy={loading}>
    <div className="owner-section-title"><h2>{tab==='home'?'Performance overview':tabs.find(t=>t.id===tab)?.label}</h2>{visible?<span>Updated {formatDateTimeIst(visible.asOf)}</span>:null}</div>
+   {visible&&visible.from!==range.from&&<p role="status">Production reporting starts on {visible.from}. For legacy records, choose a period ending before that date.</p>}
    {error?<p role="alert" className="message error">{error}</p>:null}{loading?<p role="status" className="owner-loading">{visible?'Updating figures...':'Loading business figures...'}</p>:null}
    {s&&tab==='home'?<>
     <p className="owner-home-key" aria-label="Home color guide"><span className="info">Blue: activity</span><span className="good">Green: completed / clear</span><span className="watch">Amber: pending</span><span className="low">Red: overdue / low completion</span><span className="empty">Grey: no activity</span></p>
