@@ -1,3 +1,4 @@
+import { routeProducts } from "../../app/productRows";
 import { PurchaseOrderRemarks } from "../purchases/PurchaseOrderRemarks";
 import {PickingGame} from './PickingGame';
 import {useWarehouseDrafts} from './useWarehouseDrafts';
@@ -151,7 +152,7 @@ export function WarehouseOperationsView({
               <div className="payment-update-head">
                 <div>
                   <strong><CopyOrderReference value={group.id} showButton={false}/></strong><PendingAge since={group.lines.map(line=>line.createdAt).sort(oldestFirst)[0]} now={now}/>
-                  <p>{order.supplierName} · {order.productSku} · {order.warehouseId}</p>
+                  <p>{order.supplierName} · {productNameBySku(snapshot.products,order.productSku)} · {order.warehouseId}</p>
                 </div>
                 <span className="status-pill status-pending">{group.lines.some((order) => order.status === "Partially Received") ? "Partially Received" : first.status}</span>
               </div>
@@ -1881,13 +1882,11 @@ export function DeliveryJobsView({
   }
 
   function parseProductItems(summary: string) {
-    return summary.split(",").map((item) => item.trim()).filter(Boolean).map((item) => {
-      const match = item.match(/^(.*)\s+x\s+([\d.]+)$/i);
-      return {
-        label: match ? match[1].trim() : item,
-        quantity: match ? Number(match[2]) : 1
-      };
-    });
+    return routeProducts(summary).filter(item=>item.sku).map(item=>({label:productNameBySku(snapshot.products,item.sku),quantity:Number(item.quantity || 1)}));
+  }
+
+  function stopProducts(summary:string) {
+    return parseProductItems(summary).map((item,index)=><span style={{display:"block"}} key={index}>{item.label} × {item.quantity}</span>);
   }
 
   function totalTaskQuantity(task: DeliveryTask) {
@@ -1984,12 +1983,12 @@ export function DeliveryJobsView({
 
   function stepInstruction(stop: DeliveryTask["routeStops"][number]) {
     if (!stop.reached) return `Go to ${liveStopLabel(stop)} and reach supplier location.`;
-    if (!stop.checked) return `Check ${stop.productSummary} with ${liveStopLabel(stop)}.`;
+    if (!stop.checked) return `Check ${parseProductItems(stop.productSummary).map(item=>item.label+" × "+item.quantity).join("\n")} with ${liveStopLabel(stop)}.`;
     if (stop.paymentRequired && !stop.paid) {
       if (stop.paymentMode === "Cash") return `Pay ${stop.amountToPay.toFixed(2)} in cash to ${liveStopLabel(stop)} and upload proof.`;
       return `Verify payment reference ${stop.paymentReference || "pending"} with ${liveStopLabel(stop)}.`;
     }
-    if (!stop.picked) return `Pick ${stop.productSummary} from ${liveStopLabel(stop)} for ${liveWarehouseName(stop)}.`;
+    if (!stop.picked) return `Pick ${parseProductItems(stop.productSummary).map(item=>item.label+" × "+item.quantity).join("\n")} from ${liveStopLabel(stop)} for ${liveWarehouseName(stop)}.`;
     return `Goods picked. Move to ${liveWarehouseName(stop)}.`;
   }
 
@@ -2040,7 +2039,7 @@ export function DeliveryJobsView({
       {task.side === "Sales" ? <div className="stack-list top-gap">
         {draft.routeStops.map((stop) => <article className="list-card" key={`${task.id}-${stop.orderId}-summary`}>
           <strong>{liveStopLabel(stop)}</strong>
-          <p>{stop.orderId} | {stop.productSummary}</p>
+          <p>{stop.orderId} | {stopProducts(stop.productSummary)}</p>
           <div className="payment-meta-grid">
             <div><span className="small-label">Contact</span><strong>{liveStopContact(stop)}</strong></div>
             <div><span className="small-label">Status</span><strong>{stop.picked ? "Delivered" : stop.reached ? "At customer" : "Pending"}</strong></div>
@@ -2117,7 +2116,7 @@ export function DeliveryJobsView({
                   <div><span className="small-label">Contact</span><strong>{liveStopContact(stop)}</strong></div>
                   <div><span className="small-label">Selected</span><strong>{stop.orderId === nextStop?.orderId ? "Yes" : "No"}</strong></div>
                 </div>
-                <p>{stop.productSummary}</p>
+                <p>{stopProducts(stop.productSummary)}</p>
               </div>
               {stop.orderId !== nextStop?.orderId ? <div className="payment-card-actions top-gap"><button className="ghost-button" type="button" onClick={() => moveStopToFront(task.id, task, stop.orderId)}>{task.side === "Sales" ? "Choose this customer first" : "Choose this vendor first"}</button></div> : null}
             </article>)}
@@ -2232,7 +2231,7 @@ export function DeliveryJobsView({
           <strong>Complete pickup</strong>
           <p>{liveStopLabel(nextStop)} | {nextStop.orderId}</p>
           <div className="payment-meta-grid">
-            <div><span className="small-label">Items</span><strong>{nextStop.productSummary}</strong></div>
+            <div><span className="small-label">Items</span><strong>{stopProducts(nextStop.productSummary)}</strong></div>
             <div><span className="small-label">Payment</span><strong>{nextStop.paymentRequired ? (nextStop.paymentMode === "Cash" ? "Cash paid" : nextStop.paymentReference || "Reference payment") : "No payment"}</strong></div>
           </div>
           <div className="payment-card-actions top-gap">
@@ -2314,7 +2313,7 @@ export function DeliveryJobsView({
         {completedStops.length > 0 ? <div className="stack-list top-gap">
           {completedStops.map((stop) => <article className="list-card" key={`${task.id}-${stop.orderId}-done`}>
             <strong>{liveStopLabel(stop)}</strong>
-            <p>{stop.orderId} | {stop.productSummary}</p>
+            <p>{stop.orderId} | {stopProducts(stop.productSummary)}</p>
           </article>)}
         </div> : null}
         {routeMapUrl || weightUrl || cashUrl ? <div className="payment-card-actions wide-field top-gap">

@@ -1,3 +1,4 @@
+import { productCells } from "../../app/productRows";
 import {PaginatedList} from '../../components/PaginatedList';
 import {WorkspaceTabs} from "../../components/ui";
 import type {
@@ -148,10 +149,10 @@ export function Overview({ snapshot, currentUser, simpleMode, onOpen, onDownload
           {showDailySalesReport ? <button className="ghost-button" type="button" onClick={onDownloadSalesDsr}>Daily Sales PDF</button> : null}
         </div>
       </Panel>
-      <Panel title="Purchase Orders" eyebrow="Inbound"><DataTable headers={["PO","Supplier","Product","Ordered","Received","Status"]} rows={snapshot.purchaseOrders.map((p) => [p.id, p.supplierName, p.productSku, p.quantityOrdered, p.quantityReceived, p.status])} /></Panel>
-      <Panel title="Sales Orders" eyebrow="Outbound"><DataTable headers={["SO","Shop","Product","Qty","Delivery","Status"]} rows={snapshot.salesOrders.map((s) => [s.id, s.shopName, productNameBySku(snapshot.products, s.productSku), s.quantity, s.deliveryMode, s.status])} /></Panel>
+      <Panel title="Purchase Orders" eyebrow="Inbound"><DataTable headers={["PO","Supplier","Product","MRP","Ordered","Received","Status"]} rows={snapshot.purchaseOrders.map((p) => [p.id, p.supplierName, ...productCells(snapshot.products,p.productSku), p.quantityOrdered, p.quantityReceived, p.status])} /></Panel>
+      <Panel title="Sales Orders" eyebrow="Outbound"><DataTable headers={["SO","Shop","Product","MRP","Qty","Delivery","Status"]} rows={snapshot.salesOrders.map((s) => [s.id, s.shopName, ...productCells(snapshot.products,s.productSku), s.quantity, s.deliveryMode, s.status])} /></Panel>
       <Panel title="Payment Verification" eyebrow="Accounts"><DataTable headers={["Payment","Side","Order","Mode","Status"]} rows={snapshot.payments.map((p) => [p.id, p.side, p.linkedOrderId, p.mode, p.verificationStatus])} /></Panel>
-      <Panel title="Stock Snapshot" eyebrow="Warehouse"><DataTable headers={["Warehouse","Product","Avail","Reserved","Blocked"]} rows={snapshot.stockSummary.map((s) => [s.warehouseName, s.productName, s.availableQuantity, s.reservedQuantity, s.blockedQuantity])} /></Panel>
+      <Panel title="Stock Snapshot" eyebrow="Warehouse"><DataTable headers={["Warehouse","Product","MRP","Avail","Reserved","Blocked"]} rows={snapshot.stockSummary.map((s) => [s.warehouseName, ...productCells(snapshot.products,s.productSku), s.availableQuantity, s.reservedQuantity, s.blockedQuantity])} /></Panel>
     </WorkspaceTabs>
   );
 }
@@ -490,7 +491,7 @@ export function AccountsOverviewLegacy({ snapshot, onOpen }: { snapshot: AppSnap
               <div>
                 <span className="small-label">{item.warehouseName}</span>
                 <strong>{item.productName}</strong>
-                <p>{item.productSku}</p>
+                <p>MRP ₹{productCells(snapshot.products,item.productSku)[1] || "—"}</p>
               </div>
               <div className="accounts-stock-meta">
                 <span>Avail {formatShortNumber(item.availableQuantity)}</span>
@@ -677,7 +678,7 @@ export function AccountsLedgerWorkspace({ snapshot }: { snapshot: AppSnapshot })
     item.shopName,
     item.salesmanName,
     item.warehouseId,
-    item.productSku,
+    productNameBySku(snapshot.products,item.productSku),
     item.availableQuantityAtSale,
     item.soldQuantity,
     item.originalProbationaryQuantity,
@@ -738,9 +739,9 @@ export function AccountsLedgerWorkspace({ snapshot }: { snapshot: AppSnapshot })
         <div><span className="small-label">Probationary value</span><strong>{formatCurrencyInr(probationarySummary.totalValue)}</strong></div>
       </div>
       <div className="payment-card-actions top-gap">
-        <button className="ghost-button" type="button" onClick={() => downloadCsvFile(`probationary-sales-${dateRangeFileToken(probationaryRangeValues.fromDate, probationaryRangeValues.toDate)}.csv`, ["Date", "Sales Cart", "Sales Order", "Customer", "Salesman", "Warehouse", "SKU", "Available At Sale", "Sold Qty", "Original Probationary Qty", "Pending Probationary Qty", "Rate", "Probationary Value", "Status", "Cleared At", "Note"], probationaryCsvRows)}>Download CSV</button>
+        <button className="ghost-button" type="button" onClick={() => downloadCsvFile(`probationary-sales-${dateRangeFileToken(probationaryRangeValues.fromDate, probationaryRangeValues.toDate)}.csv`, ["Date", "Sales Cart", "Sales Order", "Customer", "Salesman", "Warehouse", "Product / MRP", "Available At Sale", "Sold Qty", "Original Probationary Qty", "Pending Probationary Qty", "Rate", "Probationary Value", "Status", "Cleared At", "Note"], probationaryCsvRows)}>Download CSV</button>
       </div>
-      {probationaryRows.length === 0 ? <div className="empty-card top-gap">No probationary sales matched this filter.</div> : <DataTable headers={["Date", "Sales Cart", "Customer", "Salesman", "Warehouse", "SKU", "Avail", "Sold", "Original", "Pending", "Status", "Cleared", "Value"]} rows={probationaryRows.map((item) => [formatShortDate(item.createdAt), item.salesCartId || item.salesOrderId, item.shopName, item.salesmanName, item.warehouseId, item.productSku, item.availableQuantityAtSale, item.soldQuantity, item.originalProbationaryQuantity, item.pendingProbationaryQuantity, item.status, item.clearedAt ? formatShortDate(item.clearedAt) : "-", item.totalAmount])} />}
+      {probationaryRows.length === 0 ? <div className="empty-card top-gap">No probationary sales matched this filter.</div> : <DataTable headers={["Date", "Sales Cart", "Customer", "Salesman", "Warehouse", "Product / MRP", "Avail", "Sold", "Original", "Pending", "Status", "Cleared", "Value"]} rows={probationaryRows.map((item) => [formatShortDate(item.createdAt), item.salesCartId || item.salesOrderId, item.shopName, item.salesmanName, item.warehouseId, productNameBySku(snapshot.products,item.productSku), item.availableQuantityAtSale, item.soldQuantity, item.originalProbationaryQuantity, item.pendingProbationaryQuantity, item.status, item.clearedAt ? formatShortDate(item.clearedAt) : "-", item.totalAmount])} />}
     </Panel> : null}
     {activeTab === "ledger" ? <>
     <Panel title="Ledger" eyebrow={normalizedSearch ? "Full party ledger" : "Open party balances"}>

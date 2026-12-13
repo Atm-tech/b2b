@@ -44,7 +44,7 @@ export function StockV2Workspace({billFocus,onClearBillFocus,user,token,editor,s
  useEffect(()=>{if(!allowedModule)setEditor({...editor,module:'Overview',action:''});},[allowedModule,editor.module]);
  const set=(key:string,value:string)=>setEditor({...editor,values:{...v,[key]:value}});
  const line=(i:number,key:string,value:string)=>setEditor({...editor,lines:rows.map((r,j)=>j===i?{...r,[key]:value,...(key==='variantId'&&editor.module!=='Stock'?{rate:String(editor.module==='Purchases'?s?.variants.find(p=>p.id===value)?.purchaseRate||0:s?.variants.find(p=>p.id===value)?.sellingRate||0)}:{}),...(editor.module==='Sales'&&['quantity','variantId'].includes(key)?{cartLineId:crypto.randomUUID(),requestedQuantity:'',stockRequestId:''}:{})}:r)});
- const variantLabel=(id:string)=>{const p=s?.variants.find(p=>p.id===id);return p?`${p.name} | ${p.barcode} | MRP ${amount(p.mrp)}`:id;};
+ const variantLabel=(id:string)=>{const p=s?.variants.find(p=>p.id===id);return p?`${p.name} | MRP ${amount(p.mrp)}`:id;};
  const o=s?.orders.find(o=>o.id===v.orderId);
  const warehouseJob=['Dispatch','Receipts','Returns'].includes(editor.module);
  const jobId=editor.module==='Returns'?s?.movements.find(m=>m.id===v.movementId)?.orderId:v.orderId;

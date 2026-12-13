@@ -127,6 +127,7 @@ async function initializeDatabase() {
   await pool.query(salesOrderHistorySql);
   await ensureCompatibilityColumns();
   await initializeSalesControls(pool);
+  await pool.query(readFileSync(path.join(repoRoot, "postgres/init/004-warehouse-cutoff.sql"), "utf8"));
   await initializeReturnTransfers(pool);
   await initializeCollectionOperations(pool);
   await initializeWorkflowChannels(pool);
@@ -3450,8 +3451,13 @@ export async function createReceiptCheck(payload: {
   await ready;
   return withTransaction(async (client) => {
     const createdAt = operationalDate(payload.operationDate);
-    const order = await one<Record<string, unknown>>("SELECT * FROM purchase_orders WHERE id = $1", [payload.purchaseOrderId], client);
+    const order = await one<Record<string, unknown>>("SELECT * FROM purchase_orders WHERE id = $1 FOR UPDATE", [payload.purchaseOrderId], client);
     if (!order) throw new Error("Purchase order not found.");
+    if (order.warehouse_id !== payload.warehouseId) throw new Error("Receipt warehouse must match the purchase order.");
+    if (await one("SELECT 1 FROM warehouse_stock_cutoffs WHERE warehouse_id=$1 AND (cutoff >= $2 OR cutoff >= $3)",
+      [payload.warehouseId,order.created_at,createdAt],client)) {
+      throw new Error("Both the PO and receipt must be dated after the warehouse opening cutoff.");
+    }
     const product = await one<Record<string, unknown>>("SELECT * FROM products WHERE sku = $1", [stringValue(order.product_sku)], client);
     if (!product) throw new Error("Product not found.");
 
@@ -4330,7 +4336,7 @@ export async function updateSalesOrder(orderId: string, payload: {
       payload.status === "Delivered" &&
       currentStatus !== "Delivered" &&
       currentStatus !== "Closed";
-    if (shouldPostOutboundInventory) {
+    if (shouldPostOutboundInventory && !await one("SELECT 1 FROM legacy_stock_history_orders WHERE order_id=$1",[orderId],client)) {
       await consumeInventory(stringValue(order.warehouse_id), stringValue(order.product_sku), quantity, client);
     }
     await query(
@@ -4751,7 +4757,8 @@ export async function updateDeliveryTask(taskId: string, payload: {
     }
     if (side === "Sales") {
       const affectedSalesOrders = await query<Record<string, unknown>>(
-        `SELECT id, warehouse_id, product_sku, quantity, status, delivery_mode
+        `SELECT id, warehouse_id, product_sku, quantity, status, delivery_mode,
+           EXISTS(SELECT 1 FROM legacy_stock_history_orders h WHERE h.order_id=sales_orders.id) AS historical
          FROM sales_orders
          WHERE id = ANY($1::text[]) OR cart_id = ANY($1::text[])`,
         [linkedOrderIds],
@@ -4761,6 +4768,7 @@ export async function updateDeliveryTask(taskId: string, payload: {
       const shouldPostOutboundInventory = payload.status === "Handed Over" || payload.status === "Delivered";
       if (shouldPostOutboundInventory) {
         for (const order of affectedSalesOrders.rows) {
+          if (order.historical) continue;
           const currentStatus = stringValue(order.status) as SalesOrder["status"];
           if (currentStatus === "Out for Delivery" || currentStatus === "Delivered" || currentStatus === "Closed" || (currentStatus==='Cancelled' && numberValue(order.quantity)===0)) continue;
           if (stringValue(order.delivery_mode) !== "Delivery") continue;

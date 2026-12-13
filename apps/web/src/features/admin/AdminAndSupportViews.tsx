@@ -1,6 +1,7 @@
+import { ProductRows, productCells, reportRows } from "../../app/productRows";
 import { PurchaseOrderRemarks } from "../purchases/PurchaseOrderRemarks";
-import type {StaffEvent} from '../analytics/analysisModel';
 import {OrderStaffVisuals,InventoryStaffVisuals} from '../analytics/StaffVisuals';
+import type {StaffEvent} from '../analytics/analysisModel';
 import {ReportVisuals,InventoryVisuals,PeriodPresets} from '../analytics/ModuleVisuals';
 import {PaginatedList} from "../../components/PaginatedList";
 import { PaginatedTable } from "../../components/PaginatedTable";
@@ -106,7 +107,7 @@ export function ReturnsWorkspace({
   const historyRows = history.map((item) => [
     item.returnGroupId,
     side === "Purchase" ? (item as PurchaseReturn).supplierName : (item as SalesReturn).shopName,
-    item.productSku,
+    productNameBySku(products,item.productSku),
     item.quantity,
     item.reason,
     item.mode,
@@ -310,22 +311,8 @@ export function AnalystPurchaseView({ snapshot, orders, onLoadDateRange, visual=
     return matchesParty && matchesSettlement && matchesWorkflow && matchesFrom && matchesTo;
   });
   const filteredGroups=groupsInRange.filter(g=>!staff||String(g.ownerId)===staff);
-  const headers = ["PO / Cart", "Supplier", "Date", "Products", "Taxable", "GST", "Total", "Paid", "Pending", "Settlement", "Workflow", "Warehouse", "Delivery"];
-  const rows = filteredGroups.map((item) => [
-    item.id,
-    item.party,
-    formatShortDate(item.createdAt),
-    item.products.join(", "),
-    item.taxable,
-    item.gst,
-    item.total,
-    item.paid,
-    item.pending,
-    item.settlement,
-    item.status,
-    item.warehouse,
-    item.delivery
-  ]);
+  const headers = ["PO / Cart", "Supplier", "Date", "Product", "MRP", "Qty", "Rate", "Taxable", "GST", "Total", "Order Paid", "Order Pending", "Settlement", "Workflow", "Warehouse", "Delivery"];
+  const rows = filteredGroups.flatMap(item => reportRows(snapshot?.products ?? [], item, formatShortDate(item.createdAt)));
   return (
     <Panel title="Purchase Report" eyebrow="Party, settlement, and date filters">
       {visual&&<>{snapshot&&<OrderStaffVisuals snapshot={snapshot} ids={groupsInRange.map(g=>g.id)} selected={staff} onSelect={setStaff} side="Purchase"/>}<ReportVisuals records={filteredGroups} side="Purchase"/></>}
@@ -383,7 +370,7 @@ export function AnalystPurchaseView({ snapshot, orders, onLoadDateRange, visual=
               </div>
             </button>
             {open ? <div className="payment-meta-grid top-gap">
-              <div><span className="small-label">Products</span><strong>{item.products.join(", ")}</strong></div>
+              <ProductRows products={snapshot?.products ?? []} lines={item.lines} />
               <div><span className="small-label">Taxable</span><strong>{formatCurrencyInr(item.taxable)}</strong></div>
               <div><span className="small-label">GST</span><strong>{formatCurrencyInr(item.gst)}</strong></div>
               <div><span className="small-label">Paid</span><strong>{formatCurrencyInr(item.paid)}</strong></div>
@@ -425,6 +412,7 @@ export function AnalystSalesView({ snapshot, orders, onLoadDateRange, visual=fal
         party: first?.shopName || "Customer",
         createdAt: first?.createdAt || "",
         products: group.lines.map((line) => line.productSku),
+        lines: group.lines,
         total,
         taxable: group.lines.reduce((sum, line) => sum + line.taxableAmount, 0),
         gst: group.lines.reduce((sum, line) => sum + line.gstAmount, 0),
@@ -455,22 +443,8 @@ export function AnalystSalesView({ snapshot, orders, onLoadDateRange, visual=fal
     return matchesParty && matchesSettlement && matchesWorkflow && matchesFrom && matchesTo;
   });
   const filteredGroups=groupsInRange.filter(g=>!staff||String(g.ownerId)===staff);
-  const headers = ["SO / Cart", "Customer", "Date", "Products", "Taxable", "GST", "Total", "Paid", "Pending", "Settlement", "Workflow", "Delivery", "Fulfillment"];
-  const rows = filteredGroups.map((item) => [
-    item.id,
-    item.party,
-    formatShortDate(item.createdAt),
-    item.products.join(", "),
-    item.taxable,
-    item.gst,
-    item.total,
-    item.paid,
-    item.pending,
-    item.settlement,
-    item.status,
-    item.delivery,
-    item.fulfillment
-  ]);
+  const headers = ["SO / Cart", "Customer", "Date", "Product", "MRP", "Qty", "Rate", "Taxable", "GST", "Total", "Order Paid", "Order Pending", "Settlement", "Workflow", "Delivery", "Fulfillment"];
+  const rows = filteredGroups.flatMap(item => reportRows(snapshot?.products ?? [], item, formatShortDate(item.createdAt)));
   return (
     <Panel title="Sales Report" eyebrow="Party, settlement, and date filters">
       {visual&&<>{snapshot&&<OrderStaffVisuals snapshot={snapshot} ids={groupsInRange.map(g=>g.id)} selected={staff} onSelect={setStaff} side="Sales"/>}<ReportVisuals records={filteredGroups} side="Sales"/></>}
@@ -529,7 +503,7 @@ export function AnalystSalesView({ snapshot, orders, onLoadDateRange, visual=fal
               </div>
             </button>
             {open ? <div className="payment-meta-grid top-gap">
-              <div><span className="small-label">Products</span><strong>{item.products.join(", ")}</strong></div>
+              <ProductRows products={snapshot?.products ?? []} lines={item.lines} />
               <div><span className="small-label">Taxable</span><strong>{formatCurrencyInr(item.taxable)}</strong></div>
               <div><span className="small-label">GST</span><strong>{formatCurrencyInr(item.gst)}</strong></div>
               <div><span className="small-label">Paid</span><strong>{formatCurrencyInr(item.paid)}</strong></div>
@@ -614,10 +588,10 @@ export function PartyVitalsList({ snapshot, parties, type }: { snapshot: AppSnap
 }
 
 export function AnalystInventoryView({ snapshot, events }: { snapshot: AppSnapshot;events?:StaffEvent[] }) {
-  const stockHeaders = ["Warehouse", "SKU", "Product", "Available", "Reserved", "Blocked"];
-  const stockRows = snapshot.stockSummary.map((item) => [item.warehouseName, item.productSku, item.productName, item.availableQuantity, item.reservedQuantity, item.blockedQuantity] as Array<string | number>);
-  const lotHeaders = ["Lot", "Order", "Warehouse", "SKU", "Available", "Blocked"];
-  const lotRows = snapshot.inventoryLots.map((item) => [item.lotId, item.sourceOrderId, item.warehouseId, item.productSku, item.quantityAvailable, item.quantityBlocked] as Array<string | number>);
+  const stockHeaders = ["Warehouse", "Product", "MRP", "Available", "Reserved", "Blocked"];
+  const stockRows = snapshot.stockSummary.map((item) => [item.warehouseName, ...productCells(snapshot.products,item.productSku), item.availableQuantity, item.reservedQuantity, item.blockedQuantity] as Array<string | number>);
+  const lotHeaders = ["Lot", "Order", "Warehouse", "Product", "MRP", "Available", "Blocked"];
+  const lotRows = snapshot.inventoryLots.map((item) => [item.lotId, item.sourceOrderId, item.warehouseId, ...productCells(snapshot.products,item.productSku), item.quantityAvailable, item.quantityBlocked] as Array<string | number>);
   return (
     <div className="ana-inventory-analysis"><InventoryStaffVisuals snapshot={snapshot} events={events}/><InventoryVisuals snapshot={snapshot}/><TwoCol
       left={<Panel title="Inventory Summary" eyebrow="Analyst view"><div className="payment-card-actions"><button className="ghost-button" type="button" onClick={() => downloadCsvFile("inventory-summary.csv", stockHeaders, stockRows)}>Download CSV</button></div><DataTable headers={stockHeaders} rows={stockRows} /></Panel>}
@@ -1555,7 +1529,7 @@ export function ProductAdminView({
             <button className="primary-button" type="submit">Upload product file</button>
           </form>
         </Panel>
-        <Panel title="Products" eyebrow="Division > Department > Section"><DataTable headers={["SKU","Name","Brand","Category","Subcategory","Purchase","Sale","Seasonal / offer","Default GST"]} rows={snapshot.products.map((product) => [product.sku, productDisplayLabel(product), product.brand || "-", product.category, product.subCategory, product.rsp || 0, product.mrp || 0, [product.isSeasonal ? "Seasonal" : "", product.offerLabel || "", product.offerPrice != null ? `@ ${product.offerPrice}` : ""].filter(Boolean).join(" · ") || "-", `${product.defaultGstRate === "NA" ? 0 : product.defaultGstRate}% / ${product.defaultTaxMode === "NA" ? "Exclusive" : product.defaultTaxMode}`])} /></Panel>
+        <Panel title="Products" eyebrow="Division > Department > Section"><DataTable headers={["Product","MRP","Brand","Category","Subcategory","Purchase","Sale","Seasonal / offer","Default GST"]} rows={snapshot.products.map((product) => [...productCells(snapshot.products,product.sku), product.brand || "-", product.category, product.subCategory, product.rsp || 0, product.mrp || 0, [product.isSeasonal ? "Seasonal" : "", product.offerLabel || "", product.offerPrice != null ? `@ ${product.offerPrice}` : ""].filter(Boolean).join(" · ") || "-", `${product.defaultGstRate === "NA" ? 0 : product.defaultGstRate}% / ${product.defaultTaxMode === "NA" ? "Exclusive" : product.defaultTaxMode}`])} /></Panel>
       </>}
     />
   );

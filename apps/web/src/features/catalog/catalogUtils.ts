@@ -171,7 +171,7 @@ export function catalogVariantOptionLabel(
   const sameWeightVariants = variants.filter((item) => normalizeStaplesWeightLabel(item) === baseLabel);
   if (sameWeightVariants.length <= 1) return baseLabel;
   const detail = variant.shortName || variant.articleName || variant.itemName || variant.name || variant.sku;
-  return `${detail} / ${baseLabel} / ${Number(variant.mrp||0)>0?`MRP ${Number(variant.mrp).toFixed(2)}`:"MRP pending"}${variant.barcode?` / ${variant.barcode}`:" / legacy article"}`;
+  return `${detail} / ${baseLabel} / ${Number(variant.mrp||0)>0?`MRP ${Number(variant.mrp).toFixed(2)}`:"MRP pending"}${variant.barcode?"":" / legacy article"}`;
 }
 
 export function productDisplayLabel(product: AppSnapshot["products"][number]) {

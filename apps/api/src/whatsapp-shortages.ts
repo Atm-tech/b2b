@@ -34,7 +34,7 @@ export function createShortageService(deps: Dependencies) {
     if (!admin && !(roles(actor).includes("Sales") && Number(row.salesman_id) === actor.id)) throw new Error("This shortage case belongs to another salesperson.");
   }
   async function stock(db: Db, warehouse: string, sku: string) {
-    return Number((await db.query("SELECT GREATEST(0, (SELECT COALESCE(SUM(quantity_available),0) FROM inventory_lots WHERE warehouse_id=$1 AND product_sku=$2) - (SELECT COALESCE(SUM(quantity),0) FROM sales_orders WHERE warehouse_id=$1 AND product_sku=$2 AND status IN ('Booked','Ready for Dispatch','Pending Pickup','Self Pickup') AND note LIKE 'WhatsApp confirmed order WAD-%')) AS qty", [warehouse,sku])).rows[0].qty);
+    return Number((await db.query("SELECT GREATEST(0, (SELECT COALESCE(SUM(quantity_available),0) FROM inventory_lots WHERE warehouse_id=$1 AND product_sku=$2) - (SELECT COALESCE(SUM(quantity),0) FROM sales_orders WHERE warehouse_id=$1 AND product_sku=$2 AND NOT EXISTS (SELECT 1 FROM legacy_stock_history_orders h WHERE h.order_id=sales_orders.id) AND status IN ('Booked','Ready for Dispatch','Pending Pickup','Self Pickup') AND note LIKE 'WhatsApp confirmed order WAD-%')) AS qty", [warehouse,sku])).rows[0].qty);
   }
   async function detect(draftId: string) {
     return deps.transaction(async db => {

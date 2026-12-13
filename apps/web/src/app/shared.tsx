@@ -1,3 +1,4 @@
+import { productCells, productLabel, routeProducts } from "./productRows";
 import {startBillCamera,decodeBillQrImage} from './billCamera';
 import {isNativeApp,shareNativeFile} from "./nativeRuntime";
 import {installWorkflowChannels,selectWorkflowInApp as selectChannelInApp} from "./workflowChannel";
@@ -365,7 +366,7 @@ export function groupPurchaseRows(orders: PurchaseOrder[], snapshot?: AppSnapsho
     return [
       id,
       first.supplierName,
-      lines.map((line) => line.productSku).join(", "),
+      lines.map(line => productLabel(snapshot?.products ?? [],line.productSku)).join("\n"),
       lines.reduce((sum, line) => sum + line.taxableAmount, 0),
       lines.reduce((sum, line) => sum + line.gstAmount, 0),
       lines.reduce((sum, line) => sum + line.totalAmount, 0),
@@ -385,7 +386,7 @@ export function groupSalesRows(orders: SalesOrder[], snapshot?: AppSnapshot) {
     return [
       id,
       first.shopName,
-      lines.map((line) => line.productSku).join(", "),
+      lines.map(line => productLabel(snapshot?.products ?? [],line.productSku)).join("\n"),
       lines.reduce((sum, line) => sum + line.taxableAmount, 0),
       lines.reduce((sum, line) => sum + line.gstAmount, 0),
       lines.reduce((sum, line) => sum + line.totalAmount, 0),
@@ -1698,7 +1699,7 @@ export async function buildDailySalesReportPdf(snapshot: AppSnapshot, orders: Sa
         paymentStatus: cancelled ? "Cancelled" : salesPaymentStatus(snapshot, group.id),
         collector: latestPayment ? dailySalesCollectorLabel(latestPayment) : "Pending",
         collectorMode: latestPayment?.mode || first.paymentMode || "N/A",
-        lines: group.lines.map((line) => `${line.productSku} x ${line.quantity}`).join(", ")
+        lines: group.lines.map(line => (snapshot.products ? productLabel(snapshot.products,line.productSku) : line.productSku)+" x "+line.quantity).join("\n")
       };
     })
     .sort((left, right) => new Date(left.createdAt).getTime() - new Date(right.createdAt).getTime());
@@ -1913,8 +1914,7 @@ export function findSalesOrderByPublicId(orders: SalesOrder[], orderId: string) 
 }
 
 export function productNameBySku(products: AppSnapshot["products"], sku: string) {
-  const product = products.find((item) => item.sku === sku);
-  return product ? productDisplayLabel(product) : sku;
+  return productLabel(products,sku).toUpperCase();
 }
 
 export function productNamesSummary(products: AppSnapshot["products"], skus: string[], separator = ", ") {
@@ -2110,7 +2110,7 @@ export function statusPillClass(status: string) {
 }
 
 export function purchaseOrderExportHeaders() {
-  return ["Date", "PO Number", "Supplier", "Product", "Purchase Price", "Sale Price", "Qty Ordered", "Qty Received", "GST Bill", "GST %", "Taxable", "GST Amount", "Total", "Payment Mode", "Cash Timing", "Delivery Mode", "Delivery Status", "Warehouse Status", "Order Status", "Warehouse"];
+  return ["Date", "PO Number", "Supplier", "Product", "MRP", "Purchase Price", "Sale Price", "Qty Ordered", "Qty Received", "GST Bill", "GST %", "Taxable", "GST Amount", "Total", "Payment Mode", "Cash Timing", "Delivery Mode", "Delivery Status", "Warehouse Status", "Order Status", "Warehouse"];
 }
 
 export function purchaseOrderExportRows(snapshot: AppSnapshot, groups: Array<{ id: string; lines: PurchaseOrder[] }>) {
@@ -2118,7 +2118,7 @@ export function purchaseOrderExportRows(snapshot: AppSnapshot, groups: Array<{ i
     indiaDateKey(line.createdAt),
     group.id,
     line.supplierName,
-    line.productSku,
+    ...productCells(snapshot.products, line.productSku),
     line.rate,
     "",
     line.quantityOrdered,
@@ -2139,7 +2139,7 @@ export function purchaseOrderExportRows(snapshot: AppSnapshot, groups: Array<{ i
 }
 
 export function salesOrderExportHeaders() {
-  return ["Date", "SO Number", "Customer", "Sales Type", "Product", "Purchase Price", "Sale Price", "Qty", "GST Bill", "GST %", "Taxable", "GST Amount", "Delivery", "Total", "Payment Mode", "Cash Timing", "Delivery Mode", "Delivery Status", "Payment Status", "Order Status", "Warehouse"];
+  return ["Date", "SO Number", "Customer", "Sales Type", "Product", "MRP", "Purchase Price", "Sale Price", "Qty", "GST Bill", "GST %", "Taxable", "GST Amount", "Delivery", "Total", "Payment Mode", "Cash Timing", "Delivery Mode", "Delivery Status", "Payment Status", "Order Status", "Warehouse"];
 }
 
 export function salesOrderExportRows(snapshot: AppSnapshot, groups: Array<{ id: string; lines: SalesOrder[] }>) {
@@ -2148,7 +2148,7 @@ export function salesOrderExportRows(snapshot: AppSnapshot, groups: Array<{ id: 
     group.id,
     line.shopName,
     line.billingType || "B2C",
-    productNameBySku(snapshot.products, line.productSku),
+    ...productCells(snapshot.products, line.productSku),
     "",
     line.rate,
     line.quantity,
@@ -2169,10 +2169,10 @@ export function salesOrderExportRows(snapshot: AppSnapshot, groups: Array<{ id: 
 }
 
 export function deliveryTaskExportHeaders() {
-  return ["Created Date", "Task ID", "Side", "Task Status", "Assigned To", "Mode", "Transport", "Vehicle", "From", "To", "Order IDs", "Party", "Product Summary", "Warehouse", "Payment Action", "Cash Required", "Reached", "Checked", "Paid", "Picked"];
+  return ["Created Date", "Task ID", "Side", "Task Status", "Assigned To", "Mode", "Transport", "Vehicle", "From", "To", "Order IDs", "Party", "Product", "MRP", "Qty", "Warehouse", "Payment Action", "Cash Required", "Reached", "Checked", "Paid", "Picked"];
 }
 
-export function deliveryTaskExportRows(tasks: DeliveryTask[]) {
+export function deliveryTaskExportRows(tasks: DeliveryTask[], products: AppSnapshot["products"] = []) {
   return tasks.flatMap((task) => {
     if (task.routeStops.length === 0) {
       return [[
@@ -2187,7 +2187,7 @@ export function deliveryTaskExportRows(tasks: DeliveryTask[]) {
         task.from,
         task.to,
         task.linkedOrderIds.join(" | "),
-        "",
+        "", "", "",
         "",
         "",
         task.paymentAction,
@@ -2198,7 +2198,7 @@ export function deliveryTaskExportRows(tasks: DeliveryTask[]) {
         ""
       ]];
     }
-    return task.routeStops.map((stop) => [
+    return task.routeStops.flatMap(stop => routeProducts(stop.productSummary).map(line => [
       indiaDateKey(task.createdAt),
       task.id,
       task.side,
@@ -2211,7 +2211,7 @@ export function deliveryTaskExportRows(tasks: DeliveryTask[]) {
       task.to,
       stop.orderId || task.linkedOrderIds.join(" | "),
       stop.supplierName || "",
-      stop.productSummary || "",
+      ...productCells(products,line.sku), line.quantity,
       stop.warehouseName || stop.warehouseId || "",
       task.paymentAction,
       stop.paymentRequired ? "Yes" : "No",
@@ -2219,12 +2219,12 @@ export function deliveryTaskExportRows(tasks: DeliveryTask[]) {
       stop.checked ? "Yes" : "No",
       stop.paid ? "Yes" : "No",
       stop.picked ? "Yes" : "No"
-    ]);
+    ]));
   });
 }
 
 export function inboundOpsExportHeaders() {
-  return ["Date", "Flow", "Record Type", "Task ID", "PO Number", "Supplier", "Product", "Qty Ordered", "Qty Received", "Qty Pending", "Rate", "GST Bill", "GST %", "Taxable", "GST Amount", "Total", "Warehouse", "Mode", "Assigned To", "Task Status", "Warehouse Status", "Payment Status"];
+  return ["Date", "Flow", "Record Type", "Task ID", "PO Number", "Supplier", "Product", "MRP", "Qty Ordered", "Qty Received", "Qty Pending", "Rate", "GST Bill", "GST %", "Taxable", "GST Amount", "Total", "Warehouse", "Mode", "Assigned To", "Task Status", "Warehouse Status", "Payment Status"];
 }
 
 export function inboundOpsExportRows(
@@ -2239,7 +2239,7 @@ export function inboundOpsExportRows(
     "",
     group.id,
     line.supplierName,
-    line.productSku,
+    ...productCells(snapshot.products, line.productSku),
     line.quantityOrdered,
     line.quantityReceived,
     Math.max(line.quantityOrdered - line.quantityReceived, 0),
@@ -2263,7 +2263,7 @@ export function inboundOpsExportRows(
     item.task.id,
     group.id,
     line.supplierName,
-    line.productSku,
+    ...productCells(snapshot.products, line.productSku),
     line.quantityOrdered,
     line.quantityReceived,
     Math.max(line.quantityOrdered - line.quantityReceived, 0),
@@ -2284,7 +2284,7 @@ export function inboundOpsExportRows(
 }
 
 export function outboundOpsExportHeaders() {
-  return ["Date", "Flow", "Record Type", "Task ID", "SO Number", "Customer", "Product", "Qty", "Purchase Price", "Sale Price", "GST Bill", "GST %", "Taxable", "GST Amount", "Delivery Charge", "Total", "Warehouse", "Mode", "Assigned To", "Task Status", "Payment Action", "Cash Required", "Delivery Status", "Payment Status"];
+  return ["Date", "Flow", "Record Type", "Task ID", "SO Number", "Customer", "Product", "MRP", "Qty", "Purchase Price", "Sale Price", "GST Bill", "GST %", "Taxable", "GST Amount", "Delivery Charge", "Total", "Warehouse", "Mode", "Assigned To", "Task Status", "Payment Action", "Cash Required", "Delivery Status", "Payment Status"];
 }
 
 export function outboundOpsExportRows(
@@ -2299,7 +2299,7 @@ export function outboundOpsExportRows(
     "",
     group.id,
     line.shopName,
-    line.productSku,
+    ...productCells(snapshot.products, line.productSku),
     line.quantity,
     "",
     line.rate,
@@ -2319,62 +2319,23 @@ export function outboundOpsExportRows(
     salesPaymentStatus(snapshot, group.id)
   ]));
   const taskRows = taskItems.flatMap((item) => {
-    if (item.task.routeStops.length === 0) {
-      return [[
-        indiaDateKey(item.task.createdAt),
-        "Outbound",
-        "Task",
-        item.task.id,
-        item.task.linkedOrderIds.join(" | "),
-        item.task.to,
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        item.task.from,
-        item.task.mode,
-        item.task.assignedTo,
-        item.task.status,
-        item.task.paymentAction,
-        item.task.cashCollectionRequired ? "Yes" : "No",
-        "",
-        ""
-      ]];
-    }
-    return item.task.routeStops.map((stop) => {
-      const orderLines = snapshot.salesOrders.filter((order) => orderPublicId(order) === stop.orderId);
-      const first = orderLines[0];
-      return [
-      indiaDateKey(item.task.createdAt),
-      "Outbound",
-      "Task Stop",
-      item.task.id,
-      stop.orderId,
-      stop.supplierName,
-      stop.productSummary || (first ? productNameBySku(snapshot.products, first.productSku) : ""),
-      orderLines.reduce((sum, line) => sum + line.quantity, 0),
-      "",
-      first?.rate ?? "",
-      first ? gstBillTypeLabel(first.gstRate) : "",
-      first ? gstRateExportValue(first.gstRate) : "",
-      orderLines.reduce((sum, line) => sum + line.taxableAmount, 0),
-      orderLines.reduce((sum, line) => sum + line.gstAmount, 0),
-      orderLines.reduce((sum, line) => sum + line.deliveryCharge, 0),
-      orderLines.reduce((sum, line) => sum + line.totalAmount + line.deliveryCharge, 0),
-      stop.warehouseName || stop.warehouseId || "",
-      item.task.mode,
-      item.task.assignedTo,
-      item.task.status,
-      item.task.paymentAction,
-      stop.paymentRequired ? "Yes" : "No",
-      salesDeliveryStatus(snapshot, stop.orderId),
-      salesPaymentStatus(snapshot, stop.orderId)
-    ];
+    const task = item.task;
+    const stops = task.routeStops.length ? task.routeStops : (task.linkedOrderIds.length ? task.linkedOrderIds : [task.linkedOrderId]).map(orderId => ({
+      orderId, supplierName:task.to, warehouseName:task.from, warehouseId:"", productSummary:"", paymentRequired:task.cashCollectionRequired
+    }));
+    return stops.flatMap(stop => {
+      const lines = snapshot.salesOrders.filter(o => orderPublicId(o) === stop.orderId || o.id === stop.orderId);
+      const entries = lines.length ? lines.map(line=>({sku:line.productSku,quantity:line.quantity,line})) :
+        routeProducts(stop.productSummary).map(item=>({...item,line:undefined}));
+      return entries.map(({sku,quantity,line})=>[
+        indiaDateKey(task.createdAt),"Outbound",task.routeStops.length ? "Task Stop" : "Task",task.id,stop.orderId,
+        line?.shopName || stop.supplierName,...productCells(snapshot.products,sku),quantity,"",line?.rate ?? "",
+        line ? gstBillTypeLabel(line.gstRate) : "",line ? gstRateExportValue(line.gstRate) : "",
+        line?.taxableAmount ?? "",line?.gstAmount ?? "",line?.deliveryCharge ?? "",
+        line ? line.totalAmount + line.deliveryCharge : "",stop.warehouseName || stop.warehouseId || "",
+        task.mode,task.assignedTo,task.status,task.paymentAction,stop.paymentRequired ? "Yes" : "No",
+        salesDeliveryStatus(snapshot,stop.orderId),salesPaymentStatus(snapshot,stop.orderId)
+      ]);
     });
   });
   return [...taskRows, ...directRows];
@@ -2402,25 +2363,25 @@ export function purchasePaymentExportRows(snapshot: AppSnapshot, payments: Payme
 }
 
 export function salesCollectionExportHeaders() {
-  return ["Date", "SO Number", "Customer", "Products", "Total", "Paid", "Pending", "Payment Mode", "Cash Timing", "Delivery Mode", "Delivery Status", "Payment Status", "Collection Agent"];
+  return ["Date", "SO Number", "Customer", "Product", "MRP", "Qty", "Order Total", "Order Paid", "Order Pending", "Payment Mode", "Cash Timing", "Delivery Mode", "Delivery Status", "Payment Status", "Collection Agent"];
 }
 
 export function salesCollectionExportRows(snapshot: AppSnapshot, groups: Array<{ id: string; lines: SalesOrder[]; shopName: string; pendingAmount: number; paidAmount: number; totalAmount: number; paymentMode: PaymentMode; cashTiming: string; deliveryMode: string; }>) {
-  return groups.map((group) => [
+  return groups.flatMap(group => group.lines.map((line,i) => [
     indiaDateKey(new Date(groupNewestCreatedAt(group.lines))),
     group.id,
     group.shopName,
-    productNamesSummary(snapshot.products, group.lines.map((line) => line.productSku), " | "),
-    group.totalAmount,
-    group.paidAmount,
-    group.pendingAmount,
+    ...productCells(snapshot.products,line.productSku), line.quantity,
+    i ? "" : group.totalAmount,
+    i ? "" : group.paidAmount,
+    i ? "" : group.pendingAmount,
     group.paymentMode,
     group.cashTiming || "",
     group.deliveryMode,
     salesDeliveryStatus(snapshot, group.id),
     salesPaymentStatus(snapshot, group.id),
     collectionAssignment(snapshot, group.id) || ""
-  ]);
+  ]));
 }
 
 export function consignmentExportHeaders() {
@@ -2445,7 +2406,7 @@ export function consignmentExportRows(snapshot: AppSnapshot, consignments: Deliv
 }
 
 export function docketExportHeaders() {
-  return ["Date", "Docket ID", "SO Number", "Customer", "Product", "Qty", "Weight", "Warehouse", "Status", "Consignment"];
+  return ["Date", "Docket ID", "SO Number", "Customer", "Product", "MRP", "Qty", "Weight", "Warehouse", "Status", "Consignment"];
 }
 
 export function docketExportRows(snapshot: AppSnapshot, dockets: DeliveryDocket[]) {
@@ -2454,7 +2415,7 @@ export function docketExportRows(snapshot: AppSnapshot, dockets: DeliveryDocket[
     docket.id,
     docket.salesOrderId,
     docket.shopName,
-    docket.productSku,
+    ...productCells(snapshot.products, docket.productSku),
     docket.quantity,
     docket.weightKg,
     snapshot.warehouses.find((item) => item.id === docket.warehouseId)?.name || docket.warehouseId,
@@ -2475,7 +2436,8 @@ export async function buildStatusWorkbook(headers: string[], rows: Array<Array<s
   const groups = new Map<string, Array<Array<string | number>>>();
   for (const row of rows) {
     const status = statusIndex < 0 ? "Records" : String(row[statusIndex] || "Unspecified");
-    groups.set(status, [...(groups.get(status) || []), row]);
+    if (!groups.has(status)) groups.set(status, []);
+    groups.get(status)!.push(row);
   }
   if (!groups.size) groups.set("No records", []);
   const used = new Set<string>();
@@ -2486,7 +2448,7 @@ export async function buildStatusWorkbook(headers: string[], rows: Array<Array<s
     used.add(sheetName.toLowerCase());
     const sheet = XLSX.utils.aoa_to_sheet([headers, ...records]);
     sheet["!autofilter"] = { ref: sheet["!ref"] || "A1" };
-    sheet["!cols"] = headers.map((header) => ({ wch: Math.min(40, Math.max(14, header.length + 4)) }));
+    sheet["!cols"] = headers.map((header,i) => ({ wch: records.reduce((width,row) => Math.max(width,Math.min(65,String(row[i] ?? "").length + 3)), Math.max(14,header.length+4)) }));
     XLSX.utils.book_append_sheet(workbook, sheet, sheetName);
   }
   return workbook;
@@ -2670,7 +2632,7 @@ export function buildOrderStatusSummary(snapshot: AppSnapshot, target: OrderQrTa
       partyName: first?.supplierName || "Supplier",
       createdAt: first?.createdAt || "",
       warehouseNames: Array.from(new Set(group.lines.map((line) => snapshot.warehouses.find((item) => item.id === line.warehouseId)?.name || line.warehouseId))),
-      productSummary: group.lines.map((line) => `${line.productSku} x ${line.quantityOrdered}`).join(", "),
+      productSummary: group.lines.map(line => productLabel(snapshot.products,line.productSku)+" x "+line.quantityOrdered).join("\n"),
       deliveryMode: first?.deliveryMode || "-",
       workflowStatus,
       deliveryStatus: purchaseDeliveryStatus(snapshot, target.orderId),
@@ -2711,7 +2673,7 @@ export function buildOrderStatusSummary(snapshot: AppSnapshot, target: OrderQrTa
     partyName: first?.shopName || "Customer",
     createdAt: first?.createdAt || "",
     warehouseNames: Array.from(new Set(group.lines.map((line) => snapshot.warehouses.find((item) => item.id === line.warehouseId)?.name || line.warehouseId))),
-    productSummary: group.lines.map((line) => `${line.productSku} x ${line.quantity}`).join(", "),
+    productSummary: group.lines.map(line => productLabel(snapshot.products,line.productSku)+" x "+line.quantity).join("\n"),
     deliveryMode: first?.deliveryMode || "-",
     workflowStatus: fulfillmentStatus,
     deliveryStatus: salesDeliveryStatus(snapshot, target.orderId),
@@ -2946,7 +2908,7 @@ export function OrderStatusOverlay({
             <div><span className="small-label">Mode</span><strong>{summary.deliveryMode}</strong></div>
             <div><span className="small-label">Created</span><strong>{formatShortDate(summary.createdAt)}</strong></div>
             <div><span className="small-label">Total</span><strong>{formatCurrencyInr(summary.totalAmount)}</strong></div>
-            <div className="wide-field"><span className="small-label">Products</span><strong>{summary.productSummary}</strong></div>
+            <div className="wide-field"><span className="small-label">Products</span><strong style={{whiteSpace:"pre-line"}}>{summary.productSummary}</strong></div>
             {summary.note ? <div className="wide-field"><span className="small-label">Note</span><strong>{summary.note}</strong></div> : null}
           </div>
         </article>

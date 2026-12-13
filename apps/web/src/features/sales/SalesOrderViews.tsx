@@ -1,3 +1,4 @@
+import { ProductRows } from "../../app/productRows";
 import {notify} from '../../app/feedback';
 import {PaginatedList} from "../../components/PaginatedList";
 import {CopyOrderReference} from "../../components/CopyOrderReference";
@@ -252,7 +253,7 @@ export function SalesOrderSummary({ snapshot, currentUser, orders, onUpdateSo, o
                 </button>
                 {expanded ? <div className="payment-meta-grid top-gap"><div className="wide-field"><CopyOrderReference value={group.id}/></div>
                   <div><span className="small-label">Customer</span><strong>{first?.shopName || "Customer"}</strong></div>
-                  <div><span className="small-label">Products</span><strong>{productNamesSummary(snapshot.products, group.lines.map((line) => line.productSku))}</strong></div>
+                  <ProductRows products={snapshot.products} lines={group.lines} />
                   <div><span className="small-label">Mode</span><strong>{first?.deliveryMode || "-"}</strong></div>
                   <div><span className="small-label">Delivery</span><strong>{salesDeliveryStatus(snapshot, group.id)}</strong></div>
                   <div><span className="small-label">Payment</span><strong>{salesPaymentStatus(snapshot, group.id)}</strong></div>

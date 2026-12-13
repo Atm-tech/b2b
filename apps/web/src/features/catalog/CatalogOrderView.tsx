@@ -1193,7 +1193,7 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
                         const product = resolveCatalogProduct(item);
                         return <button key={item.key} type="button" className="search-suggestion-item" onMouseDown={() => applySearchSuggestion(item)}>
                           <strong>{item.displayName}</strong>
-                          <span>{product.sku} / {productCategoryLabel(product)} / {product.department || "General"} / {product.section || "General"}</span>
+                          <span>MRP {product.mrp || "—"} / {productCategoryLabel(product)} / {product.department || "General"} / {product.section || "General"}</span>
                         </button>;
                       }) : <div className="search-suggestion-item empty-suggestion"><strong>No saved product found</strong><span>Create product first from Products.</span></div>}
                       </div> : null}
@@ -1271,7 +1271,7 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
                     const product = resolveCatalogProduct(item);
                     return <button key={`indexed-${item.key}`} type="button" className="search-suggestion-item catalog-search-sheet-item" onClick={() => applyIndexedSearch(item)}>
                       <span className="catalog-result-heading"><strong>{item.displayName}</strong>{product.isSeasonal ? <em>Seasonal</em> : null}{product.offerLabel || product.offerPrice ? <em>Offer</em> : null}</span>
-                      <span>{product.sku} / {product.brand || "Unbranded"} / {product.subCategory || product.category || "General"}</span>
+                      <span>MRP {product.mrp || "—"} / {product.brand || "Unbranded"} / {product.subCategory || product.category || "General"}</span>
                       <span className="catalog-result-prices">Sale {productSalePrice(product).toFixed(2)}{isPurchase?` / Purchase ${productPurchasePrice(product).toFixed(2)} / Margin ${productMargin(product).toFixed(2)}`:""}{product.offerLabel?` / ${product.offerLabel}`:""}</span>
                     </button>;
                   }}/> : <div className="search-suggestion-item empty-suggestion"><strong>No matching product found</strong><span>Try a broader name, barcode, or brand.</span></div>}
@@ -1425,7 +1425,7 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
                         {sizeVariants.length>1&&<label className="wide-field"><span className="small-label">MRP / article variant</span><select aria-label="Article MRP variant" value={product.sku} onClick={e=>e.stopPropagation()} onChange={e=>{e.stopPropagation();setCatalogFamilyVariant(item.familyKey||'',e.target.value);}}>{sizeVariants.map(v=><option key={v.sku} value={v.sku}>{catalogVariantOptionLabel(v,sizeVariants)} / {orderForm.warehouseId?getWarehouseStock(v.sku,orderForm.warehouseId):getAvailableStock(v.sku)} units</option>)}</select></label>}
                       </div> : null}
                     </div>
-                    {item.variants.length>1&&new Set(item.variants.map(v=>JSON.stringify([v.barcode||'',Number(v.mrp||0)]))).size>1?<div className="product-stock-chips" aria-label="MRP stock split">{sizeVariants.map(v=><span key={v.sku} className="stock-chip">{v.name} / MRP {Number(v.mrp||0).toFixed(2)}{v.barcode?` / ${v.barcode}`:""} / {orderForm.warehouseId?getWarehouseStock(v.sku,orderForm.warehouseId):getAvailableStock(v.sku)} units</span>)}</div>:null}
+                    {item.variants.length>1&&new Set(item.variants.map(v=>JSON.stringify([v.barcode||'',Number(v.mrp||0)]))).size>1?<div className="product-stock-chips" aria-label="MRP stock split">{sizeVariants.map(v=><span key={v.sku} className="stock-chip">{v.name} / MRP {Number(v.mrp||0).toFixed(2)} / {orderForm.warehouseId?getWarehouseStock(v.sku,orderForm.warehouseId):getAvailableStock(v.sku)} units</span>)}</div>:null}
                     <div className="product-pricing compact">
                       {isPurchase?<strong>{`PUR ${getLastPurchaseRate(product).toFixed(2)}`}</strong>:null}
                       <span>{Number(product.mrp || 0) > 0 ? `MRP ${Number(product.mrp).toFixed(2)}` : "MRP pending"}</span>
@@ -1464,8 +1464,8 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
             {stockApprovalDraft&&props.salesControlsToken&&<StockApprovalDialog token={props.salesControlsToken} cartId={reservation.id} bookingContext={stockApprovalContext} lines={stockApprovalDraft} onClose={()=>setStockApprovalDraft(null)}/>}
             {ratePopup && typeof document !== "undefined" ? createPortal(<div data-workspace={props.stockWorkspace||props.orderDocumentOnly?"new":"old"} className="cart-overlay rate-popup-overlay" onClick={() => setRatePopup(null)}>
               <div ref={ratePopupSheetRef} className="cart-sheet rate-popup-sheet" onClick={(e) => e.stopPropagation()}>
-                {!isPurchase?<p className="message">Available: {getLineAvailableStock(ratePopup.product.sku,orderForm.warehouseId)}</p>:null}
-                {stockAlternative?<div className="message success"><p>This legacy article has no available stock. A matching barcode/MRP variant is available.</p><button type="button" className="ghost-button" onClick={()=>{const quantity=ratePopup.quantity;selectProduct(stockAlternative);setRatePopup(next=>next?{...next,quantity}:next);}}>Use stocked variant - MRP {Number(stockAlternative.mrp).toFixed(2)} / {stockAlternative.barcode}</button></div>:null}
+                {!isPurchase?<p className="message">{props.salesControlsToken ? "Available to book" : "Available"}: {getLineAvailableStock(ratePopup.product.sku,orderForm.warehouseId)}</p>:null}
+                {stockAlternative?<div className="message success"><p>This legacy article has no available stock. A matching barcode/MRP variant is available.</p><button type="button" className="ghost-button" onClick={()=>{const quantity=ratePopup.quantity;selectProduct(stockAlternative);setRatePopup(next=>next?{...next,quantity}:next);}}>Use stocked variant - MRP {Number(stockAlternative.mrp).toFixed(2)}</button></div>:null}
                 {ratePopup.specialPriceId?<p className="message success">SM Special Price - {specialPrices.find(offer=>offer.id===ratePopup.specialPriceId)?.title}. Fixed unit rate; no extra CD/TOD discount.</p>:null}
 
                 {(() => {

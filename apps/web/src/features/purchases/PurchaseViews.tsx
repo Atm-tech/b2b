@@ -1,3 +1,4 @@
+import { ProductRows } from "../../app/productRows";
 import { PurchaseOrderRemarks } from "./PurchaseOrderRemarks";
 import { canUseBulkProcess } from "@aapoorti-b2b/domain";
 import { BulkClosePurchaseOrders } from "./BulkClosePurchaseOrders";
@@ -285,7 +286,7 @@ export function PurchaserPurchaseSummary({ snapshot, currentUser, orders, bulkCl
                 </button>
                 {expanded ? <div className="payment-meta-grid top-gap"><div className="wide-field"><CopyOrderReference value={group.id}/></div>
                   <div><span className="small-label">Supplier</span><strong>{first?.supplierName || "Supplier"}</strong></div>
-                  <div><span className="small-label">Products</span><strong>{productNamesSummary(snapshot.products, group.lines.map((line) => line.productSku))}</strong></div>
+                  <ProductRows products={snapshot.products} lines={group.lines} />
                   <div><span className="small-label">Mode</span><strong>{first?.deliveryMode || "-"}</strong></div>
                   <div><span className="small-label">Delivery</span><strong>{purchaseDeliveryStatus(snapshot, group.id)}</strong></div>
                   <div><span className="small-label">Payment</span><strong>{purchasePaymentStatus(snapshot, group.id)}</strong></div>

@@ -1,3 +1,4 @@
+import { productCells } from "../../app/productRows";
 import {WorkPage} from '../../components/WorkPage';
 import {useScannedBillIds,useScannedBillStep} from '../../components/BillActionScope';
 import {WorkspaceTabs} from "../../components/ui";
@@ -1538,14 +1539,14 @@ function sanitizeExcelPayeeName(value: string) {
         </div>
         </Panel>
       </CollapsiblePanel>
-      <CollapsiblePanel title="Products" eyebrow="SKU wise purchase, sales, and stock" open={openAccountsSections.products} onToggle={() => toggleAccountsSection("products")}>
+      <CollapsiblePanel title="Products" eyebrow="Purchases, sales and stock by product and MRP" open={openAccountsSections.products} onToggle={() => toggleAccountsSection("products")}>
         <div className="form-grid">
           <label className="wide-field">Search product<input value={productDeskSearch} onChange={(event) => setProductDeskSearch(event.target.value)} placeholder="Search by SKU, name, division, qty, or value" /></label>
         </div>
         <div className="table-wrap top-gap">
           <PaginatedTable rows={filteredProductAccountingRows.length?filteredProductAccountingRows:undefined} renderRow={(item) => <tr key={item.sku}>
-                <td>{item.sku}</td>
-                <td>{item.name}</td>
+                <td>{productCells(snapshot.products,item.sku)[0]}</td>
+                <td>{productCells(snapshot.products,item.sku)[1] || "—"}</td>
                 <td>{item.division || "-"}</td>
                 <td>{item.purchasedQty}</td>
                 <td>{formatCurrencyInr(item.purchasedValue)}</td>
@@ -1559,8 +1560,8 @@ function sanitizeExcelPayeeName(value: string) {
               </tr>}>
             <thead>
               <tr>
-                <th>SKU</th>
-                <th>Name</th>
+                <th>Product</th>
+                <th>MRP</th>
                 <th>Division</th>
                 <th>Purchased Qty</th>
                 <th>Purchase Value</th>

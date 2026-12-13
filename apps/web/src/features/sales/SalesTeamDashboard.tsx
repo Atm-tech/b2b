@@ -1,3 +1,4 @@
+import { productCells } from "../../app/productRows";
 import { SalesAnalyticsCharts } from "./SalesAnalyticsCharts";
 import { useMemo,useState } from "react";
 import { isSalesTeamManager, type AppSnapshot, type AppUser } from "@aapoorti-b2b/domain";
@@ -16,7 +17,7 @@ export function SalesTeamDashboard({ snapshot, user, onDateRange }: { snapshot:A
   const open=active.filter(order=>order.status!=="Closed"&&order.status!=="Delivered");
   const team=snapshot.users.filter(member=>member.role==="Sales"||member.roles?.includes("Sales"));
   if(!manager) return <Panel title="My orders" eyebrow={user.username}>
-    <DataTable headers={["Order","Order date (IST)","Customer","Warehouse","Product","Quantity","Unit","Value","Status"]} rows={orders.map(order=>[order.cartId||order.id,formatDateTimeIst(order.createdAt),order.shopName,warehouses.get(order.warehouseId)?.name||order.warehouseId,products.get(order.productSku)?.name||order.productSku,order.quantity,products.get(order.productSku)?.unit||"",formatMoney(order.totalAmount),order.status])}/>
+    <DataTable headers={["Order","Order date (IST)","Customer","Warehouse","Product","MRP","Quantity","Unit","Value","Status"]} rows={orders.map(order=>[order.cartId||order.id,formatDateTimeIst(order.createdAt),order.shopName,warehouses.get(order.warehouseId)?.name||order.warehouseId,...productCells(snapshot.products,order.productSku),order.quantity,products.get(order.productSku)?.unit||"",formatMoney(order.totalAmount),order.status])}/>
   </Panel>;
   return <Panel title={manager?"SM - Sales team overview":"My sales performance"} eyebrow={manager?"Sales manager - team monitoring":`${user.username} - personal stats`}>
     
@@ -35,6 +36,6 @@ export function SalesTeamDashboard({ snapshot, user, onDateRange }: { snapshot:A
     </div>
     {manager?<SalesAnalyticsCharts orders={orders} team={team.filter(member=>!person||String(member.id)===person)} onPerson={setPerson}/>:null}
     {manager?<DataTable headers={["Salesperson","Login","Orders","Quantity","Booked value","Open orders"]} rows={team.filter(member=>!person||String(member.id)===person).map(member=>{const mine=active.filter(order=>order.salesmanId===member.id);return [member.fullName,member.username,count(mine),mine.reduce((sum,order)=>sum+order.quantity,0),formatMoney(mine.reduce((sum,order)=>sum+order.totalAmount,0)),count(mine.filter(order=>order.status!=="Closed"&&order.status!=="Delivered"))];})}/>:null}
-    <DataTable headers={["Order","Order date (IST)","Salesperson","Customer","Warehouse","Product","Quantity","Unit","Value","Status"]} rows={orders.map(order=>[order.cartId||order.id,formatDateTimeIst(order.createdAt),order.salesmanName,order.shopName,warehouses.get(order.warehouseId)?.name||order.warehouseId,products.get(order.productSku)?.name||order.productSku,order.quantity,products.get(order.productSku)?.unit||"",formatMoney(order.totalAmount),order.status])}/>
+    <DataTable headers={["Order","Order date (IST)","Salesperson","Customer","Warehouse","Product","MRP","Quantity","Unit","Value","Status"]} rows={orders.map(order=>[order.cartId||order.id,formatDateTimeIst(order.createdAt),order.salesmanName,order.shopName,warehouses.get(order.warehouseId)?.name||order.warehouseId,...productCells(snapshot.products,order.productSku),order.quantity,products.get(order.productSku)?.unit||"",formatMoney(order.totalAmount),order.status])}/>
   </Panel>;
 }

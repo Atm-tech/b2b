@@ -1,3 +1,4 @@
+import { productLabel } from "../../app/productRows";
 import {useVisiblePolling} from '../../components/useVisiblePolling';
 import {PaginatedList,useQueueDraft} from '../../components/PaginatedList';
 import {WorkflowItem} from "../../components/WorkflowItem";
@@ -12,12 +13,12 @@ type Line={id:string;product_sku:string;product_name:string;quantity:number;tota
 type Review={id:string;cart_id:string;warehouse_id:string;retailer_name:string;salesman_name:string;status:string;revision:number;original_json:Line[];report_json?:{changed:boolean;machineBroken:boolean;lines:Array<{id:string;quantity:number;issue:string}>};reason:string;expected_weight:number;measured_weight?:number;override_reason:string;override_approved_by?:string;balance_choice?:string;balance_draft_id?:string;proposed_total?:number;credit_amount:number;failed_notifications:number;events:Array<{id:number;action:string;actor:string;note:string;created_at:string}>};
 type Register={cases:Review[];canWarehouse:boolean;canSales:boolean;canOverride:boolean;enabled?:boolean};
 type Act=(id:string,action:string,body:Record<string,unknown>)=>Promise<void>;
-function PackingCard({item,permissions,busy,act}:{item:Review;permissions:Register;busy:boolean;act:Act}) {
+function PackingCard({item,permissions,busy,act,snapshot}:{snapshot:AppSnapshot;item:Review;permissions:Register;busy:boolean;act:Act}) {
   const [quantities,setQuantities]=useQueueDraft<Record<string,string>>("PackingCard.quantities",{});const [issues,setIssues]=useQueueDraft<Record<string,string>>("PackingCard.issues",{});const [weight,setWeight]=useQueueDraft("PackingCard.weight",'');const [broken,setBroken]=useQueueDraft("PackingCard.broken",false);const [note,setNote]=useQueueDraft("PackingCard.note",'');const [balance,setBalance]=useQueueDraft("PackingCard.balance",'Pending');
   return <article className="panel shortage-card">
     <div className="section-heading"><div><span className="eyebrow">{item.warehouse_id} / {item.cart_id}</span><h3>{item.retailer_name}</h3></div><span className="status-pill pending">{item.status}</span></div>
     <p><strong>Sales owner:</strong> {item.salesman_name} / <strong>Review:</strong> {item.id}</p>
-    <div className="table-wrap"><PaginatedTable rows={item.original_json} renderRow={line=>{const reported=item.report_json?.lines.find(next=>next.id===line.id);return <tr key={line.id}><td>{line.product_name}<small>{line.product_sku}</small></td><td>{line.quantity}</td><td>{reported?.quantity??'Recheck required'}</td><td>{reported?.issue||'-'}</td></tr>;}}><thead><tr><th>Product</th><th>Ordered</th><th>Recounted</th><th>Finding</th></tr></thead><tbody></tbody></PaginatedTable></div>
+    <div className="table-wrap"><PaginatedTable rows={item.original_json} renderRow={line=>{const reported=item.report_json?.lines.find(next=>next.id===line.id);return <tr key={line.id}><td>{productLabel(snapshot.products,line.product_sku,line.product_name)}</td><td>{line.quantity}</td><td>{reported?.quantity??'Recheck required'}</td><td>{reported?.issue||'-'}</td></tr>;}}><thead><tr><th>Product</th><th>Ordered</th><th>Recounted</th><th>Finding</th></tr></thead><tbody></tbody></PaginatedTable></div>
     <p>Expected weight: {Number(item.expected_weight).toFixed(3)} kg / Recorded weight: {item.measured_weight==null?'Unavailable':`${Number(item.measured_weight).toFixed(3)} kg`}</p>
     {item.reason?<p><strong>Warehouse finding:</strong> {item.reason}</p>:null}
     {item.override_approved_by?<p><strong>Weight override approved by {item.override_approved_by}:</strong> {item.override_reason}</p>:null}
@@ -59,6 +60,6 @@ export function PackingRegister({snapshot,sessionToken}:{snapshot:AppSnapshot;se
     {register.canWarehouse?<div className="form-grid"><label>Start a recheck<select value={cart} onChange={event=>setCart(event.target.value)}><option value="">Select an unpacked SO</option>{orders.map(([id,order])=><option key={id} value={id}>{order.shopName} / {id}</option>)}</select></label><button className="ghost-button" disabled={busy||!cart} onClick={()=>void act(cart,'open',{})}>Recheck selected order</button></div>:null}
     <div className="form-grid"><label className="wide-field">Find a packing review<input value={filter} onChange={event=>setFilter(event.target.value)} placeholder="Retailer, SO reference or status"/></label></div>
     {!loading&&!register.cases.length&&!error?<p>No open packing reviews.</p>:null}
-    <div className="stacked-sections">{<PaginatedList resetKey={filter} draftKey={item=>item.id+":"+item.revision} items={visible} getKey={item=>item.id} renderItem={item=><WorkflowItem key={item.id} kind="warehouse-so" id={item.cart_id} label={item.retailer_name}><PackingCard key={`${item.id}:${item.revision}`} item={item} permissions={register} busy={busy} act={act}/></WorkflowItem>}/>}</div>
+    <div className="stacked-sections">{<PaginatedList resetKey={filter} draftKey={item=>item.id+":"+item.revision} items={visible} getKey={item=>item.id} renderItem={item=><WorkflowItem key={item.id} kind="warehouse-so" id={item.cart_id} label={item.retailer_name}><PackingCard snapshot={snapshot} key={`${item.id}:${item.revision}`} item={item} permissions={register} busy={busy} act={act}/></WorkflowItem>}/>}</div>
   </Panel></div>;
 }
