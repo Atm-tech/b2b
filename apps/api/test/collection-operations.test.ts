@@ -49,6 +49,22 @@ test('SO tag, SM transfer, delivered collection and multi-SO visit approval shar
  await pack.finalize(review.id,wh);await pack.finalize(review.id,wh);assert.equal((await db.query("SELECT count(*) FROM delivery_dockets WHERE sales_order_id='L1'")).rows[0].count,'1');assert.equal((await db.query("SELECT quantity_available FROM inventory_lots WHERE lot_id='LOT'")).rows[0].quantity_available,10);
 
  const cart=randomUUID();const requested=[{warehouseId:'WH',productSku:'SKU',quantity:1}];const approval=await createSalesRequest(db,sales,'Stock',cart,requested,'Before cutover approval');await decideSalesRequest(db,sm,approval.id,'Approved','Before strict mode');await saveCartHold(db,sales,{id:cart,lines:requested});
- const previousPolicy=process.env.STOCK_STRICT_MODE;process.env.STOCK_STRICT_MODE='true';try{await assert.rejects(()=>prepareHeldCheckout(db,sales,cart,requested),/Strict stock/);await assert.rejects(()=>saveCartHold(db,sales,{id:cart,version:1,lines:requested}),/Strict stock/);await assert.rejects(()=>createSalesRequest(db,sales,'Stock',randomUUID(),requested,'Cannot bypass strict mode'),/Strict stock/);}finally{if(previousPolicy===undefined)delete process.env.STOCK_STRICT_MODE;else process.env.STOCK_STRICT_MODE=previousPolicy;}
+ const previousPolicy=process.env.STOCK_STRICT_MODE;process.env.STOCK_STRICT_MODE='true';try{
+  await db.query("INSERT INTO legacy_stock_baselines VALUES ('WH','SKU',clock_timestamp(),'closing')");
+  await initializeSalesControls(db);
+  assert.equal((await db.query('SELECT status FROM sales_control_requests WHERE id=$1',[approval.id])).rows[0].status,'Cancelled');
+  await assert.rejects(()=>prepareHeldCheckout(db,sales,cart,requested),/Strict stock/);
+  await assert.rejects(()=>saveCartHold(db,sales,{id:cart,version:1,lines:requested}),/Ask SM/);
+  const fresh=await createSalesRequest(db,sales,'Stock',cart,requested,'Extra quantity for customer');
+  await assert.rejects(()=>decideSalesRequest(db,sales,fresh.id,'Approved',''),/Only SM/);
+  await decideSalesRequest(db,sm,fresh.id,'Approved','Confirmed');
+  await assert.rejects(()=>saveCartHold(db,sales,{id:cart,version:1,lines:[{...requested[0],quantity:2}]}),/Ask SM/);
+  await saveCartHold(db,sales,{id:cart,version:1,lines:requested});
+  await assert.rejects(()=>prepareHeldCheckout(db,sm,cart,requested),/expired/);
+  assert.equal(await prepareHeldCheckout(db,sales,cart,requested),true);
+  await assert.rejects(()=>prepareHeldCheckout(db,sales,cart,requested),/expired/);
+  assert.equal((await db.query('SELECT status FROM sales_control_requests WHERE id=$1',[fresh.id])).rows[0].status,'Used');
+  assert.equal((await db.query("SELECT quantity_available FROM inventory_lots WHERE lot_id='LOT'")).rows[0].quantity_available,10);
+ }finally{if(previousPolicy===undefined)delete process.env.STOCK_STRICT_MODE;else process.env.STOCK_STRICT_MODE=previousPolicy;}
  }finally{await db.query('ROLLBACK');db.release();await pool.end();}
 });

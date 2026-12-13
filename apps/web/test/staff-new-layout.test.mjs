@@ -19,7 +19,7 @@ import {createElement,act,useState} from 'react';
  let root;
  try{
   const m=await import(pathToFileURL(output).href);
-  const salesViews=['Overview','SalesAnalytics','SalesStatus','Parties','Sales','SalesOrders','SalesReturns','Stock','Notes'];
+  const salesViews=['Overview','SalesAnalytics','SalesStatus','StockApprovals','Parties','Sales','SalesOrders','SalesReturns','Stock','Notes'];
   const userFor=(username,role='Sales')=>({id:7,username,fullName:username.toUpperCase(),role,roles:[role],warehouseIds:[],active:true,mobileNumber:'',createdAt:''});
   for(const username of ['sachin','amar','ashish','gaurav']){
    const user=userFor(username),views=m.getVisibleViewsForMode(user,m.preferredSimpleMode(user)),nav=m.stockNavigation(user,views);

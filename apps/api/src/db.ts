@@ -2501,7 +2501,7 @@ export async function createSalesOrder(payload: {
   location?: { latitude: number; longitude: number; label?: string; address?: string; city?: string };
   operationDate?: string;
   advancePayment?: AdvancePaymentPayload;
-}, currentUser: CurrentUser, transactionClient?: PoolClient) {
+}, currentUser: CurrentUser, transactionClient?: PoolClient, approvedReservation = false) {
   await ready;
   if(isStockControlledSalesAccount(currentUser)&&!transactionClient)throw Error("Use the reserved sales cart to book this order.");
   const settings = await mapSettings(transactionClient);
@@ -2533,7 +2533,7 @@ export async function createSalesOrder(payload: {
     const { taxableAmount, gstRate, gstAmount, taxMode, cdTodRate, cdAmount, todAmount, totalAmount } = amounts;
     await lockSalesStock(client);
     const availableStock = await salesAvailable(client,payload.warehouseId,payload.productSku);
-    assertStockPolicy(payload.quantity,availableStock);
+    if (!approvedReservation) assertStockPolicy(payload.quantity,availableStock);
     const probationaryQuantity = Math.max(0, payload.quantity - availableStock);
     const probationaryNote = probationaryQuantity > 0
       ? `Probationary shortage recorded: sold ${payload.quantity} against available ${availableStock}. Excess ${probationaryQuantity} kept for accounts review.`
@@ -2616,7 +2616,7 @@ export async function createSalesCart(payload: Omit<Parameters<typeof createSale
   const createdAt = operationTimestamp(payload.operationDate);
   await withTransaction(async (client) => {
     const approved=await prepareHeldCheckout(client,currentUser,payload.reservationId,payload.lines.map(line=>({warehouseId:payload.warehouseId,productSku:line.productSku,quantity:line.quantity})));
-    if(isStockControlledSalesAccount(currentUser))payload.allowProbationarySale=approved;
+
     for (const [index, line] of payload.lines.entries()) {
       await createSalesOrder({
         ...payload,
@@ -2625,8 +2625,10 @@ export async function createSalesCart(payload: Omit<Parameters<typeof createSale
         applyDeliveryCharge: index === 0,
         note: Array.from(new Set([payload.note?.trim(), line.note?.trim()].filter(Boolean))).join(" | "),
         advancePayment: index === 0 ? payload.advancePayment : undefined,
-        skipFinancials: true
-      }, currentUser, client);
+        skipFinancials: true,
+        warehouseId: payload.warehouseId,
+        allowProbationarySale: isStockControlledSalesAccount(currentUser) ? approved : payload.allowProbationarySale
+      }, currentUser, client, approved);
     }
     if(payload.collectorUsername)await assignCollection(client,currentUser,cartId,payload.collectorUsername);
     await finishHeldCheckout(client,currentUser,payload.reservationId,cartId);

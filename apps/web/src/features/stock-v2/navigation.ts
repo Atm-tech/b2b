@@ -1,7 +1,7 @@
 import {isManagedSalesAccount,isSalesTeamManager,type AppUser} from '@aapoorti-b2b/domain';
 import type {ViewKey} from '../../app/shared';
 
-const modulesByView:Partial<Record<ViewKey,string>>={Overview:'Overview',Products:'Catalog',Stock:'Stock',Sales:'Sales',SalesOrders:'SalesOrders',Purchase:'Purchases',Purchases:'PurchaseOrders',SalesAnalytics:'Analytics',SalesStatus:'Pending',SalesPromotions:'Special prices',Parties:'Parties',WarehouseDispatch:'Dispatch',Receipts:'Receipts',Payments:'Payments',Ledger:'Ledger',SalesReturns:'Returns',ReturnReceiving:'Returns',Notes:'Notes',ErrorLog:'ErrorLog',CurrentDelivery:'CurrentDelivery',NewAssignment:'NewAssignment',PurchaseReturns:'PurchaseReturns',Delivery:'CurrentDelivery'};
+const modulesByView:Partial<Record<ViewKey,string>>={Overview:'Overview',StockApprovals:'Stock Approvals',Products:'Catalog',Stock:'Stock',Sales:'Sales',SalesOrders:'SalesOrders',Purchase:'Purchases',Purchases:'PurchaseOrders',SalesAnalytics:'Analytics',SalesStatus:'Pending',SalesPromotions:'Special prices',Parties:'Parties',WarehouseDispatch:'Dispatch',Receipts:'Receipts',Payments:'Payments',Ledger:'Ledger',SalesReturns:'Returns',ReturnReceiving:'Returns',Notes:'Notes',ErrorLog:'ErrorLog',CurrentDelivery:'CurrentDelivery',NewAssignment:'NewAssignment',PurchaseReturns:'PurchaseReturns',Delivery:'CurrentDelivery'};
 export function stockNavigation(user:AppUser,views:ViewKey[]){
  const entries=views.map(view=>({view,module:modulesByView[view]||view}));
  const roles=user.roles?.length?user.roles:[user.role];

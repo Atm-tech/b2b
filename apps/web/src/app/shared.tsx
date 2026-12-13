@@ -2,7 +2,7 @@ import { productCells, productLabel, routeProducts } from "./productRows";
 import {startBillCamera,decodeBillQrImage} from './billCamera';
 import {isNativeApp,shareNativeFile} from "./nativeRuntime";
 import {installWorkflowChannels,selectWorkflowInApp as selectChannelInApp} from "./workflowChannel";
-import { isAssignedOperationsTask,isManagedSalesAccount, isSalesTeamManager } from "@aapoorti-b2b/domain";
+import { isAssignedOperationsTask,isStockControlledSalesAccount,isManagedSalesAccount, isSalesTeamManager } from "@aapoorti-b2b/domain";
 import { installApiFeedback, notify, useFeedbackState } from "./feedback";
 import type {
 AppSnapshot,
@@ -84,6 +84,7 @@ export type ViewKey =
   | "ErrorLog"
   | "WorkflowTracker"
   | "UatTester"
+  | "StockApprovals"
   | "SalesStatus"
   | "SalesPromotions"
   | "SalesAnalytics"
@@ -155,6 +156,7 @@ export const labels: Record<ViewKey, string> = {
   WorkflowTracker:"Workflow Tracker",
   UatTester:"UAT Workflow Tester",
   SalesAnalytics:"Analytics",
+  StockApprovals:"Stock Approvals",
   SalesStatus:"Pending & Status",
   SalesPromotions:"Special Prices",
   GenesisBackup: "Genesis Backup",
@@ -320,9 +322,9 @@ export function displayLabel(view: ViewKey, user?: AppUser | null) {
 }
 
 export function getVisibleViews(user: AppUser) {
-  if(isManagedSalesAccount(user))return ["Overview","SalesAnalytics","SalesStatus",...(isSalesTeamManager(user)?["Payments" as ViewKey,"SalesPromotions" as ViewKey,"ErrorLog" as ViewKey]:[]),"Parties","Sales","SalesOrders","SalesReturns","Stock","Notes"] as ViewKey[];
+  if(isManagedSalesAccount(user))return ["Overview","SalesAnalytics","SalesStatus","StockApprovals",...(isSalesTeamManager(user)?["Payments" as ViewKey,"SalesPromotions" as ViewKey,"ErrorLog" as ViewKey]:[]),"Parties","Sales","SalesOrders","SalesReturns","Stock","Notes"] as ViewKey[];
   const roles = user.roles && user.roles.length > 0 ? user.roles : [user.role];
-  return Array.from(new Set([...roles.flatMap((role) => roleViews[role] || []), ...(roles.includes("Admin") ? ["GenesisBackup" as ViewKey] : [])]));
+  return Array.from(new Set([...roles.flatMap((role) => roleViews[role] || []), ...(isStockControlledSalesAccount(user)?["StockApprovals" as ViewKey]:[]), ...(roles.includes("Admin") ? ["GenesisBackup" as ViewKey] : [])]));
 }
 
 export function shouldForceSimpleMode(user: AppUser | null) {
@@ -342,7 +344,7 @@ export function getVisibleViewsForMode(user: AppUser, simpleMode: boolean) {
   if(isManagedSalesAccount(user))return getVisibleViews(user);
   const roles = user.roles && user.roles.length > 0 ? user.roles : [user.role];
   const source = simpleMode || shouldForceSimpleMode(user) ? simpleRoleViews : roleViews;
-  return Array.from(new Set([...roles.flatMap((role) => source[role] || []), ...(roles.includes("Admin") ? ["GenesisBackup" as ViewKey] : [])]));
+  return Array.from(new Set([...roles.flatMap((role) => source[role] || []), ...(isStockControlledSalesAccount(user)?["StockApprovals" as ViewKey]:[]), ...(roles.includes("Admin") ? ["GenesisBackup" as ViewKey] : [])]));
 }
 
 export function clearSessionState(setCurrentUser: React.Dispatch<React.SetStateAction<AppUser | null>>, setSessionToken: React.Dispatch<React.SetStateAction<string>>, setSnapshot: React.Dispatch<React.SetStateAction<AppSnapshot | null>>) {

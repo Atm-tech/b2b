@@ -34,6 +34,7 @@ export function SidebarVectorIcon({ view }: { view: SidebarView }) {
       return <span className="sidebar-vector-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path {...common} d="M3 11.5 12 4l9 7.5" /><path {...common} d="M5.5 10.5V20h13V10.5" /></svg></span>;
     case "Parties":
       return <span className="sidebar-vector-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path {...common} d="M8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" /><path {...common} d="M3.5 19a4.5 4.5 0 0 1 9 0" /><path {...common} d="M16.5 11a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z" /><path {...common} d="M14.5 19a4 4 0 0 1 6 0" /></svg></span>;
+    case "StockApprovals":
     case "Demand":
     case "Purchase":
     case "Purchases":

@@ -706,7 +706,7 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
   }
 
   function openStockApproval(lines:{productSku:string;quantity:number}[],warehouseId=orderForm.warehouseId){
-    if(reservation.strictStock){notify('Strict stock mode: wait for received stock. Approval cannot bypass this policy.','error');return;}
+
     setStockApprovalContext({orderForm:{...orderForm,warehouseId},cartLines:lines.map(requested=>{const existing=cartLines.find(l=>l.productSku===requested.productSku);const popup=ratePopup?.product.sku===requested.productSku?ratePopup:null;const rate=String(popup?.rate||existing?.rate||'0'),cdTodRate=String(popup?.cdTodRate||existing?.cdTodRate||rate),quantity=String(requested.quantity),gstRate=popup?.gstRate||existing?.gstRate||'0',taxMode=popup?.taxMode||existing?.taxMode||'Exclusive';return {...existing,productSku:requested.productSku,quantity,rate,cdTodRate,mrp:String(popup?.product.mrp||existing?.mrp||0),gstRate,taxMode,...calculateLineTotals(quantity,rate,gstRate,taxMode),...calculateCdTodBreakdown(quantity,rate,cdTodRate)};})});
     setStockApprovalDraft(lines.map(line=>{const product=products.find(p=>p.sku===line.productSku);return {...line,warehouseId,name:product?.name||line.productSku,barcode:product?.barcode,mrp:product?.mrp,available:getLineAvailableStock(line.productSku,warehouseId)};}));
   }
@@ -1500,7 +1500,7 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
                     Enter Qty
                     <input type="number" step="any" value={ratePopup.quantity} onChange={(e) => setRatePopup((current) => current ? { ...current, quantity: e.target.value } : current)} />
                   </label>
-                  {!isPurchase&&(props.salesControlsToken||props.stockWorkspace)?<div className="stock-approval-actions"><button type="button" className="primary-button" disabled={reservation.busy||reservation.strictStock||Number(ratePopup.quantity)<=0} onClick={()=>void requestPopupStock()}>Request stock approval from SM</button>{props.salesControlsToken&&<button type="button" className="ghost-button" onClick={()=>void askSmStock(true)}>Notify when stock arrives</button>}{reservation.strictStock&&<p>Strict stock mode: wait for received stock.</p>}{reservation.error&&<p className="message error" role="alert">{reservation.error}</p>}</div>:null}
+                  {!isPurchase&&(props.salesControlsToken||props.stockWorkspace)?<div className="stock-approval-actions"><button type="button" className="primary-button" disabled={reservation.busy||Number(ratePopup.quantity)<=0} onClick={()=>void requestPopupStock()}>Request stock approval from SM</button>{props.salesControlsToken&&<button type="button" className="ghost-button" onClick={()=>void askSmStock(true)}>Notify when stock arrives</button>}{reservation.strictStock&&<p>For shortages, request SM approval before booking.</p>}{reservation.error&&<p className="message error" role="alert">{reservation.error}</p>}</div>:null}
                   <label data-error-key="rate" className={Number(ratePopup.rate || 0) <= 0 ? "field-error" : ""}>
                     Enter Rate
                     <input type="number" step="any" value={ratePopup.rate} readOnly={Boolean(ratePopup.specialPriceId)} onChange={(e) => setRatePopup((current) => current ? { ...current, rate: e.target.value, confirmHighRate: false } : current)} />
@@ -1568,7 +1568,7 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
                   </div>
                   <button type="button" className="ghost-button" onClick={() => setCartOpen(false)}>Back</button>
                 </div>
-                {!isPurchase&&props.salesControlsToken&&<div className="stock-approval-actions"><button type="button" className="primary-button" disabled={reservation.busy||submittingCart||reservation.strictStock} onClick={()=>openStockApproval(cartLines.map(line=>({productSku:line.productSku,quantity:Number(line.quantity)})))}>Request stock approval from SM</button>{reservation.strictStock&&<p>Strict stock mode: wait for received stock.</p>}{reservation.error&&<p className="message error" role="alert">{reservation.error}</p>}</div>}
+                {!isPurchase&&props.salesControlsToken&&<div className="stock-approval-actions"><button type="button" className="primary-button" disabled={reservation.busy||submittingCart} onClick={()=>openStockApproval(cartLines.map(line=>({productSku:line.productSku,quantity:Number(line.quantity)})))}>Request stock approval from SM</button>{reservation.strictStock&&<p>For shortages, request SM approval before booking.</p>}{reservation.error&&<p className="message error" role="alert">{reservation.error}</p>}</div>}
                 <div className="checkout-progress" aria-label="Checkout progress">
                   {checkoutSteps.map((step, index) => (
                     <span key={step.key} className={cartStep === step.key ? "active" : ""}>

@@ -11,6 +11,11 @@ export async function initializeSalesControls(client:Client|Pool){await client.q
  CREATE TABLE IF NOT EXISTS legacy_stock_baselines(warehouse_id TEXT NOT NULL,product_sku TEXT NOT NULL,cutoff TIMESTAMPTZ NOT NULL,source_hash TEXT NOT NULL,PRIMARY KEY(warehouse_id,product_sku));
  CREATE TABLE IF NOT EXISTS sales_cart_holds(id UUID PRIMARY KEY,owner_id BIGINT NOT NULL,lines JSONB NOT NULL DEFAULT '[]',version INTEGER NOT NULL DEFAULT 1,state TEXT NOT NULL DEFAULT 'Draft',expires_at TIMESTAMPTZ NOT NULL DEFAULT NOW()+INTERVAL '30 minutes',order_id TEXT,updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
  CREATE TABLE IF NOT EXISTS sales_control_requests(id UUID PRIMARY KEY,owner_id BIGINT NOT NULL,kind TEXT NOT NULL,target TEXT NOT NULL,payload JSONB NOT NULL,signature TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'Pending',reason TEXT NOT NULL,decided_by BIGINT,decision_note TEXT,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),decided_at TIMESTAMPTZ);
+ UPDATE sales_control_requests r SET status='Cancelled',
+   decision_note=concat_ws(' | ',nullif(decision_note,''),'Archived at warehouse closing. Request a new approval for this cart.')
+ WHERE r.kind='Stock' AND r.status IN ('Pending','Approved')
+ AND EXISTS (SELECT 1 FROM legacy_stock_baselines b JOIN jsonb_array_elements(r.payload) l
+ ON b.warehouse_id=l->>'warehouseId' WHERE r.created_at<=b.cutoff);
  ALTER TABLE sales_control_requests ADD COLUMN IF NOT EXISTS booking_context JSONB;
  ALTER TABLE sales_control_requests ADD COLUMN IF NOT EXISTS demand_json JSONB NOT NULL DEFAULT '[]';
  ALTER TABLE sales_control_requests ADD COLUMN IF NOT EXISTS reminder_count INTEGER NOT NULL DEFAULT 0;
@@ -53,7 +58,7 @@ export async function saveCartHold(c:Client,u:Actor,input:{id:string;version?:nu
  for(const line of lines){
   const product=(await c.query('SELECT allowed_warehouse_ids_json FROM products WHERE sku=$1',[line.productSku])).rows[0];
   if(!product||!Array.isArray(product.allowed_warehouse_ids_json)||!product.allowed_warehouse_ids_json.includes(line.warehouseId))throw Error('Select a valid product and one of its allowed warehouses.');
-  const available=await salesAvailable(c,line.warehouseId,line.productSku,input.id);assertStockPolicy(line.quantity,available);if(line.quantity>available){const approved=(await c.query("SELECT id FROM sales_control_requests WHERE owner_id=$1 AND kind='Stock' AND target=$2 AND signature=$3 AND status='Approved'",[u.id,input.id,signature(lines)])).rows[0];if(!approved)throw Error(`${line.productSku}: requested ${line.quantity}, available ${available}. Ask SM for stock approval or watch availability.`);}}
+  const available=await salesAvailable(c,line.warehouseId,line.productSku,input.id);if(line.quantity>available){const approved=(await c.query("SELECT id FROM sales_control_requests WHERE owner_id=$1 AND kind='Stock' AND target=$2 AND signature=$3 AND status='Approved' AND decided_by IS NOT NULL",[u.id,input.id,signature(lines)])).rows[0];if(!approved)throw Error(`${line.productSku}: requested ${line.quantity}, available ${available}. Ask SM for stock approval or watch availability.`);}}
  const row=(await c.query(`INSERT INTO sales_cart_holds(id,owner_id,lines) VALUES($1,$2,$3) ON CONFLICT(id) DO UPDATE SET lines=$3,version=sales_cart_holds.version+1,expires_at=NOW()+INTERVAL '30 minutes',updated_at=NOW() RETURNING *`,[input.id,u.id,JSON.stringify(lines)])).rows[0];await event(c,u,'Cart reserved',input.id,{lines,version:row.version});return row;
 }
 export async function releaseCartHold(c:Client,u:Actor,id:string){await lockSalesStock(c);const row=(await c.query("UPDATE sales_cart_holds SET state='Released',updated_at=NOW() WHERE id=$1 AND owner_id=$2 AND state='Draft' RETURNING lines",[id,u.id])).rows[0];if(row)await event(c,u,'Cart released',id,{lines:row.lines});return {ok:true};}
@@ -62,14 +67,17 @@ export async function prepareHeldCheckout(c:Client,u:Actor,id:string|undefined,l
  await lockSalesStock(c);const row=id?(await c.query('SELECT * FROM sales_cart_holds WHERE id=$1 FOR UPDATE',[id])).rows[0]:null;
  if(!row||Number(row.owner_id)!==u.id||row.state!=='Draft'||new Date(row.expires_at).getTime()<=Date.now())throw Error('Your cart reservation expired. Reserve the products again before booking.');
  if(signature(validateReservationLines(row.lines))!==signature(validateReservationLines(lines)))throw Error('Cart quantities do not match the reserved stock. Update the reservation first.');
- if(strictStockMode()){for(const line of lines)assertStockPolicy(line.quantity,await salesAvailable(c,line.warehouseId,line.productSku,id));await c.query("UPDATE sales_cart_holds SET state='Converting',updated_at=NOW() WHERE id=$1",[id]);return false;}
- const approval=(await c.query("UPDATE sales_control_requests SET status='Used' WHERE id=(SELECT id FROM sales_control_requests WHERE owner_id=$1 AND kind='Stock' AND target=$2 AND signature=$3 AND status='Approved' ORDER BY decided_at DESC LIMIT 1) RETURNING id",[u.id,id,signature(validateReservationLines(lines))])).rows[0];
+
+ const approval=(await c.query("UPDATE sales_control_requests SET status='Used' WHERE id=(SELECT id FROM sales_control_requests WHERE owner_id=$1 AND kind='Stock' AND target=$2 AND signature=$3 AND status='Approved' AND decided_by IS NOT NULL ORDER BY decided_at DESC LIMIT 1) AND status='Approved' RETURNING id",[u.id,id,signature(validateReservationLines(lines))])).rows[0];
+ if(!approval&&strictStockMode()){
+  for(const line of lines)assertStockPolicy(line.quantity,await salesAvailable(c,line.warehouseId,line.productSku,id));
+ }
  await c.query("UPDATE sales_cart_holds SET state='Converting',updated_at=NOW() WHERE id=$1",[id]);return Boolean(approval);
 }
 export async function finishHeldCheckout(c:Client,u:Actor,id:string|undefined,order:string){if(!id)return;await c.query("UPDATE sales_cart_holds SET state='Booked',order_id=$3,updated_at=NOW() WHERE id=$1 AND owner_id=$2",[id,u.id,order]);await event(c,u,'Cart booked',id,{order});}
 export async function createSalesRequest(c:Client,u:Actor,kind:string,target:string,payload:unknown,reason:string,bookingContext?:unknown){
  if(kind==='Amendment')throw Error('SO updates no longer require SM approval. Open the sales order to edit it directly.');
- if(kind==='Stock'&&strictStockMode())throw Error('Strict stock mode is active. Add received stock or watch availability; shortage approval is disabled.');
+
  if(kind!=='Stock'||!target||!reason.trim())throw Error('Choose a request and enter a reason.');
  const details=validateReservationLines(payload);if(!details.length)throw Error('Select the requested product and quantity.');
  if(!/^[0-9a-f-]{36}$/i.test(target))throw Error('Choose a valid cart reference.');
@@ -83,7 +91,7 @@ export async function createSalesRequest(c:Client,u:Actor,kind:string,target:str
 }
 export async function decideSalesRequest(c:Client,u:Actor,id:string,decision:string,note:string){
  if(!isSalesTeamManager(u))throw Error('Only SM can decide this request.');
- if(decision==='Approved'&&strictStockMode()&&(await c.query('SELECT kind FROM sales_control_requests WHERE id=$1',[id])).rows[0]?.kind==='Stock')throw Error('Strict stock mode: stock-shortage approvals are disabled.');if(!['Approved','Rejected'].includes(decision))throw Error('Choose Approve or Reject.');
+ if(!['Approved','Rejected'].includes(decision))throw Error('Choose Approve or Reject.');
  const row=(await c.query("UPDATE sales_control_requests SET status=$2,decided_by=$3,decision_note=$4,decided_at=NOW() WHERE id=$1 AND status='Pending' RETURNING *",[id,decision,u.id,note])).rows[0];if(!row)throw Error('This request was already decided.');await event(c,u,'Approval '+decision,id,{owner:row.owner_id,note});return row;
 }
 
