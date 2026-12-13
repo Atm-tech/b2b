@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
-import { initializeSalesControls,saveCartHold,salesAvailable,createSalesRequest,decideSalesRequest,prepareHeldCheckout,validateReservationLines } from "../src/sales-controls.js";
+import { purchaseDemand,finishHeldCheckout,initializeSalesControls,saveCartHold,salesAvailable,createSalesRequest,decideSalesRequest,prepareHeldCheckout,validateReservationLines } from "../src/sales-controls.js";
 const url=process.env.SALES_CONTROLS_TEST_DATABASE_URL;
 const actor=(id:number,username:string)=>({id,username,role:'Sales' as const,roles:['Sales' as const]});
 test('cart inputs reject duplicate products, non-finite and non-positive quantities',()=>{
@@ -28,10 +28,31 @@ test('isolated PostgreSQL: holds, concurrent carts, expiry, approvals and rollba
   await p.query("UPDATE sales_orders SET status='Cancelled'");assert.equal(await salesAvailable(p,'W','SKU'),10);
   const id=randomUUID();const request=await tx(c=>createSalesRequest(c,a,'Stock',id,line(12),'Customer requires additional stock'));
   await assert.rejects(tx(c=>decideSalesRequest(c,b,request.id,'Approved','')),/Only SM/);
+  const shortages=async()=> (await purchaseDemand(p)).map(r=>r.shortage);
+  assert.deepEqual(await shortages(),[]);
   await tx(c=>decideSalesRequest(c,sm,request.id,'Approved','Approved exact request'));
+  assert.deepEqual(await shortages(),[2]);
   await assert.rejects(tx(c=>saveCartHold(c,a,{id,lines:line(13)})),/available/);
   await tx(c=>saveCartHold(c,a,{id,lines:line(12)}));assert.equal(await salesAvailable(p,'W','SKU'),0);
-  assert.equal(await tx(c=>prepareHeldCheckout(c,a,id,line(12))),true);
+  assert.deepEqual(await shortages(),[2]);
+  await tx(async c=>{
+   assert.equal(await prepareHeldCheckout(c,a,id,line(12)),true);
+   await c.query("INSERT INTO sales_orders(id,cart_id,salesman_id,warehouse_id,product_sku,quantity,status) VALUES('SO2','CART2',1,'W','SKU',12,'Booked')");
+   await finishHeldCheckout(c,a,id,'CART2');
+  });
+  assert.deepEqual(await shortages(),[2]);
+  const extra=await tx(c=>createSalesRequest(c,b,'Stock',randomUUID(),line(3),'Second customer'));
+  assert.deepEqual(await shortages(),[2]);
+  await tx(c=>decideSalesRequest(c,sm,extra.id,'Approved','Extra demand'));
+  assert.deepEqual(await shortages(),[5]);
+  await p.query("UPDATE sales_control_requests SET followup_closed_at=NOW() WHERE id=$1",[extra.id]);
+  assert.deepEqual(await shortages(),[2]);
+  await p.query("UPDATE inventory_lots SET quantity_available=11");
+  assert.deepEqual(await shortages(),[1]);
+  await p.query("UPDATE inventory_lots SET quantity_available=12");
+  assert.deepEqual(await shortages(),[]);
+  await p.query("UPDATE inventory_lots SET quantity_available=10; UPDATE sales_orders SET status='Cancelled' WHERE id='SO2'");
+  assert.deepEqual(await shortages(),[]);
   await assert.rejects(tx(c=>prepareHeldCheckout(c,a,id,line(12))),/expired/);
   await assert.rejects(tx(c=>createSalesRequest(c,a,'Amendment','CART1',{},'Correct quantity')),/no longer require SM/);
  }finally{await p.end();await setup.query(`DROP SCHEMA ${schema} CASCADE`);await setup.end();}

@@ -104,13 +104,61 @@ export function validateStockBookingContext(value:unknown,lines:ReservationLine[
  const formKeys=['shopId','warehouseId','billingType','paymentMode','cashTiming','deliveryMode','note','locationAddress','locationCity','location'];const lineKeys=['productSku','quantity','rate','mrp','cdTodRate','cdAmount','todAmount','previousRate','taxableAmount','gstRate','gstAmount','taxMode','specialPriceId','note'];
  return {orderForm:Object.fromEntries(formKeys.filter(k=>form[k]!==undefined).map(k=>[k,form[k]])),cartLines:context.cartLines.map(l=>Object.fromEntries(lineKeys.filter(k=>l[k]!==undefined).map(k=>[k,l[k]])))};
 }
+// One live purchase requirement per warehouse and SKU. A reservation becomes an
+// order at checkout, so only count the approved cart before that transition.
+export async function purchaseDemand(c:Client){
+ const result=await c.query(`
+ WITH approved AS (
+   SELECT r.target,r.owner_id,r.status,h.order_id,
+          d->>'warehouseId' AS wh,d->>'productSku' AS sku,(d->>'quantity')::float AS units
+   FROM sales_control_requests r
+   CROSS JOIN LATERAL jsonb_array_elements(r.demand_json) d
+   LEFT JOIN sales_cart_holds h ON h.id::text=r.target AND h.owner_id=r.owner_id
+   WHERE r.kind='Stock' AND r.status IN ('Approved','Used') AND r.followup_closed_at IS NULL
+     AND r.decided_by IS NOT NULL AND (d->>'shortage')::float>0
+     AND NOT EXISTS (SELECT 1 FROM legacy_stock_baselines b
+                     WHERE b.warehouse_id=d->>'warehouseId' AND r.created_at<=b.cutoff)
+ ), booked AS (
+   SELECT o.warehouse_id wh,o.product_sku sku,o.cart_id,o.salesman_id,o.quantity
+   FROM sales_orders o
+   WHERE o.status NOT IN ('Out for Delivery','Delivered','Closed','Cancelled')
+     AND NOT EXISTS (SELECT 1 FROM legacy_stock_history_orders h WHERE h.order_id=o.id)
+ ), needs AS (
+   SELECT a.wh,a.sku,
+     sum(CASE WHEN a.status='Approved' AND a.order_id IS NULL THEN a.units ELSE 0 END) AS waiting,
+     sum(CASE WHEN a.status='Used' THEN coalesce(b.quantity,0) ELSE 0 END) AS committed
+   FROM approved a LEFT JOIN booked b ON b.cart_id=a.order_id AND b.salesman_id=a.owner_id AND b.wh=a.wh AND b.sku=a.sku
+   GROUP BY a.wh,a.sku
+ ), reserved AS (
+   SELECT wh,sku,sum(quantity) AS units FROM (
+     SELECT wh,sku,quantity FROM booked
+     UNION ALL
+     SELECT d->>'warehouseId',d->>'productSku',(d->>'quantity')::float
+     FROM sales_cart_holds h CROSS JOIN LATERAL jsonb_array_elements(h.lines) d
+     WHERE h.state='Draft' AND h.expires_at>now()
+       AND NOT EXISTS (SELECT 1 FROM approved a WHERE a.target=h.id::text AND a.owner_id=h.owner_id
+                       AND a.wh=d->>'warehouseId' AND a.sku=d->>'productSku')
+   ) entries GROUP BY wh,sku
+ ), stock AS (
+   SELECT warehouse_id wh,product_sku sku,sum(quantity_available) AS units
+   FROM inventory_lots GROUP BY warehouse_id,product_sku
+ ), demand AS (
+   SELECT n.wh AS "warehouseId",n.sku AS "productSku",n.waiting+n.committed AS quantity,
+          least(n.waiting+n.committed,n.waiting+coalesce(r.units,0)-coalesce(s.units,0)) AS shortage
+   FROM needs n LEFT JOIN reserved r USING(wh,sku) LEFT JOIN stock s USING(wh,sku)
+ )
+ SELECT * FROM demand WHERE shortage>0 ORDER BY shortage DESC,"warehouseId","productSku"`);
+ return result.rows;
+}
+
 export async function stockRequestHome(c:Client,u:Actor,page=1,history=false,demandOnly=false){
  if(!Number.isSafeInteger(page)||page<1||page>100000)throw Error('Choose a valid request page.');if(demandOnly&&!(u.roles?.length?u.roles:[u.role]).includes('Purchaser'))throw Error('Use a purchaser login for demand.');const manager=isSalesTeamManager(u)||demandOnly,scope="r.kind='Stock' AND ($1 OR r.owner_id=$2)",purchase="r.status IN ('Approved','Used') AND r.followup_closed_at IS NULL AND EXISTS(SELECT 1 FROM jsonb_array_elements(r.demand_json) d WHERE COALESCE((d->>'shortage')::numeric,0)>0)",active="((r.status IN ('Pending','Approved') AND NOT EXISTS(SELECT 1 FROM sales_cart_holds h WHERE h.id::text=r.target AND h.state='Booked')) OR ("+purchase+"))";
  const counts=(await c.query(`SELECT COUNT(*) FILTER(WHERE ${active})::int AS active,COUNT(*) FILTER(WHERE r.status='Pending' AND ${active})::int AS pending,COUNT(*) FILTER(WHERE r.status='Approved' AND NOT EXISTS(SELECT 1 FROM sales_cart_holds h WHERE h.id::text=r.target AND h.state='Booked'))::int AS approved,COUNT(*) FILTER(WHERE ${purchase})::int AS buying,COUNT(*) FILTER(WHERE NOT (${active}))::int AS history FROM sales_control_requests r WHERE ${scope}${demandOnly?" AND EXISTS(SELECT 1 FROM jsonb_array_elements(r.demand_json) d WHERE COALESCE((d->>'shortage')::numeric,0)>0)":''}`,[manager,u.id])).rows[0];
  const rows=(await c.query(`SELECT r.id,r.owner_id,r.target,r.payload,r.demand_json,r.reason,CASE WHEN EXISTS(SELECT 1 FROM sales_cart_holds h WHERE h.id::text=r.target AND h.state='Booked') THEN 'Used' ELSE r.status END AS status,r.created_at,r.decided_at,r.decision_note,r.reminder_count,r.last_reminded_at,r.followup_at,r.followup_note,r.followup_closed_at,r.followup_close_note,(${purchase}) AS purchase_followup,(r.booking_context IS NOT NULL) AS has_booking_context,u.username AS requester,u.full_name AS requester_name,c.name AS customer FROM sales_control_requests r JOIN users u ON u.id=r.owner_id LEFT JOIN counterparties c ON c.id=(r.booking_context->'orderForm'->>'shopId') WHERE ${scope}${demandOnly?" AND EXISTS(SELECT 1 FROM jsonb_array_elements(r.demand_json) d WHERE COALESCE((d->>'shortage')::numeric,0)>0)":''} AND ${history?'NOT (':''}${active}${history?')':''} ORDER BY CASE WHEN r.status='${manager?'Pending':'Approved'}' THEN 0 ELSE 1 END,r.created_at DESC,r.id LIMIT 10 OFFSET $3`,[manager,u.id,(page-1)*10])).rows;
  const decisions=manager?[]:(await c.query("SELECT r.id,r.status,r.decided_at FROM sales_control_requests r WHERE r.owner_id=$1 AND r.kind='Stock' AND (r.status='Rejected' OR (r.status='Approved' AND NOT EXISTS(SELECT 1 FROM sales_cart_holds h WHERE h.id::text=r.target AND h.state='Booked'))) ORDER BY r.decided_at DESC LIMIT 30",[u.id])).rows;
  const pings=manager&&!demandOnly?(await c.query("SELECT e.id,e.at FROM sales_control_events e JOIN sales_control_requests r ON r.id::text=e.target WHERE e.action='Stock reminder sent' AND r.kind='Stock' AND ((r.status='Pending' AND NOT EXISTS(SELECT 1 FROM sales_cart_holds h WHERE h.id::text=r.target AND h.state='Booked')) OR "+purchase+") ORDER BY e.at DESC LIMIT 30",[])).rows:[];
- return {rows,pings,strictStock:strictStockMode(),counts:counts||{active:0,pending:0,approved:0,buying:0,history:0},decisions,page,pageSize:10};
+ const purchaseLines=demandOnly&&!history?await purchaseDemand(c):undefined;
+ return {rows,pings,purchaseLines,strictStock:strictStockMode(),counts:counts||{active:0,pending:0,approved:0,buying:0,history:0},decisions,page,pageSize:10};
 }
 export async function remindStockRequest(c:Client,u:Actor,id:string){
  await lockSalesStock(c);

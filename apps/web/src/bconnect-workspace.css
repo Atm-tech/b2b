@@ -357,3 +357,8 @@ body.ana-session .job-work-page-root{background:#091b28}body.ana-session .job-wo
 .queue-legend { font-size:.85rem; }
 
 .job-work-page-header{flex-wrap:wrap;gap:10px}.job-work-page-header>div{flex:1;min-width:0}@media(max-width:600px){.job-work-page-header>div{flex-basis:100%;order:-1}}
+
+.stock-purchase-demand {margin:16px 0}
+.purchase-demand-line {display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;padding:12px;border:1px solid var(--line,#cadadf);border-radius:10px}
+.purchase-demand-line>div:first-child {flex:1 1 200px;overflow-wrap:anywhere}
+.purchase-demand-line>div:last-child strong {color:#a13d12}
