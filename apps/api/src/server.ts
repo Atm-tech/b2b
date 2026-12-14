@@ -381,7 +381,7 @@ app.use(uatBoundary({getUser:getUserBySessionToken,transaction:executeDatabaseRe
 app.use(genesisBoundary(getUserBySessionToken));
 app.use(salesTeamResponseBoundary(getUserBySessionToken,executeDatabaseTransaction));
 app.use(analystReadOnly(getUserBySessionToken));
-app.use('/stock-v2',createStockV2Router({getUser:getUserBySessionToken,transaction:executeDatabaseTransaction}));
+app.use('/stock-v2',createStockV2Router({push:sendPushToUser,getUser:getUserBySessionToken,transaction:executeDatabaseTransaction}));
 app.use("/workflow-channel",createWorkflowChannelRouter({getUser:getUserBySessionToken,transaction:executeDatabaseTransaction}));
 app.use(workflowMutationBoundary({getUser:getUserBySessionToken,transaction:executeDatabaseTransaction}));
 app.use("/sales-return-transfers",createReturnTransfersRouter({getUser:getUserBySessionToken,transaction:executeDatabaseTransaction}));

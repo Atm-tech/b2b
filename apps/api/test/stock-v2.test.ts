@@ -75,16 +75,29 @@ test('stock changes require the updated shortage rather than reusing a stale app
 });
 test('New API enforces authentication, role, warehouse, ownership and revision checks',async()=>{
  let state=fixture(),revision=0;const identities:any={admin:{id:7,role:'Admin',roles:['Admin']},seller:{id:8,role:'Sales',roles:['Sales'],warehouseIds:['W']},outsider:{id:9,role:'Sales',roles:['Sales'],warehouseIds:['X']},sm:{id:10,username:'sm',role:'Sales',roles:['Sales'],warehouseIds:['W']}};
- const db={query:async(sql:string,p:any[]=[])=>{if(sql.includes('SELECT state,revision'))return {rows:[{state,revision}]};if(sql.startsWith('UPDATE stock_v2_workspaces')){state=JSON.parse(p[1]);revision++;}return {rows:[]};}};
- const app=express();app.use(express.json());app.use('/stock-v2',createStockV2Router({getUser:async t=>identities[t]||null,transaction:async run=>run(db)}));const server=app.listen(0,'127.0.0.1');await new Promise<void>(r=>server.once('listening',r));const base=`http://127.0.0.1:${(server.address() as any).port}/stock-v2`;
+ const pushes:any[]=[];let committed=false;
+ const db={query:async(sql:string,p:any[]=[])=>{if(sql.includes("lower(username)='sm'"))return {rows:[identities.sm,identities.outsider]};if(sql.includes('SELECT state,revision'))return {rows:[{state,revision}]};if(sql.startsWith('UPDATE stock_v2_workspaces')){state=JSON.parse(p[1]);revision++;}return {rows:[]};}};
+ const app=express();app.use(express.json());app.use('/stock-v2',createStockV2Router({getUser:async t=>identities[t]||null,transaction:async run=>{committed=false;const result=await run(db);committed=true;return result;},push:async(...args)=>{pushes.push({args,committed})}}));const server=app.listen(0,'127.0.0.1');await new Promise<void>(r=>server.once('listening',r));const base=`http://127.0.0.1:${(server.address() as any).port}/stock-v2`;
  const call=(token:string,path:string,payload?:any)=>fetch(base+path,{method:payload?'POST':'GET',headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:payload?JSON.stringify(payload):undefined});
  try{assert.equal((await call('','/W')).status,401);assert.equal((await call('outsider','/W')).status,403);assert.equal((await call('seller','/W/opening',{revision:0,payload:{}})).status,403);assert.equal((await call('admin','/W/order',{revision:99,payload:{}})).status,409);
  const result=await call('seller','/W/order',{revision:0,payload:{side:'Sales',party:'Customer',lines:[{variantId:state.variants[0].id,quantity:1,rate:10}]}});assert.equal(result.status,200);assert.equal(revision,1);const before=state;assert.equal((await call('admin','/W/order',{revision:0,payload:{}})).status,409);assert.equal(state,before);
  const other=await call('admin','/W/order',{revision:1,payload:{side:'Sales',party:'Private party',lines:[{variantId:state.variants[0].id,quantity:1,rate:10}]}});assert.equal(other.status,200);const visible=await (await call('seller','/W')).json();assert.equal(visible.state.orders.length,1);assert.equal(visible.state.variants[0].purchaseRate,60);assert.equal(visible.state.variants[0].suggestedRate,61.8);assert.equal(visible.state.stock[0].reserved,2);
  const submitted=await call('seller','/W/stock-request',{revision:2,payload:{cartId:'API-CART',cartLineId:'API-LINE',variantId:state.variants[0].id,requestedTotal:1000}});assert.equal(submitted.status,200);const requestId=state.stockRequests[0].id;
- assert.equal((await call('admin','/W/stock-request-decision',{revision:3,payload:{requestId,decision:'Approved',note:'Admin cannot substitute for SM'}})).status,403);
- assert.equal((await call('seller','/W/stock-request-decision',{revision:3,payload:{requestId,decision:'Approved',note:'Cannot self-authorize'}})).status,409);
- assert.equal((await call('sm','/W/stock-request-decision',{revision:3,payload:{requestId,decision:'Approved',note:'SM approved'}})).status,200);assert.equal(state.stockRequests[0].status,'Approved');
+ const reminder={cartId:'API-CART',cartLineId:'API-LINE',variantId:state.variants[0].id,requestedTotal:1000,resendRequestId:requestId};
+ assert.equal((await call('admin','/W/stock-request',{revision:3,payload:reminder})).status,409);
+ assert.equal(pushes.length,0);
+ assert.equal((await call('seller','/W/stock-request',{revision:3,payload:reminder})).status,200);
+ assert.equal(state.stockRequests.length,1);
+ assert.equal(state.stockRequests[0].id,requestId);
+ assert.equal(state.stockRequests[0].reminderCount,1);
+ assert.ok(state.stockRequests[0].urgentAt);
+ assert.equal(pushes.length,1);assert.equal(pushes[0].committed,true);
+ assert.equal(pushes[0].args[0],10);assert.equal(pushes[0].args[3],'/?stockRequests=1');
+ assert.equal((await call('admin','/W/stock-request-decision',{revision:4,payload:{requestId,decision:'Approved',note:'Admin cannot substitute for SM'}})).status,403);
+ assert.equal((await call('seller','/W/stock-request-decision',{revision:4,payload:{requestId,decision:'Approved',note:'Cannot self-authorize'}})).status,409);
+ assert.equal((await call('sm','/W/stock-request-decision',{revision:4,payload:{requestId,decision:'Approved',note:'SM approved'}})).status,200);assert.equal(state.stockRequests[0].status,'Approved');
+ assert.equal((await call('seller','/W/stock-request',{revision:5,payload:reminder})).status,409);
+ assert.equal(pushes.length,1);
  const denied=await call('seller','/request-summary');assert.equal(denied.status,403);
 
  }finally{server.close();}

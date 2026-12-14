@@ -7,7 +7,7 @@ import {isSalesTeamManager,stockRateReference,stockRateSpread,type AppUser} from
 import { applyStockV2, emptyStockV2, stockOnHand, reservedStock, orderLedger, type StockV2 } from './stock-v2.js';
 
 type Db={query:(sql:string,params?:any[])=>Promise<{rows:any[]}>};
-type Deps={getUser:(token:string)=>Promise<AppUser|null>;transaction:<T>(run:(db:Db)=>Promise<T>)=>Promise<T>};
+type Deps={push?:(userId:number,title:string,body:string,url:string)=>Promise<void>;getUser:(token:string)=>Promise<AppUser|null>;transaction:<T>(run:(db:Db)=>Promise<T>)=>Promise<T>};
 export async function initializeStockV2(db:Db){await db.query(`CREATE TABLE IF NOT EXISTS stock_v2_workspaces (
  warehouse_id TEXT PRIMARY KEY REFERENCES warehouses(id), state JSONB NOT NULL, revision INTEGER NOT NULL DEFAULT 0
 ); CREATE TABLE IF NOT EXISTS stock_v2_drafts (
@@ -43,7 +43,7 @@ export function createStockV2Router(deps:Deps){
  router.use(async(req,res,next)=>{try{const user=await deps.getUser(req.headers.authorization?.replace(/^Bearer /,'')||'');if(!user){res.status(401).json({message:'Sign in first.'});return;}
  if(!has(user,Object.values(rights).flat().concat('Data Analyst'))){res.status(403).json({message:'Your role cannot access New operations.'});return;}res.locals.user=user;next();}catch{res.status(503).json({message:'Unable to verify access.'});}});
  router.get('/warehouses',async(_req,res)=>{try{const u=res.locals.user as AppUser;res.json(await deps.transaction(async db=>(await db.query('SELECT id,name FROM warehouses ORDER BY name')).rows.filter(w=>canWarehouse(u,w.id))));}catch{res.status(503).json({message:'Unable to load warehouses.'});}});
- router.get('/request-summary',async(_req,res)=>{const u=res.locals.user as AppUser;if(!isSalesTeamManager(u)){res.status(403).json({message:'Only SM can view the approval summary.'});return;}try{const warehouses=await deps.transaction(async db=>(await db.query('SELECT warehouse_id,state FROM stock_v2_workspaces')).rows.filter(r=>canWarehouse(u,r.warehouse_id)).map(r=>({warehouseId:r.warehouse_id,pending:(r.state.stockRequests||[]).filter((q:any)=>q.status==='Pending').length})).filter(r=>r.pending>0));res.json({pending:warehouses.reduce((n,w)=>n+w.pending,0),warehouses});}catch{res.status(503).json({message:'Unable to load purchase requests.'});}});
+ router.get('/request-summary',async(_req,res)=>{const u=res.locals.user as AppUser;if(!isSalesTeamManager(u)){res.status(403).json({message:'Only SM can view the approval summary.'});return;}try{const warehouses=await deps.transaction(async db=>(await db.query('SELECT warehouse_id,state FROM stock_v2_workspaces')).rows.filter(r=>canWarehouse(u,r.warehouse_id)).map(r=>({warehouseId:r.warehouse_id,urgent:(r.state.stockRequests||[]).filter((q:any)=>q.status==='Pending'&&q.urgentAt).map((q:any)=>({id:q.id,at:q.urgentAt})),pending:(r.state.stockRequests||[]).filter((q:any)=>q.status==='Pending').length})).filter(r=>r.pending>0));res.json({pending:warehouses.reduce((n,w)=>n+w.pending,0),warehouses});}catch{res.status(503).json({message:'Unable to load purchase requests.'});}});
  router.get('/draft/:version/:warehouse',async(req,res)=>{try{if(!['old','new'].includes(req.params.version as string))throw Error('Invalid version.');res.json(await deps.transaction(async db=>(await db.query('SELECT draft,updated_at FROM stock_v2_drafts WHERE user_id=$1 AND version=$2 AND warehouse_id=$3',[res.locals.user.id,req.params.version,req.params.warehouse])).rows[0]||null));}catch{res.status(400).json({message:'Unable to load draft.'});}});
  router.put('/draft/:version/:warehouse',async(req,res)=>{try{if(!['old','new'].includes(req.params.version as string)||JSON.stringify(req.body).length>500000)throw Error('Draft too large or invalid version.');await deps.transaction(db=>db.query('INSERT INTO stock_v2_drafts(user_id,version,warehouse_id,draft) VALUES($1,$2,$3,$4::jsonb) ON CONFLICT(user_id,version,warehouse_id) DO UPDATE SET draft=EXCLUDED.draft,updated_at=now()',[res.locals.user.id,req.params.version,req.params.warehouse,JSON.stringify(req.body)]));res.json({ok:true});}catch(e){res.status(400).json({message:e instanceof Error?e.message:'Draft not saved.'});}});
  router.delete('/draft/:version/:warehouse',async(req,res)=>{try{await deps.transaction(db=>db.query('DELETE FROM stock_v2_drafts WHERE user_id=$1 AND version=$2 AND warehouse_id=$3',[res.locals.user.id,req.params.version,req.params.warehouse]));res.json({ok:true});}catch{res.status(503).json({message:'Draft not removed.'});}});
@@ -52,6 +52,7 @@ export function createStockV2Router(deps:Deps){
  router.post('/:warehouse/:action',async(req,res)=>{try{
   const u=res.locals.user as AppUser,w=req.params.warehouse as string,action=req.params.action as string;
   if(!canWarehouse(u,w)||!rights[action]||!has(u,rights[action])){res.status(403).json({message:'You cannot perform this operation in this warehouse.'});return;}
+  const alerts:{id:number;body:string}[]=[];
   const result=await deps.transaction(async db=>{
    await db.query('INSERT INTO stock_v2_workspaces(warehouse_id,state) VALUES($1,$2::jsonb) ON CONFLICT DO NOTHING',[w,JSON.stringify(emptyStockV2())]);
    const row=(await db.query('SELECT state,revision FROM stock_v2_workspaces WHERE warehouse_id=$1 FOR UPDATE',[w])).rows[0];
@@ -78,9 +79,19 @@ export function createStockV2Router(deps:Deps){
    if(action==='docket-create')for(const id of payload.orderIds||[])await assertWarehousePickingReady(db,String(id),u);
    const next=action.startsWith('work-')?changeStockWork(s,action,payload,u):applyStockV2Page(s,action,payload,u);
    if(job)releaseCompletedStockWork(next,action,job);
+   if(action==='stock-request'&&payload.resendRequestId&&deps.push){
+    const managers=await db.query(`SELECT id,username,role,roles_json AS roles,warehouse_ids_json AS "warehouseIds" FROM users WHERE active=TRUE AND lower(username)='sm'`);
+    const article=next.variants.find(v=>v.id===payload.variantId);
+    for(const manager of managers.rows){
+     if(isSalesTeamManager(manager)&&canWarehouse(manager,w))alerts.push({id:Number(manager.id),body:u.fullName+' requested '+Number(payload.requestedTotal)+' units of '+(article?.name||'an item')+'. Review Stock Approvals.'});
+    }
+   }
    await db.query('UPDATE stock_v2_workspaces SET state=$2::jsonb,revision=revision+1 WHERE warehouse_id=$1',[w,JSON.stringify(next)]);
    return {state:visibleState(next,u),revision:row.revision+1};
-  });res.json(result);
+  });
+  // Only notify after the transaction commits. Push failure must not replay a successful mutation.
+  for(const alert of alerts)void deps.push?.(alert.id,'Urgent stock approval',alert.body,'/?stockRequests=1').catch(()=>console.warn('Stock reminder push unavailable'));
+  res.json(result);
  }catch(e){res.status(409).json({message:e instanceof Error?e.message:'Operation rejected. Nothing was posted.'});}});
  return router;
 }

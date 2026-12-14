@@ -11,7 +11,7 @@ export type Movement = { allocations?:FifoAllocation[]; condition?:'Normal'|'Exp
 export type Bill = { id:string; side:'Purchase'|'Sales'; orderId:string; movementIds:string[]; amount:number; reference:string; createdAt:string };
 export type Payment = { details?:Record<string,string>;createdBy?:number;id:string; orderId:string; amount:number; kind:'Payment'|'Refund';status:'Submitted'|'Verified'|'Rejected'; reference:string; createdAt:string;reviewNote?:string };
 export type Shortage={id:string;movementId:string;orderId:string;quantity:number;reason:string;status:'Reported'|'Approved'|'Rejected';createdBy:number;decidedBy?:number;note?:string};
-export type StockRequest={id:string;cartId:string;cartLineId:string;variantId:string;requestedTotal:number;availableAtRequest:number;shortageQuantity:number;status:'Pending'|'Approved'|'Rejected'|'Cancelled'|'Used';createdBy:number;createdAt:string;decidedBy?:number;decisionAt?:string;note?:string;orderId?:string};
+export type StockRequest={urgentAt?:string;reminderCount?:number;id:string;cartId:string;cartLineId:string;variantId:string;requestedTotal:number;availableAtRequest:number;shortageQuantity:number;status:'Pending'|'Approved'|'Rejected'|'Cancelled'|'Used';createdBy:number;createdAt:string;decidedBy?:number;decisionAt?:string;note?:string;orderId?:string};
 export type StockV2 = { notes?:NoteRecord[];specialPrices?:StockOffer[];dockets?:DeliveryDocket[];consignments?:DeliveryConsignment[];deliveryTasks?:DeliveryTask[];returnHandovers?:ReturnHandover[];workClaims?:StockWorkClaim[];stockRequests:StockRequest[];variants:Variant[]; orders:Order[]; movements:Movement[]; bills:Bill[]; payments:Payment[];shortages:Shortage[]; imports:string[]; opening?:{cutoff:string; basis:string;sourceFile?:string;sourceSha256?:string;sourceQuantity?:number;sourceRows?:number}; audit:{at:string; actor:number; action:string; id:string}[] };
 export const emptyStockV2 = ():StockV2 => ({stockRequests:[],variants:[],orders:[],movements:[],bills:[],payments:[],shortages:[],imports:[],audit:[]});
 export const money = (n:number) => Math.round((n+Number.EPSILON)*100)/100;
@@ -58,9 +58,21 @@ export function applyStockV2(source:StockV2,action:string,b:any,actor:number):St
   variant(b.variantId);const cartId=text(b.cartId,'cart reference'),cartLineId=text(b.cartLineId,'cart line reference'),requestedTotal=num(b.requestedTotal,'requested total');
   const available=Math.max(0,stockOnHand(s,b.variantId)-reservedStock(s,b.variantId)),shortageQuantity=requestedTotal-available;if(shortageQuantity<=1e-8)throw Error('This quantity is available; no purchase request is needed.');
   const existing=s.stockRequests.find(r=>r.cartId===cartId&&r.cartLineId===cartLineId&&r.createdBy===actor&&['Pending','Approved'].includes(r.status));
+  const previous=b.resendRequestId?s.stockRequests.find(r=>r.id===b.resendRequestId):undefined;
+  if(b.resendRequestId){
+   if(!previous||previous.createdBy!==actor||previous.cartId!==cartId||previous.cartLineId!==cartLineId||previous.variantId!==b.variantId||
+     !['Pending','Rejected'].includes(previous.status)||(existing&&existing!==previous)||
+     [...s.stockRequests].reverse().find(r=>r.createdBy===actor&&r.cartId===cartId&&r.cartLineId===cartLineId)!==previous)
+    throw Error('Request changed. Refresh and check the latest SM decision.');
+   if(previous.status==='Pending'){
+    Object.assign(previous,{requestedTotal,availableAtRequest:available,shortageQuantity,urgentAt:now,reminderCount:(previous.reminderCount||0)+1});
+    s.audit.push({at:now,actor,action:'stock-request-resend',id:previous.id});
+    return s;
+   }
+  }
   if(existing&&existing.variantId===b.variantId&&existing.requestedTotal===requestedTotal&&existing.shortageQuantity===shortageQuantity)return s;
   for(const r of s.stockRequests)if(r.cartId===cartId&&r.cartLineId===cartLineId&&r.createdBy===actor&&['Pending','Approved'].includes(r.status))r.status='Cancelled';
-  ref=id('REQ2');s.stockRequests.push({id:ref,cartId,cartLineId,variantId:b.variantId,requestedTotal,availableAtRequest:available,shortageQuantity,status:'Pending',createdBy:actor,createdAt:now});
+  ref=id('REQ2');s.stockRequests.push({...(previous?{urgentAt:now,reminderCount:1}:{}),id:ref,cartId,cartLineId,variantId:b.variantId,requestedTotal,availableAtRequest:available,shortageQuantity,status:'Pending',createdBy:actor,createdAt:now});
  } else if(action==='stock-request-cancel') {
   if(!b.cartId&&!b.requestId)throw Error('Select a cart or request.');
   for(const r of s.stockRequests)if(r.createdBy===actor&&(b.requestId?r.id===b.requestId:r.cartId===b.cartId)&&['Pending','Approved'].includes(r.status)){r.status='Cancelled';ref=r.id;}
