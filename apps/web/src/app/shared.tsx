@@ -1,3 +1,6 @@
+// Keep invoice dependencies in the running app even after a new deployment replaces hashed assets.
+import { jsPDF } from "jspdf";
+import QRCode from "qrcode";
 import { productCells, productLabel, routeProducts } from "./productRows";
 import {startBillCamera,decodeBillQrImage} from './billCamera';
 import {isNativeApp,shareNativeFile} from "./nativeRuntime";
@@ -436,7 +439,6 @@ export function gstRateExportValue(gstRate: GstRate) {
 }
 
 export async function buildTablePdfBlob(title: string, subtitleLines: string[], headers: string[], rows: Array<Array<string | number>>) {
-  const { jsPDF } = await import("jspdf");
   const doc = new jsPDF({ unit: "mm", format: "a4", orientation: "landscape" });
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
@@ -961,7 +963,7 @@ export function downloadBlobFile(fileName: string, blob: Blob) {
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
-  window.URL.revokeObjectURL(url);
+  window.setTimeout(() => window.URL.revokeObjectURL(url), 30000);
 }
 
 export function numberToWordsUnder1000(value: number): string {
@@ -1069,22 +1071,53 @@ export function openChequePrintWindow(payload: { partyName: string; amount: numb
 }
 
 export async function shareInvoicePdfFile(fileName: string, blob: Blob, title: string) {
+  if (isNativeApp()) {
+    downloadBlobFile(fileName, blob);
+    return;
+  }
   if (typeof navigator !== "undefined" && typeof navigator.share === "function" && typeof File !== "undefined") {
-    const file = new File([blob], fileName, { type: "application/pdf" });
-    const shareData = { title, files: [file] };
-    if (typeof navigator.canShare !== "function" || navigator.canShare(shareData)) {
-      await navigator.share(shareData);
-      return;
+    try {
+      const file = new File([blob], fileName, { type: "application/pdf" });
+      const shareData = { title, files: [file] };
+      if (!navigator.canShare || navigator.canShare(shareData)) {
+        await navigator.share(shareData);
+        return;
+      }
+    } catch (error) {
+      if ((error as Error)?.name === "AbortError") return;
+      // Some desktop browsers advertise file sharing but reject PDF attachments.
     }
   }
   downloadBlobFile(fileName, blob);
-  if (typeof window !== "undefined") {
-    notify("The PDF has been downloaded. Attach it in WhatsApp to share.", "info");
+  if (typeof document === "undefined") return;
+  const dialog = document.createElement("dialog");
+  if (typeof dialog.showModal !== "function") {
+    notify("Attach the downloaded PDF in WhatsApp.", "info");
+    return;
   }
+  dialog.className = "invoice-share-fallback";
+  dialog.setAttribute("aria-label", "Share PDF on WhatsApp");
+  const heading = document.createElement("strong");
+  heading.textContent = "Share PDF on WhatsApp";
+  const hint = document.createElement("p");
+  hint.textContent = "Direct file sharing is unavailable. Open a chat and attach " + fileName + " from Downloads.";
+  const open = document.createElement("a");
+  open.href = "https://wa.me/?text=" + encodeURIComponent(title);
+  open.target = "_blank";
+  open.rel = "noopener noreferrer";
+  open.textContent = "Open WhatsApp";
+  const close = document.createElement("button");
+  close.type = "button";
+  close.textContent = "Close";
+  close.onclick = () => dialog.close();
+  open.onclick = () => dialog.close();
+  dialog.addEventListener("close", () => dialog.remove(), { once: true });
+  dialog.append(heading, hint, open, close);
+  document.body.append(dialog);
+  dialog.showModal();
 }
 
 export async function buildInvoicePdfBlob(config: InvoicePdfConfig) {
-  const { jsPDF } = await import("jspdf");
   const doc = new jsPDF({ unit: "mm", format: "a4" });
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
@@ -1257,7 +1290,7 @@ export async function buildInvoicePdfBlob(config: InvoicePdfConfig) {
   return doc.output("blob");
 }
 
-export function drawCancelledPdfWatermark(doc: import("jspdf").jsPDF, x: number, y: number, width: number, height: number) {
+export function drawCancelledPdfWatermark(doc: jsPDF, x: number, y: number, width: number, height: number) {
   doc.saveGraphicsState();
   doc.setGState(doc.GState({ opacity: 0.16 }));
   doc.setTextColor(200, 25, 25);
@@ -1290,7 +1323,6 @@ export async function buildPurchaseInvoicePdf(snapshot: AppSnapshot, group: { id
   const first = group.lines[0];
   const warehouseName = Array.from(new Set(group.lines.map((line) => snapshot.warehouses.find((item) => item.id === line.warehouseId)?.name || line.warehouseId))).join(", ");
   const supplier = purchaseInvoiceCounterparty(snapshot, group);
-  const { default: QRCode } = await import("qrcode");
   const qrDataUrl = await QRCode.toDataURL(buildOrderStatusUrl({ side: "Purchase", orderId: group.id }), { width: 180, margin: 1 });
   return buildInvoicePdfBlob({
     fileName: safePdfFileName(`${group.id}-purchase-tax-invoice.pdf`),
@@ -1344,7 +1376,6 @@ export async function buildSalesInvoicePdf(snapshot: AppSnapshot, group: { id: s
   const warehouseName = Array.from(new Set(group.lines.map((line) => snapshot.warehouses.find((item) => item.id === line.warehouseId)?.name || line.warehouseId))).join(", ");
   const customer = salesInvoiceCounterparty(snapshot, group);
   const totalWeight = salesInvoiceWeightKg(snapshot, group);
-  const { default: QRCode } = await import("qrcode");
   const qrDataUrl = await QRCode.toDataURL(buildOrderStatusUrl({ side: "Sales", orderId: group.id }), { width: 180, margin: 1 });
   return buildInvoicePdfBlob({
     fileName: safePdfFileName(`${group.id}-sales-tax-invoice.pdf`),
@@ -1404,13 +1435,11 @@ export async function shareSalesInvoicePdf(snapshot: AppSnapshot, group: { id: s
 }
 
 export async function printPurchaseInvoice(snapshot: AppSnapshot, group: { id: string; lines: PurchaseOrder[] }) {
-  const { default: QRCode } = await import("qrcode");
   const qrDataUrl = await QRCode.toDataURL(buildOrderStatusUrl({ side: "Purchase", orderId: group.id }), { width: 180, margin: 1 });
   printInvoiceDocument(`PO ${group.id}`, purchaseInvoiceHtml(snapshot, group, qrDataUrl));
 }
 
 export async function printSalesInvoice(snapshot: AppSnapshot, group: { id: string; lines: SalesOrder[] }) {
-  const { default: QRCode } = await import("qrcode");
   const qrDataUrl = await QRCode.toDataURL(buildOrderStatusUrl({ side: "Sales", orderId: group.id }), { width: 180, margin: 1 });
   printInvoiceDocument(`SO ${group.id}`, salesInvoiceHtml(snapshot, group, qrDataUrl));
 }
@@ -1665,7 +1694,6 @@ export function dailySalesCollectorLabel(payment?: PaymentRecord, fallback = "Pe
 }
 
 export async function buildDailySalesReportPdf(snapshot: AppSnapshot, orders: SalesOrder[]) {
-  const { jsPDF } = await import("jspdf");
   const doc = new jsPDF({ unit: "mm", format: "a4" });
   const margin = 12;
   const pageWidth = doc.internal.pageSize.getWidth();
@@ -2756,7 +2784,6 @@ export function orderStatusAccess(snapshot: AppSnapshot, user: AppUser, target: 
 }
 
 export async function buildOrderStatusPdf(summary: OrderStatusSummary) {
-  const { jsPDF } = await import("jspdf");
   const doc = new jsPDF({ unit: "mm", format: "a4" });
   const margin = 14;
   const width = doc.internal.pageSize.getWidth() - margin * 2;
@@ -2830,8 +2857,7 @@ export function OrderQrCard({
 
   useEffect(() => {
     let active = true;
-    void import("qrcode")
-      .then(({ default: QRCode }) => QRCode.toDataURL(link, { width: 168, margin: 1 }))
+    void QRCode.toDataURL(link, { width: 168, margin: 1 })
       .then((value: string) => {
         if (active) setDataUrl(value);
       })

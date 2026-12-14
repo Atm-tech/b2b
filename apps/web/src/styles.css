@@ -6864,3 +6864,10 @@ button:disabled {
 .catalog-search .catalog-quick-results{overflow-anchor:none;scroll-padding-top:34px}
 .catalog-search .catalog-quick-results button.search-suggestion-item{box-sizing:border-box;align-content:center}
 .catalog-search .catalog-quick-results button.search-suggestion-item strong{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:18px;overflow:hidden}
+
+.invoice-share-fallback{width:min(390px,90vw);padding:22px;border:0;border-radius:18px;color:#103c46;box-shadow:0 18px 50px #09283138}
+.invoice-share-fallback::backdrop{background:#0b293780}
+.invoice-share-fallback strong{font-size:18px}
+.invoice-share-fallback p{line-height:1.5;overflow-wrap:anywhere;margin:12px 0 20px}
+.invoice-share-fallback :is(a,button){display:inline-block;border:none;background:#086962;color:white;text-decoration:none;font:600 14px system-ui;padding:12px;border-radius:10px}
+.invoice-share-fallback button{background:#e1f3ef;color:#104c47;margin-left:10px}

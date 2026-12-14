@@ -1,3 +1,4 @@
+import { jsPDF } from "jspdf";
 import type { GenesisDco } from "@aapoorti-b2b/domain";
 import { genesisCreator, genesisTimestamp } from "./genesisTrace";
 
@@ -12,7 +13,6 @@ function words(value: number): string {
   return "";
 }
 export async function genesisDcoPdf(dco: GenesisDco): Promise<Blob> {
-  const { jsPDF } = await import("jspdf");
   const doc = new jsPDF({ format: "a4", unit: "mm" });
   const date = new Date(dco.createdAt).toLocaleDateString("en-GB", { timeZone: "Asia/Kolkata" }).replaceAll("/", "-");
   let page = 0;
