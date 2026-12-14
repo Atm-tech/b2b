@@ -1,3 +1,4 @@
+import {useBusyAction} from '../../app/pending';
 import type {StockBookingContext,StockBookingResume} from '../sales/stockRequestTypes';
 import {StockApprovalDialog,type StockApprovalLine} from '../sales/StockApprovalDialog';
 import {PaginatedList} from '../../components/PaginatedList';
@@ -1138,6 +1139,7 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
 
   const selectedPartyId = isPurchase ? orderForm.supplierId : orderForm.shopId;
   const selectedParty = parties.find((item) => item.id === selectedPartyId);
+  useBusyAction(submittingCart||advanceUploading||Boolean(cartAction));
   const holdButton=props.onHoldCart&&cartLines.length>0?<button type="button" className="hold-cart-button" disabled={!!cartAction||submittingCart||advanceUploading} onClick={()=>props.onHoldCart?.(selectedParty?.name||partySearch)}>Hold Cart</button>:null;
   const selectedWarehouse = warehouses.find((item) => item.id === orderForm.warehouseId) || null;
   const liveAddressText = String(orderForm.locationAddress || selectedParty?.deliveryAddress || selectedParty?.address || "");

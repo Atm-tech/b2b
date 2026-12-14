@@ -233,3 +233,27 @@ body:not(.ana-session) .stock-v2 .content-shell .v2-shared-pages button[class="g
  .checkout-modal-sheet .cart-head:has(.hold-cart-button){display:flex;flex-wrap:wrap;gap:6px}
  .checkout-modal-sheet .cart-head .checkout-cart-tools button{width:auto;padding:8px}
 }
+
+.stock-v2 .approval-queue{display:grid;gap:12px;min-width:0}
+.stock-v2 .approval-queue :is(label,button){cursor:pointer}
+.stock-v2 .approval-queue input[type=checkbox]{appearance:auto;accent-color:#097569;width:22px;height:22px;min-height:22px;margin:0;flex:none}
+.stock-v2 .approval-queue .approval-controls{background:#eff8f7;padding:10px;border-radius:14px;display:grid;gap:8px}
+.stock-v2 .approval-controls>div,.stock-v2 .approval-controls label,.stock-v2 .approval-row label{display:flex;align-items:center;gap:9px;min-width:0}
+.stock-v2 .approval-controls>div{justify-content:space-between;flex-wrap:wrap}
+.stock-v2 .approval-controls button{width:auto;min-height:40px;padding:8px 12px;font-size:14px}
+.stock-v2 .approval-controls [role=alert]{color:#9f3217}
+.stock-v2 .approval-row{display:grid;gap:12px;border:1px solid #cbe3df;background:white;color:#133f49;padding:14px;border-radius:16px;overflow-wrap:anywhere}
+.stock-v2 .approval-row.chosen{border-color:#07867f;box-shadow:inset 0 0 0 1px #07867f;background:#f4fcfa}
+.stock-v2 .approval-row label span{display:grid;flex:1;gap:3px;font-size:15px;color:#09635d}
+.stock-v2 .approval-row small,.stock-v2 .approval-row summary{font-size:12px;color:#4c686d}
+.stock-v2 .approval-row label b{background:#ffeadf;color:#9c350b;font-size:11px;border-radius:8px;padding:5px 7px}
+.stock-v2 .approval-row>div{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.stock-v2 .approval-row>div span{display:grid;gap:4px;font-size:12px;padding:8px;border-radius:10px;background:#edf6f5}
+.stock-v2 .approval-row>div strong{font-size:16px}
+.stock-v2 .approval-row>div span:last-child{background:#106a68;color:white}
+.stock-v2 .approval-row>strong{font-size:14px;line-height:1.45}
+@media(min-width:900px){.stock-v2 .approval-row{grid-template-columns:1fr 1fr 1fr;align-items:center}}
+.stock-v2 .approval-queue :is(.approval-row,.approval-controls) label{flex-direction:row;justify-content:flex-start}
+.stock-v2 .approval-queue .approval-controls:has(.primary-button){position:sticky;top:106px;z-index:5;box-shadow:0 5px 12px #103c4614}
+.stock-v2 .approval-row{scroll-margin-top:290px}
+@media(max-height:620px){.stock-v2 .approval-queue .approval-controls:has(.primary-button){position:static}}

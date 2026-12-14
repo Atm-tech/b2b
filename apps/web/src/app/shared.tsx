@@ -1,3 +1,4 @@
+import {trackAction} from './pending';
 // Keep invoice dependencies in the running app even after a new deployment replaces hashed assets.
 import { jsPDF } from "jspdf";
 import QRCode from "qrcode";
@@ -1415,33 +1416,45 @@ export async function buildSalesInvoicePdf(snapshot: AppSnapshot, group: { id: s
 }
 
 export async function downloadPurchaseInvoicePdf(snapshot: AppSnapshot, group: { id: string; lines: PurchaseOrder[] }) {
+  return trackAction(async()=>{
   const blob = await buildPurchaseInvoicePdf(snapshot, group);
   downloadBlobFile(safePdfFileName(`${group.id}.pdf`), blob);
+  });
 }
 
 export async function downloadSalesInvoicePdf(snapshot: AppSnapshot, group: { id: string; lines: SalesOrder[] }) {
+  return trackAction(async()=>{
   const blob = await buildSalesInvoicePdf(snapshot, group);
   downloadBlobFile(safePdfFileName(`${group.id}.pdf`), blob);
+  });
 }
 
 export async function sharePurchaseInvoicePdf(snapshot: AppSnapshot, group: { id: string; lines: PurchaseOrder[] }) {
+  return trackAction(async()=>{
   const blob = await buildPurchaseInvoicePdf(snapshot, group);
   await shareInvoicePdfFile(safePdfFileName(`${group.id}.pdf`), blob, `Purchase invoice ${group.id}`);
+  });
 }
 
 export async function shareSalesInvoicePdf(snapshot: AppSnapshot, group: { id: string; lines: SalesOrder[] }) {
+  return trackAction(async()=>{
   const blob = await buildSalesInvoicePdf(snapshot, group);
   await shareInvoicePdfFile(safePdfFileName(`${group.id}.pdf`), blob, `Sales invoice ${group.id}`);
+  });
 }
 
 export async function printPurchaseInvoice(snapshot: AppSnapshot, group: { id: string; lines: PurchaseOrder[] }) {
+  return trackAction(async()=>{
   const qrDataUrl = await QRCode.toDataURL(buildOrderStatusUrl({ side: "Purchase", orderId: group.id }), { width: 180, margin: 1 });
   printInvoiceDocument(`PO ${group.id}`, purchaseInvoiceHtml(snapshot, group, qrDataUrl));
+  });
 }
 
 export async function printSalesInvoice(snapshot: AppSnapshot, group: { id: string; lines: SalesOrder[] }) {
+  return trackAction(async()=>{
   const qrDataUrl = await QRCode.toDataURL(buildOrderStatusUrl({ side: "Sales", orderId: group.id }), { width: 180, margin: 1 });
   printInvoiceDocument(`SO ${group.id}`, salesInvoiceHtml(snapshot, group, qrDataUrl));
+  });
 }
 
 export function purchaseInvoiceHtml(snapshot: AppSnapshot, group: { id: string; lines: PurchaseOrder[] }, qrDataUrl?: string) {
@@ -1864,8 +1877,10 @@ export async function buildDailySalesReportPdf(snapshot: AppSnapshot, orders: Sa
 }
 
 export async function downloadDailySalesReportPdf(snapshot: AppSnapshot, orders: SalesOrder[]) {
+  return trackAction(async()=>{
   const blob = await buildDailySalesReportPdf(snapshot, orders);
   downloadBlobFile(safePdfFileName(`daily-sales-report-${indiaDateKey()}.pdf`), blob);
+  });
 }
 
 export function scopedDailySalesOrders(snapshot: AppSnapshot, currentUser: AppUser) {
@@ -1895,7 +1910,9 @@ export function scopedDailySalesOrders(snapshot: AppSnapshot, currentUser: AppUs
 }
 
 export async function downloadHomeDailySalesReportPdf(snapshot: AppSnapshot, currentUser: AppUser) {
+  return trackAction(async()=>{
   await downloadDailySalesReportPdf(snapshot, scopedDailySalesOrders(snapshot, currentUser));
+  });
 }
 
 export function countGroupedOrders(orders: Array<{ id: string; cartId?: string }>) {
@@ -2485,16 +2502,20 @@ export async function buildStatusWorkbook(headers: string[], rows: Array<Array<s
 }
 
 export async function downloadStatusWorkbook(filePrefix: string, headers: string[], rows: Array<Array<string | number>>, fromDate: string, toDate: string) {
+  return trackAction(async()=>{
   const XLSX = await import("xlsx");
   const workbook = await buildStatusWorkbook(headers, rows);
   const bytes=XLSX.write(workbook,{type:"array",bookType:"xlsx"});
   downloadBlobFile(`${filePrefix}-${dateRangeFileToken(fromDate, toDate)}.xlsx`,new Blob([bytes],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));
+  });
 }
 
 export async function downloadReportPdf(title: string, filePrefix: string, headers: string[], rows: Array<Array<string | number>>, fromDate: string, toDate: string, extraSubtitle: string[] = []) {
+  return trackAction(async()=>{
   const token = dateRangeFileToken(fromDate, toDate);
   const pdf = await buildTablePdfBlob(title, [`From: ${fromDate}`, `To: ${toDate}`, `Rows: ${rows.length}`, ...extraSubtitle], headers, rows);
   downloadBlobFile(safePdfFileName(`${filePrefix}-${token}.pdf`), pdf);
+  });
 }
 
 export function salesStatusLabel(status: SalesStatus) {

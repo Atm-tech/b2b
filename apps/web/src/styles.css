@@ -6880,3 +6880,13 @@ button:disabled {
 .checkout-modal-sheet .cart-stock-choices button,.production-urgent button{width:100%;padding:10px;min-height:44px;border-radius:11px;font-size:14px;font-weight:700;white-space:normal;background:#096762;color:white;border:1px solid #096762}
 .checkout-modal-sheet .cart-stock-choices button:last-child{background:#f0faf7;color:#095956;border-color:#9bcfc5}
 .production-urgent button{border-radius:0;background:#913211;border-color:#913211}
+
+.action-loader{
+ position:fixed;top:max(12px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);
+ display:flex;align-items:center;gap:10px;z-index:2147483646;pointer-events:none;
+ background:#063e43;color:white;border:1px solid #96d7c9;border-radius:50px;
+ padding:5px 18px 5px 6px;box-shadow:0 6px 25px #072e4140;font:700 14px system-ui;
+}
+.action-loader img{width:48px;height:48px;box-sizing:border-box;object-fit:contain;padding:4px;background:white;border-radius:50%;animation:action-logo-turn 1.35s linear infinite}
+@keyframes action-logo-turn{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.action-loader img{animation:none}}

@@ -1,3 +1,4 @@
+import {trackAction} from '../../app/pending';
 import { useFeedbackState } from "../../app/feedback";
 import { useEffect, useRef, useState } from "react";
 import { normalizeGuideSlug, type TrainingGuide, type GuideSlug } from "@aapoorti-b2b/domain";
@@ -12,11 +13,13 @@ type Recipient = { id: string | number; name: string; phone: string; guides?: Gu
 type Payload = { guide: TrainingGuide; name: string; whatsappUrl: string };
 class RequestError extends Error { constructor(public status: number, message: string) { super(message); } }
 async function request<T>(path: string, body?: unknown): Promise<T> {
+  return trackAction(async()=>{
   const token = localStorage.getItem(tokenKey);
   const response = await fetch(`${apiBase}${path}`, { method: body === undefined ? "GET" : "POST", headers: { ...(body === undefined ? {} : { "Content-Type": "application/json" }), ...(token ? { Authorization: `Bearer ${token}` } : {}) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }), cache: "no-store" });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new RequestError(response.status, data.message || "Request complete nahi hui. Dobara try karein.");
   return data as T;
+  });
 }
 const message = (error: unknown) => error instanceof Error ? error.message : "Training load nahi hui.";
 

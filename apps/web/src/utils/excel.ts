@@ -1,3 +1,4 @@
+import {trackAction} from '../app/pending';
 function downloadBlobFile(fileName: string, blob: Blob) {
   if (typeof window === "undefined" || typeof document === "undefined") return;
   const url = window.URL.createObjectURL(blob);
@@ -45,9 +46,11 @@ export function downloadExcelTextWorkbook(fileName: string, headers: string[], r
 }
 
 export async function downloadExcelWorkbook(fileName: string, headers: string[], rows: string[][], sheetName = "Sheet1") {
+  return trackAction(async()=>{
   const XLSX = await import("xlsx");
   const worksheet = XLSX.utils.aoa_to_sheet([headers, ...rows]);
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, worksheet, sheetName);
   XLSX.writeFile(workbook, fileName.endsWith(".xlsx") ? fileName : `${fileName}.xlsx`);
+  });
 }

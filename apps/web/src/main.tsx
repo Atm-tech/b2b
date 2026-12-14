@@ -1,3 +1,5 @@
+import "./app/trackRequests";
+import {ActionLoader} from "./components/ActionLoader";
 import {initializeNativeRuntime,isNativeApp} from "./app/nativeRuntime";
 import {installErrorLogReporter} from "./app/errorLogReporter";
 import {API_BASE} from "./app/shared";
@@ -22,6 +24,7 @@ void initializeNativeRuntime().catch(()=>{});
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
+    <ActionLoader />
     <FeedbackToasts />
     <AppErrorBoundary>{isStaffDesignRoute && StaffDesignWorkspace ? <React.Suspense fallback={<p role="status">Loading local account design…</p>}><StaffDesignWorkspace /></React.Suspense> : isGuideRoute ? <React.Suspense fallback={<p role="status">Training load ho rahi hai…</p>}><GuidePortal /></React.Suspense> : <App />}</AppErrorBoundary>
   </React.StrictMode>

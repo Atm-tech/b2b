@@ -1,3 +1,4 @@
+import {PendingModule,useBusyAction} from "./app/pending";
 import './features/operations/picking-game.css';
 import {StockRequestHome} from './features/sales/StockRequestHome';
 import type {StockBookingResume} from './features/sales/stockRequestTypes';
@@ -228,6 +229,7 @@ function App() {
 
   const [bootstrapping, setBootstrapping] = useState(true);
   const [loading, setLoading] = useState(false);
+  useBusyAction(loading);
   const [message, setMessage] = useFeedbackState("success");
   const [error, setError] = useFeedbackState("error");
   const [simpleMode, setSimpleMode] = useState(true);
@@ -1632,7 +1634,7 @@ function App() {
           {!isManagedSalesAccount(currentUser) && !isWhatsAppWorkspaceUser && currentRoles.some(role=>["Admin","Sales","Warehouse Manager"].includes(role)) && !isOperationsHomeUser && ["SalesOrders"].includes(activeView) ? <details className="operations-other-tools"><summary>Packing approvals</summary><PackingRegister snapshot={actionSnapshot} sessionToken={sessionToken} /></details> : null}
           {(!isManagedSalesAccount(currentUser)||isSalesTeamManager(currentUser)) && !isWhatsAppWorkspaceUser && currentRoles.some(role=>["Admin","Sales","Delivery","Out Delivery","Warehouse Manager"].includes(role)) && (isOperationsHomeUser?["Delivery","CurrentDelivery"]:["SalesReturns","Delivery","CurrentDelivery"]).includes(activeView) ? <details className="operations-other-tools" open={smApprovalFocus?.type==='Delivery exception'?true:undefined}><summary>Delivery exceptions / approvals</summary><DeliveryExceptionRegister focusId={smApprovalFocus?.type==='Delivery exception'?smApprovalFocus.id:undefined} snapshot={actionSnapshot} sessionToken={sessionToken} currentUser={currentUser} onChanged={()=>void refresh()} /></details> : null}
           {!isWhatsAppWorkspaceUser && currentRoles.includes("Purchaser") && ["Purchases"].includes(activeView) ? <details className="operations-other-tools"><summary>Purchase shortages</summary><ShortageRegister snapshot={actionSnapshot} sessionToken={sessionToken} /></details> : null}
-          <Suspense fallback={<div className="panel"><span className="eyebrow">Loading</span><p>Opening workspace…</p></div>}>
+          <Suspense fallback={<div className="panel"><PendingModule/><span className="eyebrow">Loading</span><p>Opening workspace…</p></div>}>
           {currentRoles.includes("Warehouse Manager")&&activeView==="ReturnReceiving"?<details className="operations-other-tools"><summary>Undelivered route returns</summary><DeliveryExceptionRegister focusId={smApprovalFocus?.type==='Delivery exception'?smApprovalFocus.id:undefined} snapshot={actionSnapshot} sessionToken={sessionToken} currentUser={currentUser} onChanged={()=>void refresh()}/></details>:null}
           {((isSalesTeamManager(currentUser)&&activeView==="SalesReturns")||(currentRoles.includes("Warehouse Manager")&&activeView==="ReturnReceiving"))?<ReturnTransfersBoard products={snapshot.products} focusId={smApprovalFocus?.type==='Sales return'?smApprovalFocus.id:undefined} user={currentUser} token={sessionToken} onStockChanged={()=>void refresh()}/>:null}
           {activeView==="Overview"&&isOperationsHomeUser?<><OperationsHome snapshot={actionSnapshot} user={currentUser} token={sessionToken} onOpen={navigateToView}/></>:null}
