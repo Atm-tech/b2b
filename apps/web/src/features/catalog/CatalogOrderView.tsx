@@ -47,7 +47,7 @@ export type CatalogOrderViewProps = {
   onHoldCart?:(party:string)=>void;
   draftState?:Record<string,unknown>;
   onDraftChange?:(draft:Record<string,unknown>)=>void;
-  stockWorkspace?:{specialPrices?:SpecialPrice[];requests:{id?:string;variantId:string;requestedTotal:number;status:string}[];request:(sku:string,quantity:number)=>Promise<void>;onDiscard:()=>Promise<void>};
+  stockWorkspace?:{specialPrices?:SpecialPrice[];requests:{id?:string;variantId:string;requestedTotal:number;status:string;urgentAt?:string}[];request:(sku:string,quantity:number,resendRequestId?:string)=>Promise<void>;cancelRequest?:(requestId:string)=>Promise<void>;onDiscard:()=>Promise<void>};
   orderDocumentOnly?:boolean;
   collectionToken?:string;
   salesControlsToken?:string;
@@ -157,6 +157,7 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
   const [collectionPeople,setCollectionPeople]=useState<{id:number;username:string;fullName:string}[]>(()=>snapshot.users.filter(u=>u.active&&[u.role,...(u.roles||[])].some(r=>['Collection Agent','Delivery','Out Delivery'].includes(r))));
   const collectionToken=props.collectionToken||props.salesControlsToken;
   useEffect(()=>{if(mode!=='sales'||!collectionToken)return;let active=true;void api.get<{staff:{id:number;username:string;fullName:string}[]}>('/collection-desk/staff',{headers:{authorization:'Bearer '+collectionToken}}).then(({data})=>{if(active)setCollectionPeople(data.staff);}).catch(()=>{if(active)notify('Unable to load collection people. Refresh before booking.','error');});return()=>{active=false;};},[mode,collectionToken]);
+  const [cartAction,setCartAction]=useState("");
   const [submittingCart, setSubmittingCart] = useState(false);
   const [ratePopup, setRatePopup] = useState<{
     product: AppSnapshot["products"][number];
@@ -864,15 +865,59 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
       }).catch(() => showCartToast("Could not capture current location"));
   }
 
+  function latestRequest(line:CartLine){
+    return props.stockWorkspace?.requests.slice().reverse().find(r=>r.variantId===line.productSku);
+  }
+  async function resolveBlockedItem(line:CartLine,action:"resend"|"skip"){
+    const workspace=props.stockWorkspace;
+    if(!workspace||cartAction||submittingCart)return;
+    const request=latestRequest(line);
+    setCartAction(line.productSku);
+    try{
+      if(action==="resend"){
+        const wanted=Number(wantedFor(line));
+        if(!(wanted>0&&Number.isFinite(wanted)))return;
+        const resendId=request&&["Pending","Rejected"].includes(request.status)?request.id:undefined;
+        await workspace.request(line.productSku,wanted,resendId);
+        notify(resendId?"Marked urgent in SM approvals.":"Sent to SM for approval.","success");
+        return;
+      }
+      if(request?.id&&["Pending","Approved"].includes(request.status))await workspace.cancelRequest?.(request.id);
+      setWantedQuantities(current=>{const next={...current};delete next[line.productSku];return next;});
+      setCartLines(current=>current.filter(item=>item.productSku!==line.productSku));
+      setCartStep("cart");
+      if(cartLines.length===1)setCartOpen(false);
+      notify(cartLines.length===1?"Cart is empty. Add another product to continue.":"Item removed. Review the updated total and proceed.","info");
+    }catch(error:any){
+      notify(error.response?.data?.message||error.message||"Request failed. Your cart is unchanged.","error",{scope:null});
+    }finally{setCartAction("");}
+  }
+  function stockChoices(line:CartLine){
+    const request=latestRequest(line);
+    const wanted=Number(wantedFor(line));
+    const resend=request&&["Pending","Rejected"].includes(request.status);
+    return <div className="cart-stock-choices">
+      {request?.status==="Pending"&&request.urgentAt&&<strong>Urgent &middot; Waiting for SM</strong>}
+      <button type="button" disabled={!!cartAction||submittingCart||!(wanted>0)} onClick={()=>void resolveBlockedItem(line,"resend")}>
+       {resend?"Resend SM Request":"Request SM approval"}
+      </button>
+      <button type="button" disabled={!!cartAction||submittingCart} onClick={()=>void resolveBlockedItem(line,"skip")}>Continue without this product</button>
+    </div>;
+  }
+
   function lineIssue(line:CartLine) {
     if(!cartProductIndex.has(line.productSku))return {field:"article",message:"This article is no longer in the catalogue. Remove it and select the current pack."};
     const quantity=Number(line.quantity),rate=Number(line.rate);
+    if(props.stockWorkspace&&!isPurchase&&quantity>0&&quantity>getLineAvailableStock(line.productSku,orderForm.warehouseId||"")+1e-8&&
+      !props.stockWorkspace.requests.some(r=>r.variantId===line.productSku&&r.status==="Approved"&&r.requestedTotal===quantity)){
+      return {field:"approval",message:"Available stock is below the order quantity. Reduce Qty or get SM approval."};
+    }
     if(!Number.isFinite(quantity)||quantity<=0){
       const available=getLineAvailableStock(line.productSku,orderForm.warehouseId||"");
       const wanted=Number(wantedFor(line));
       if(props.stockWorkspace&&!isPurchase&&available<=0){
         const request=props.stockWorkspace.requests.find(r=>r.variantId===line.productSku&&r.status==="Pending");
-        if(request)return {field:"approval",message:"No stock available. SM approval pending for "+request.requestedTotal+" units. Hold this cart or remove this item to continue."};
+        if(request)return {field:"approval",message:"No stock available. SM approval pending for "+request.requestedTotal+" units."};
         return {field:"approval",message:"No stock available. "+(wanted>0?"Request SM approval":"Enter the wanted quantity and request SM approval")+" or remove this item."};
       }
       return {field:"quantity",message:"Enter a Qty greater than zero or remove this item."};
@@ -1093,7 +1138,7 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
 
   const selectedPartyId = isPurchase ? orderForm.supplierId : orderForm.shopId;
   const selectedParty = parties.find((item) => item.id === selectedPartyId);
-  const holdButton=props.onHoldCart&&cartLines.length>0?<button type="button" className="hold-cart-button" disabled={submittingCart||advanceUploading} onClick={()=>props.onHoldCart?.(selectedParty?.name||partySearch)}>Hold Cart</button>:null;
+  const holdButton=props.onHoldCart&&cartLines.length>0?<button type="button" className="hold-cart-button" disabled={!!cartAction||submittingCart||advanceUploading} onClick={()=>props.onHoldCart?.(selectedParty?.name||partySearch)}>Hold Cart</button>:null;
   const selectedWarehouse = warehouses.find((item) => item.id === orderForm.warehouseId) || null;
   const liveAddressText = String(orderForm.locationAddress || selectedParty?.deliveryAddress || selectedParty?.address || "");
   const liveCityText = String(orderForm.locationCity || selectedParty?.deliveryCity || selectedParty?.city || "");
@@ -1659,7 +1704,7 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
                     <div className="cart-product-overview">
                       <div className="payment-update-head">
                         <div><strong>{productDisplayLabel(product)}</strong><p>{product.division} / {product.section}</p></div>
-                        <button type="button" className="ghost-button danger-button" onClick={() => setCartLines((current) => current.filter((item) => item.productSku !== line.productSku))}>Remove</button>
+                        {issue?.field!=="approval"&&<button type="button" className="ghost-button danger-button" disabled={!!cartAction} onClick={() => props.stockWorkspace?void resolveBlockedItem(line,"skip"):setCartLines((current) => current.filter((item) => item.productSku !== line.productSku))}>Remove</button>}
                       </div>
                       {!isPurchase ? <div className="cart-line cart-product-stock">
                         <div>
@@ -1673,9 +1718,11 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
                       </div> : null}
                     </div>
                     {issue&&<div className="cart-line-issue" role="status">{issue.message}</div>}
+                    {issue?.field==="approval"?stockChoices(line):props.stockWorkspace&&latestRequest(line)?.status==="Pending"&&Number(wantedFor(line))>Number(line.quantity)?
+                      <div className="cart-line-issue">SM approval pending for {wantedFor(line)} units. Proceed will book only {line.quantity}.{stockChoices(line)}</div>:null}
                     <div className="cart-product-details">
                       <div className="payment-meta-grid cart-product-values">
-                        {props.stockWorkspace?<div className="v2-stock-request"><label>Wanted quantity<input type="number" min="0" step="any" value={wantedFor(line)} onChange={e=>setWantedQuantities(v=>({...v,[line.productSku]:e.target.value}))}/></label>{needsStockRequest(line.productSku,Number(wantedFor(line)),orderForm.warehouseId||"")&&<button type="button" className="ghost-button" disabled={submittingCart} onClick={()=>void props.stockWorkspace!.request(line.productSku,Number(wantedFor(line)))}>Request extra quantity from SM</button>}</div>:null}
+                        {props.stockWorkspace?<div className="v2-stock-request"><label>Wanted quantity<input type="number" min="0" step="any" value={wantedFor(line)} onChange={e=>setWantedQuantities(v=>({...v,[line.productSku]:e.target.value}))}/></label>{issue?.field!=="approval"&&needsStockRequest(line.productSku,Number(wantedFor(line)),orderForm.warehouseId||"")&&<button type="button" className="ghost-button" disabled={submittingCart} onClick={()=>void props.stockWorkspace!.request(line.productSku,Number(wantedFor(line)))}>Request extra quantity from SM</button>}</div>:null}
                         <label>Qty<input type="number" aria-invalid={issue?.field==="quantity"||undefined} step="any" value={line.quantity} onChange={(e) => updateCartLineQuantity(line.productSku, e.target.value)} /></label>
                         <div><span className="small-label">MRP</span><strong>{Number(isPurchase ? line.mrp : product.mrp || 0) > 0 ? Number(isPurchase ? line.mrp : product.mrp).toFixed(2) : "Pending"}</strong></div>
                         <div><span className="small-label">Rate</span><strong>{Number(line.rate || 0).toFixed(2)}</strong></div>
@@ -1760,7 +1807,7 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
                 </div>
                 <div className="cart-actions">
                   <button type="button" className="ghost-button danger-button" onClick={clearCartDraft}>Clear cart</button>
-                  <button type="button" className="primary-button" onClick={() => { if (validateCartStep()) setCartStep("payment"); }}>Proceed</button>
+                  <button type="button" className="primary-button" disabled={!!cartAction} onClick={() => { if (validateCartStep()) setCartStep("payment"); }}>Proceed</button>
                 </div>
                 </> : cartStep === "payment" ? <>
                 <div className="cart-edit-grid">
@@ -1958,7 +2005,12 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
                     className="primary-button"
                     disabled={submittingCart}
                     onClick={async () => {
-                      if (submittingCart) return;
+                      if (submittingCart||cartAction) return;
+                      if(props.stockWorkspace&&cartLines.some(line=>lineIssue(line))){
+                        setCartStep("cart");
+                        window.setTimeout(()=>validateCartStep(),0);
+                        return;
+                      }
                       if(!isPurchase&&!collectorUsername&&cartTotal>Number(advancePayment.enabled?advancePayment.amount||0:0)){notify("Choose a payment collection person before finalizing.","error");return;}
                       setSubmittingCart(true);
                       const probationaryLines = !isPurchase ? cartLines

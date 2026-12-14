@@ -6875,3 +6875,8 @@ button:disabled {
 .checkout-modal-sheet .cart-product-line[data-cart-issue]{border:2px solid #c78016;scroll-margin-block:90px}
 .cart-product-line .cart-line-issue{padding:10px 12px;background:#fff2d8;color:#763e06;border-radius:10px;font-size:14px;line-height:1.45;font-weight:600}
 .cart-product-line[data-cart-issue=quantity] input[aria-invalid=true]{border-color:#bb2735;background:#fff5f5}
+.cart-stock-choices{display:grid;grid-template-columns:1fr;gap:8px;margin:8px 0}
+.cart-stock-choices strong{color:#932f15}
+.checkout-modal-sheet .cart-stock-choices button,.production-urgent button{width:100%;padding:10px;min-height:44px;border-radius:11px;font-size:14px;font-weight:700;white-space:normal;background:#096762;color:white;border:1px solid #096762}
+.checkout-modal-sheet .cart-stock-choices button:last-child{background:#f0faf7;color:#095956;border-color:#9bcfc5}
+.production-urgent button{border-radius:0;background:#913211;border-color:#913211}
