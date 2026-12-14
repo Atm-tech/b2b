@@ -126,6 +126,9 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
   const [activeSection, setActiveSection] = useState(persisted?.activeSection || "");
   const [voiceBusy, setVoiceBusy] = useState(false);
   const [suggestionOpen, setSuggestionOpen] = useState(false);
+  const [quickStart,setQuickStart]=useState(0);
+  const quickRowHeight=80;
+  useEffect(()=>setQuickStart(0),[search,suggestionOpen]);
   const [partySuggestionOpen, setPartySuggestionOpen] = useState(false);
   const [searchSheetOpen, setSearchSheetOpen] = useState(false);
   const [catalogSort, setCatalogSort] = useState<"relevance" | "brand" | "price-asc" | "price-desc" | "margin-desc" | "margin-asc">("relevance");
@@ -302,6 +305,7 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
   const shownCatalogProducts=catalogProducts.slice((currentCatalogPage-1)*10,currentCatalogPage*10);
   const indexedSearchProducts = articleFamilies.filter(item => item.variants.some(product => normalizedSearch === "" || productMatchScore(product, search) > 0))
     .sort((left, right) => sortProducts(resolveCatalogProduct(left), resolveCatalogProduct(right)));
+  const firstQuickMatch=Math.min(quickStart,Math.max(0,indexedSearchProducts.length-10));
   const partySuggestions = parties
     .filter((party) => {
       const query = partySearch.trim().toLowerCase();
@@ -1208,15 +1212,17 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
                       aria-label="Search product"
                       placeholder="Type saved product name, barcode, brand, or division"
                     />
-                    {suggestionOpen && search.trim() ? <div key={normalizedSearch} className="search-suggestion-list catalog-quick-results">
+                    {suggestionOpen && search.trim() ? <div key={normalizedSearch} className="search-suggestion-list catalog-quick-results"
+                      onScroll={e=>setQuickStart(Math.max(0,Math.floor(e.currentTarget.scrollTop/quickRowHeight)-2))}>
                       {indexedSearchProducts.length>0&&<div className="quick-result-count" role="status">{indexedSearchProducts.length} {indexedSearchProducts.length===1?'match':'matches'}</div>}
-                      {indexedSearchProducts.length > 0 ? indexedSearchProducts.map((item) => {
+                      {indexedSearchProducts.length > 0 ? <div style={{paddingTop:firstQuickMatch*quickRowHeight,paddingBottom:Math.max(0,indexedSearchProducts.length-firstQuickMatch-10)*quickRowHeight}}>
+                      {indexedSearchProducts.slice(firstQuickMatch,firstQuickMatch+10).map((item) => {
                         const product = resolveCatalogProduct(item);
-                        return <button key={item.key} type="button" className="search-suggestion-item" onMouseDown={e=>e.preventDefault()} onClick={() => applySearchSuggestion(item)}>
+                        return <button key={item.key} type="button" className="search-suggestion-item" title={item.displayName} style={{height:quickRowHeight}} onMouseDown={e=>e.preventDefault()} onClick={() => applySearchSuggestion(item)}>
                           <strong>{item.displayName}</strong>
                           <span>{Number(product.mrp)>0?'MRP '+product.mrp:'MRP pending'} &middot; {orderForm.warehouseId?getWarehouseStock(product.sku,orderForm.warehouseId):getAvailableStock(product.sku)} available</span>
                         </button>;
-                      }) : <div className="search-suggestion-item empty-suggestion"><strong>No saved product found</strong><span>Create product first from Products.</span></div>}
+                      })}</div> : <div className="search-suggestion-item empty-suggestion"><strong>No saved product found</strong><span>Create product first from Products.</span></div>}
                       </div> : null}
                   </div>
                   <button className="ghost-button catalog-search-launch" type="button" onClick={() => setSearchSheetOpen(true)} title="Open search page" aria-label="Open search page">

@@ -6861,3 +6861,6 @@ button:disabled {
 }
 .catalog-search .catalog-quick-results .search-suggestion-item span{font-size:12px;color:#35615d}
 .catalog-search .catalog-quick-results button.search-suggestion-item:is(:hover,:focus-visible){background:#e4f6f3}
+.catalog-search .catalog-quick-results{overflow-anchor:none;scroll-padding-top:34px}
+.catalog-search .catalog-quick-results button.search-suggestion-item{box-sizing:border-box;align-content:center}
+.catalog-search .catalog-quick-results button.search-suggestion-item strong{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:18px;overflow:hidden}
