@@ -16,7 +16,7 @@ import { createPortal } from "react-dom";
 import { productCategoryLabel,renderOptions,renderWarehouseOptions } from "../../app/formOptions";
 import { SidebarVectorIcon } from "../../components/navigation";
 import { Panel,TwoCol } from "../../components/ui";
-import { buildCatalogDisplayProducts,catalogSearchScore,catalogCardTitle,CatalogDisplayProduct,catalogVariantOptionLabel,normalizeCatalogFamilyLabel,normalizeStaplesWeightLabel,productDisplayLabel,productUnitWeightKg } from "./catalogUtils";
+import { buildCatalogDisplayProducts,catalogSearchScore,catalogCardTitle,CatalogDisplayProduct,normalizeCatalogFamilyLabel,normalizeStaplesWeightLabel,productDisplayLabel,productUnitWeightKg } from "./catalogUtils";
 
 import {
 API_BASE,
@@ -1397,20 +1397,19 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
                 const product = resolveCatalogProduct(item);
                 const sizes=[...new Set(item.variants.map(normalizeStaplesWeightLabel))];
                 const sizeVariants=item.variants.filter(v=>normalizeStaplesWeightLabel(v)===normalizeStaplesWeightLabel(product));
-                const selected = item.variants.some((variant) => cartLines.some((line) => line.productSku === variant.sku));
-                const availableStock = getAvailableStock(product.sku);
-                const warehouseStock = getWarehouseStock(product.sku, orderForm.warehouseId || "");
-                const outOfStock=!isPurchase&&(orderForm.warehouseId?warehouseStock:availableStock)<=0;
-                const stockedWarehouses = Array.from(
-                  stockSummary
-                    .filter((stock) => item.variants.some((variant) => variant.sku === stock.productSku) && stock.availableQuantity > 0)
-                    .reduce((map, stock) => {
-                      const current = map.get(stock.warehouseId);
-                      map.set(stock.warehouseId, current ? { ...current, availableQuantity: current.availableQuantity + stock.availableQuantity } : { ...stock });
-                      return map;
-                    }, new Map<string, AppSnapshot["stockSummary"][number]>())
-                    .values()
-                ).sort((left, right) => right.availableQuantity - left.availableQuantity);
+                const stockFor=(v:typeof product)=>orderForm.warehouseId?getWarehouseStock(v.sku,orderForm.warehouseId):getAvailableStock(v.sku);
+                const byPrice=new Map<number,typeof sizeVariants>();
+                for(const variant of sizeVariants){
+                  const price=Number(variant.mrp||0);
+                  const group=byPrice.get(price)||[];
+                  group.push(variant);
+                  byPrice.set(price,group);
+                }
+                const sources=byPrice.get(Number(product.mrp||0))||[];
+                const preferred=(variants:typeof sizeVariants)=>variants.find(v=>v.sku===product.sku)||variants.find(v=>stockFor(v)>0)||variants[0];
+                const selected=cartLines.some(line=>line.productSku===product.sku);
+                const outOfStock=!isPurchase&&stockFor(product)<=0;
+                const stockedWarehouses=warehouses.map(w=>({id:w.id,quantity:getWarehouseStock(product.sku,w.id)})).filter(w=>w.quantity>0);
                 const metaLabelSource = product.brand || product.shortName || product.unit;
                 const normalizedName = item.displayName.trim().toLowerCase();
                 const metaLabel = metaLabelSource && metaLabelSource.trim().toLowerCase() !== normalizedName
@@ -1438,26 +1437,39 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
                       <span>{normalizeStaplesWeightLabel(product)}</span>
                       {product.piecesPerBox ? <span className="product-box-pack">1 box = {product.piecesPerBox} {product.piecesPerBox === 1 ? "piece" : "pieces"}</span> : null}
                     </div>
-                    <div className={item.familyKey ? "product-variant-slot" : "product-variant-slot empty"} aria-hidden={!item.familyKey}>
-                      {item.familyKey ? <div className="product-meta compact">
-                        <label className="wide-field"><span className="small-label">Size / weight</span><select aria-label="Article size / weight" value={normalizeStaplesWeightLabel(product)} onClick={e=>e.stopPropagation()} onChange={e=>{e.stopPropagation();const variants=item.variants.filter(v=>normalizeStaplesWeightLabel(v)===e.target.value);const next=variants.find(v=>(orderForm.warehouseId?getWarehouseStock(v.sku,orderForm.warehouseId):getAvailableStock(v.sku))>0)||variants[0];if(next)setCatalogFamilyVariant(item.familyKey||'',next.sku);}}>{sizes.map(size=><option key={size} value={size}>{size}</option>)}</select></label>
-                        {sizeVariants.length>1&&<label className="wide-field"><span className="small-label">MRP / article variant</span><select aria-label="Article MRP variant" value={product.sku} onClick={e=>e.stopPropagation()} onChange={e=>{e.stopPropagation();setCatalogFamilyVariant(item.familyKey||'',e.target.value);}}>{sizeVariants.map(v=><option key={v.sku} value={v.sku}>{catalogVariantOptionLabel(v,sizeVariants)} / {orderForm.warehouseId?getWarehouseStock(v.sku,orderForm.warehouseId):getAvailableStock(v.sku)} units</option>)}</select></label>}
-                      </div> : null}
-                    </div>
-                    {item.variants.length>1&&new Set(item.variants.map(v=>JSON.stringify([v.barcode||'',Number(v.mrp||0)]))).size>1?<div className="product-stock-chips" aria-label="MRP stock split">{sizeVariants.map(v=><span key={v.sku} className="stock-chip">{v.name} / MRP {Number(v.mrp||0).toFixed(2)} / {orderForm.warehouseId?getWarehouseStock(v.sku,orderForm.warehouseId):getAvailableStock(v.sku)} units</span>)}</div>:null}
+                    {item.familyKey&&<div className="catalog-pack-picker" onClick={e=>e.stopPropagation()}>
+                      <label hidden={sizes.length<2}>Size / weight
+                        <select aria-label="Article size / weight" value={normalizeStaplesWeightLabel(product)} onChange={e=>{
+                          const next=preferred(item.variants.filter(v=>normalizeStaplesWeightLabel(v)===e.target.value));
+                          if(next)setCatalogFamilyVariant(item.familyKey||'',next.sku);
+                        }}>{sizes.map(size=><option key={size} value={size}>{size}</option>)}</select>
+                      </label>
+                      {byPrice.size>1&&<label aria-label="MRP stock split">MRP
+                        <select aria-label="Article MRP variant" value={product.sku} onChange={e=>setCatalogFamilyVariant(item.familyKey||'',e.target.value)}>
+                          {Array.from(byPrice,([price,variants])=>{
+                            const choice=preferred(variants);
+                            return <option key={price} value={choice.sku}>{price>0?'MRP '+price.toFixed(2):'MRP pending'}{variants.length===1?' / '+stockFor(choice)+' units':''}</option>;
+                          })}
+                        </select>
+                      </label>}
+                      {sources.length>1&&<div role="group" aria-label="Stock entries" className="catalog-stock-entries">
+                        <span>Choose stock for this pack</span>
+                        {sources.map((v,i)=><button key={v.sku} type="button" aria-pressed={v.sku===product.sku}
+                          onClick={()=>setCatalogFamilyVariant(item.familyKey||'',v.sku)}>
+                          Stock {i+1}<strong>{stockFor(v).toLocaleString('en-IN')} units</strong>
+                        </button>)}
+                      </div>}
+                    </div>}
                     <div className="product-pricing compact">
                       {isPurchase?<strong>{`PUR ${getLastPurchaseRate(product).toFixed(2)}`}</strong>:null}
                       <span>{Number(product.mrp || 0) > 0 ? `MRP ${Number(product.mrp).toFixed(2)}` : "MRP pending"}</span>
                     </div>
                     <div className="product-footer stacked">
                       {outOfStock?<span className="stock-out-badge" role="status">Out of stock</span>:null}
-                      {!isPurchase && orderForm.warehouseId ? <span className="product-inline-stock">{`${getWarehouseLabel(orderForm.warehouseId)} stock ${warehouseStock}`}</span> : <span className="product-inline-stock">{`Total stock ${availableStock}`}</span>}
-                      <div className="product-stock-chips">
-                        {stockedWarehouses.length > 0
-                          ? stockedWarehouses.map((item) => <span key={`${product.sku}-${item.warehouseId}`} className={orderForm.warehouseId === item.warehouseId ? "stock-chip active" : "stock-chip"}>{`${getWarehouseLabel(item.warehouseId)} ${item.availableQuantity}`}</span>)
-                          : <span className="stock-chip empty">Out of stock</span>}
-                      </div>
-                      <span>{isPurchase ? `MRP ${product.mrp ?? 0}` : `Stock ${availableStock} · MRP ${product.mrp ?? 0}`}</span>
+                      <span className="product-inline-stock">{orderForm.warehouseId?getWarehouseLabel(orderForm.warehouseId):'All warehouses'} available: {stockFor(product).toLocaleString('en-IN')}</span>
+                      {!orderForm.warehouseId&&stockedWarehouses.length>1&&<div className="product-stock-chips">
+                        {stockedWarehouses.map(w=><span key={w.id} className="stock-chip">{getWarehouseLabel(w.id)} {w.quantity}</span>)}
+                      </div>}
                     </div>
                     </div>
                     </div>

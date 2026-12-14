@@ -6829,3 +6829,16 @@ button:disabled {
 .list-card[class*="pending-age-"] { border-inline-start:5px solid var(--age-line); background:var(--age-bg); }
 .bconnect-data-table tr[class*="pending-age-"] td { background:var(--age-bg); color:var(--age-ink); }
 .status-pill[class*="pending-age-"] { background:var(--age-bg); color:var(--age-ink); border:1px solid var(--age-line); }
+
+.product-card .catalog-pack-picker{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;min-width:0}
+.product-card .catalog-pack-picker label:not([hidden]){display:grid;gap:4px;min-width:0;font-size:12px;color:#345b5c}
+.product-card .catalog-pack-picker label[hidden]{display:none}
+.product-card .catalog-pack-picker select{width:100%;min-width:0;max-width:100%;height:42px;padding:4px 8px;font-size:15px;border:1px solid #bcd7d6;border-radius:10px}
+.product-card .catalog-stock-entries{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,100px),1fr));gap:6px}
+.product-card .catalog-stock-entries span{grid-column:1/-1;font-size:12px;color:#345b5c}
+.product-card .catalog-stock-entries button{display:grid;gap:3px;padding:8px 4px;border-radius:10px;background:#f0f8f7;color:#165350;border:1px solid #bdd9d6;font-size:12px;box-shadow:none}
+.product-card .catalog-stock-entries button[aria-pressed=true]{background:linear-gradient(125deg,#0b3c46,#107b76);color:white}
+.product-card .catalog-stock-entries button strong{font-size:14px;color:inherit}
+.product-card .product-footer .product-inline-stock{font-size:14px;font-weight:700;color:#096861}
+.product-card .product-footer.stacked > .product-inline-stock:last-child{display:block}
+.product-card .product-pricing.compact span{font-size:14px;font-weight:700;color:#143f46}
