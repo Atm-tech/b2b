@@ -1,5 +1,5 @@
 import {randomUUID} from 'node:crypto';
-import type {AppUser,DeliveryTask} from '@aapoorti-b2b/domain';
+import {isSalesTeamManager,type AppUser,type DeliveryTask} from '@aapoorti-b2b/domain';
 import {applyStockV2,money,type StockV2,type Order} from './stock-v2.js';
 export type StockOffer={id:string;productSku:string;productName:string;title:string;specialRate:number;targetIds:number[];expiresAt:string;active:boolean;createdAt:string;publisher:string};
 export type ReturnHandover={id:string;orderId:string;category:'Normal'|'Expired'|'Damage';status:'Pending SM'|'Approved'|'Rejected'|'Received'|'Discrepancy';ownerId:number;ownerName:string;createdAt:string;note:string;decisionNote?:string;warehouseNote?:string;receivedAt?:string;lines:{lineId:string;movementId:string;variantId:string;quantity:number;rate:number}[]};
@@ -28,7 +28,10 @@ export function applyStockV2Page(source:StockV2,action:string,b:any,u:AppUser):S
   else{const input={...b,side:o.side,party:o.party,collectorUsername:o.collectorUsername};s.orders=s.orders.filter(x=>x.id!==o.id);const replacement=applyStockV2(s,'order',input,o.createdBy);const next=replacement.orders.at(-1)!;next.id=o.id;if(replacement.audit.length)replacement.audit[replacement.audit.length-1].id=o.id;next.createdAt=o.createdAt;next.createdBy=o.createdBy;next.details={...o.details,...optional(b,['paymentMode','cashTiming','deliveryMode','note'])};next.lines.forEach((l,i)=>{const original=o.lines.find(x=>x.id===b.lines[i].id);if(original)l.id=original.id;l.details=optional(b.lines[i].details,['rate','cdTodRate','cdAmount','todAmount','taxMode','mrp']);});s=replacement;}
  }else if(action==='order-note'){const o=findOrder(b.orderId);o.details={...o.details,note:((o.details?.note||'')+'\n'+String(b.note||'')).trim().slice(-2000)};
  }else if(action==='collector'){
-  const o=findOrder(b.orderId);o.collectorUsername=String(b.collectorUsername||'').trim().toLowerCase();
+  if(!isSalesTeamManager(u)&&![u.role,...u.roles].includes('Admin'))throw Error('Ask SM to change the delivery and collection tag.');
+  const o=findOrder(b.orderId),collector=String(b.collectorUsername||'').trim().toLowerCase();
+  if(o.side!=='Sales'||!collector)throw Error('Choose a sales order and an active collector.');
+  o.collectorUsername=collector;
  }else if(action==='purchase-return'){
   const o=findOrder(b.orderId);if(o.side!=='Purchase'||!Array.isArray(b.lines)||!b.lines.length)throw Error('Choose the original PO and returned items.');for(const line of b.lines){const original=o.lines.find(l=>l.id===line.linkedOrderLineId||!line.linkedOrderLineId&&l.variantId===line.productSku);let pending=Number(line.quantity);if(!original||!Number.isFinite(pending)||pending<=0)throw Error('Choose an original purchase line and positive quantity.');for(const m of s.movements.filter(m=>m.kind==='Receipt'&&m.lineId===original.id&&s.bills.some(b=>b.movementIds.includes(m.id)))){const returned=s.movements.filter(r=>r.kind==='Purchase return'&&r.reference===m.id).reduce((n,r)=>n+Math.abs(r.quantity),0);const q=Math.min(pending,Math.abs(m.quantity)-returned);if(q>0){s=applyStockV2(s,'return',{movementId:m.id,quantity:q},u.id);pending-=q;}if(pending<=1e-8)break;}if(pending>1e-8)throw Error('Return exceeds the confirmed, billed receipt balance.');}
  }else if(action==='return-request'){

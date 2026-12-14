@@ -82,6 +82,7 @@ userWarehouseScope,
 workspaceStorageKey,
 writeStoredJson
 } from "../../app/shared";
+import {collectionAssignment} from "../../app/shared";
 
 export function WarehouseOperationsView({
   snapshot,
@@ -645,6 +646,17 @@ export function WarehouseOperationsViewV2({
   const inboundTotalPendingCount = inboundPickupPendingCount + dealerReceiptPendingCount + inboundReceivePendingCount + inboundPlannedPendingCount;
   const selfCollectionPendingCount = selfCollectionOutboundGroups.length;
   const outboundCheckPendingCount = activeOutboundDockets.length + directOutboundGroups.length;
+  function selectOutboundBundle(id:string,checked:boolean){
+    const next=checked?[...new Set([...selectedOutboundGroups,id])]:selectedOutboundGroups.filter(item=>item!==id);
+    setSelectedOutboundGroups(next);
+    if(draftScope==='old'||!next.length)return;
+    const tags=new Set(bundleReadyConsignments.filter(c=>next.includes(c.id))
+      .flatMap(c=>consignmentGroups(c).filter(g=>g.lines[0].deliveryMode==='Delivery'))
+      .map(g=>collectionAssignment(snapshot,g.id)));
+    const match=outboundDeliveryUsers.find(u=>tags.has(u.username));
+    if(tags.size===1&&match)setOutboundAssignedTo([match.username]);
+    else if(tags.size>1)notify('Different collection tags. Check the delivery team before assigning this route.');
+  }
   const outboundTagPendingCount = bundleReadyConsignments.length;
   const outboundBundlePendingCount = openDockets.length + bundleReadyConsignments.length;
   const outboundPlannedPendingCount = plannedOutboundDockets.length;
@@ -1715,12 +1727,16 @@ export function WarehouseOperationsViewV2({
                   const totalQty = groups.reduce((sum, group) => sum + group.lines.reduce((lineSum, line) => lineSum + line.quantity, 0), 0);
                   const mapUrl = mapsDirectionsUrl(groups.map((group) => customerAddressForGroup(group)));
                   return <WorkflowItem key={consignment.id} kind="warehouse-dco" id={consignment.id}><label className="list-card big-checkbox">
-                    <input type="checkbox" disabled={submittingOutboundTag} checked={selectedOutboundGroups.includes(consignment.id)} onChange={(e) => setSelectedOutboundGroups((current) => e.target.checked ? [...new Set([...current, consignment.id])] : current.filter((item) => item !== consignment.id))} />
+                    <input type="checkbox" disabled={submittingOutboundTag} checked={selectedOutboundGroups.includes(consignment.id)} onChange={(e) => selectOutboundBundle(consignment.id,e.target.checked)} />
                     <span />
                     <div>
                       <strong>{consignment.id}</strong>
                       <p>{groups.length} stop(s) - {totalQty} qty - {consignment.totalWeightKg.toFixed(2)} kg</p>
-                      <p>{groups.map((group) => group.lines[0]?.shopName || group.id).join(", ")}</p>
+                      <p>{groups.map((group) => {
+                        const shop=group.lines[0]?.shopName || group.id;
+                        const tag=draftScope==='old'?'':collectionAssignment(snapshot,group.id);
+                        return tag?shop+' - '+(snapshot.users.find(u=>u.username===tag)?.fullName||tag):shop;
+                      }).join(", ")}</p>
                       <span className="small-label">{consignmentRouteLabel(consignment)}</span>
                       {mapUrl ? <a className="ghost-button" href={mapUrl} target="_blank" rel="noreferrer">Map route</a> : null}
                     </div>

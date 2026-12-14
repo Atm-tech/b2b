@@ -54,7 +54,7 @@ TaxModeInput,
 userRoleList
 } from "../../app/shared";
 
-export function SalesOrderSummary({ snapshot, currentUser, orders, onUpdateSo, onCreatePayment, onTagCollectionAgent, onLogCollectionNote, onOpenStatus, onLoadDateRange }: { snapshot: AppSnapshot; currentUser: AppUser; orders: AppSnapshot["salesOrders"]; onUpdateSo: (orderId: string) => void; onCreatePayment: (body: { side: "Purchase" | "Sales"; linkedOrderId: string; amount: number; mode: PaymentMode; cashTiming?: string; referenceNumber: string; voucherNumber?: string; utrNumber?: string; proofName?: string; verificationStatus: "Pending" | "Submitted" | "Verified" | "Rejected" | "Disputed" | "Resolved"; verificationNote: string; operationDate?: string; }) => Promise<boolean | void>; onTagCollectionAgent: (orderId: string, assignedTo: string) => Promise<boolean | void>; onLogCollectionNote: (orderId: string, note: string) => Promise<boolean | void>; onOpenStatus?: (target: OrderQrTarget) => void; onLoadDateRange?: (range: { fromDate: string; toDate: string }) => void; }) {
+export function SalesOrderSummary({ productionStaff, snapshot, currentUser, orders, onUpdateSo, onCreatePayment, onTagCollectionAgent, onLogCollectionNote, onOpenStatus, onLoadDateRange }: { productionStaff?: {username:string;fullName:string}[]; snapshot: AppSnapshot; currentUser: AppUser; orders: AppSnapshot["salesOrders"]; onUpdateSo: (orderId: string) => void; onCreatePayment: (body: { side: "Purchase" | "Sales"; linkedOrderId: string; amount: number; mode: PaymentMode; cashTiming?: string; referenceNumber: string; voucherNumber?: string; utrNumber?: string; proofName?: string; verificationStatus: "Pending" | "Submitted" | "Verified" | "Rejected" | "Disputed" | "Resolved"; verificationNote: string; operationDate?: string; }) => Promise<boolean | void>; onTagCollectionAgent: (orderId: string, assignedTo: string) => Promise<boolean | void>; onLogCollectionNote: (orderId: string, note: string) => Promise<boolean | void>; onOpenStatus?: (target: OrderQrTarget) => void; onLoadDateRange?: (range: { fromDate: string; toDate: string }) => void; }) {
   const allGroups = groupSalesOrders(orders).sort((left, right) => groupNewestCreatedAt(right.lines) - groupNewestCreatedAt(left.lines));
   const todayDate = indiaDateKey();
   const yesterdayDate = indiaYesterdayDateKey();
@@ -134,6 +134,25 @@ export function SalesOrderSummary({ snapshot, currentUser, orders, onUpdateSo, o
   const [showSettlementSummary, setShowSettlementSummary] = useState(false);
   const [collectionDrafts, setCollectionDrafts] = useState<Record<string, { amount: string; mode: PaymentMode; cashTiming: string; operationDate: string }>>({});
   const [collectionAgentDrafts, setCollectionAgentDrafts] = useState<Record<string, string>>({});
+  function productionTag(id:string) {
+    if (!productionStaff) return null;
+    const assigned = collectionAssignment(snapshot,id);
+    const selected = collectionAgentDrafts[id] || assigned;
+    const name = productionStaff.find(p=>p.username===assigned)?.fullName || assigned || "Unassigned";
+    return <div className="wide-field">
+      <span>Delivery &amp; collection tag</span><strong>{name}</strong>
+      {(isSalesTeamManager(currentUser)||userRoleList(currentUser).includes("Admin")) && productionStaff.length>0 ?
+        <div className="payment-card-actions">
+          <select aria-label="Delivery and collection person" value={selected} onChange={e=>setCollectionAgentDraft(id,e.target.value)}>
+            {!productionStaff.some(p=>p.username===selected)&&<option value={selected}>{name}</option>}
+            {productionStaff.map(p=><option key={p.username} value={p.username}>{p.fullName || p.username}</option>)}
+          </select>
+          <button type="button" className="ghost-button" disabled={!selected||selected===assigned} onClick={async()=>{
+            if(await onTagCollectionAgent(id,selected))setCollectionAgentDraft(id,"");
+          }}>Save tag</button>
+        </div>:null}
+    </div>;
+  }
   const collectionAgents = snapshot.users.filter((user) => user.active && [user.role,...user.roles].some(r=>["Collection Agent","Delivery","Out Delivery"].includes(r)));
   const filteredGroups = groups.filter((group) => `${group.id} ${group.lines[0]?.shopName || ""} ${group.lines.map((line) => productNameBySku(snapshot.products, line.productSku)).join(" ")}`.toLowerCase().includes(searchText.trim().toLowerCase()));
   const filteredCollectionGroups = collectionGroups.filter((group) => `${group.id} ${group.shopName}`.toLowerCase().includes(searchText.trim().toLowerCase()));
@@ -259,6 +278,7 @@ export function SalesOrderSummary({ snapshot, currentUser, orders, onUpdateSo, o
                   <div><span className="small-label">Payment</span><strong>{salesPaymentStatus(snapshot, group.id)}</strong></div>
                   <div><span className="small-label">Total</span><strong>{group.lines.reduce((sum, line) => sum + line.totalAmount + line.deliveryCharge, 0).toFixed(2)}</strong></div>
                   <div><span className="small-label">Status</span><strong>{salesFulfillmentStatus(group.lines)}</strong></div>
+                  {productionTag(group.id)}
                   <div className="payment-card-actions wide-field top-gap">
                     {editState.editable ? <button className="primary-button" type="button" onClick={() => onUpdateSo(group.id)}>Update SO</button> : <span className="small-label">{editState.reason}</span>}
                     <button className="ghost-button" type="button" onClick={() => void shareSalesInvoicePdf(snapshot, group)}>WhatsApp Share</button>
@@ -330,7 +350,7 @@ export function SalesOrderSummary({ snapshot, currentUser, orders, onUpdateSo, o
                 <button className="ghost-button" type="button" onClick={() => setExpandedCollectionOrder((current) => current === group.id ? "" : group.id)}>{expanded ? "Hide" : "Collect"}</button>
               </div>
               {expanded ? <div className="form-grid top-gap">
-                {collectionAgents.length > 0 ? <>
+                {productionStaff ? productionTag(group.id) : collectionAgents.length > 0 ? <>
                   <label>Collection agent<select value={collectionAgentDraft} onChange={(e) => setCollectionAgentDraft(group.id, e.target.value)}>
                     {collectionAgents.map((agent) => <option key={agent.id} value={agent.username}>{agent.fullName || agent.username}</option>)}
                   </select></label>

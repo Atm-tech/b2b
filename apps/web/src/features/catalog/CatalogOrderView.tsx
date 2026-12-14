@@ -1974,7 +1974,7 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
                     <strong>{orderForm.warehouseId ? getWarehouseLabel(orderForm.warehouseId) : "-"}</strong>
                   </div>
                 </div>
-                {!isPurchase?<label className="wide-field">Tag payment collection person<select value={collectorUsername} onChange={e=>setCollectorUsername(e.target.value)}><option value="">Choose collection person</option>{collectionPeople.map(u=><option key={u.id} value={u.username}>{u.fullName} ({u.username})</option>)}</select><small>The selected person receives this SO. SM can transfer collection later.</small></label>:null}
+                {!isPurchase?<label className="wide-field">Tag payment collection person<select value={collectorUsername} onChange={e=>setCollectorUsername(e.target.value)}><option value="">Choose collection person</option>{collectionPeople.map(u=><option key={u.id} value={u.username}>{u.fullName} ({u.username})</option>)}</select><small>Choose who handles delivery and collection for this SO. SM can change the tag later.</small></label>:null}
                 <div className="payment-meta-grid cart-summary-grid">
                   <div><span className="small-label">Products</span><strong>{cartLines.length}</strong></div>
                   {!isPurchase ? <div><span className="small-label">Sales type</span><strong>{billingType || "Not selected"}</strong></div> : null}
