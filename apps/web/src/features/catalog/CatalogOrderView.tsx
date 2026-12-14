@@ -302,7 +302,6 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
   const shownCatalogProducts=catalogProducts.slice((currentCatalogPage-1)*10,currentCatalogPage*10);
   const indexedSearchProducts = articleFamilies.filter(item => item.variants.some(product => normalizedSearch === "" || productMatchScore(product, search) > 0))
     .sort((left, right) => sortProducts(resolveCatalogProduct(left), resolveCatalogProduct(right)));
-  const searchSuggestions = search.trim() === "" ? [] : indexedSearchProducts.slice(0, 6);
   const partySuggestions = parties
     .filter((party) => {
       const query = partySearch.trim().toLowerCase();
@@ -1196,23 +1195,26 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
 
             {flowStep === "catalog" ? <>
             <div className="catalog-toolbar">
-              <label className="catalog-search">
+              <div className="catalog-search">
                 <span className="small-label">Search product</span>
                 <div className="catalog-search-row">
-                  <div className="search-box">
+                  <div className="search-box" onBlur={e=>{
+                    if(!e.currentTarget.contains(e.relatedTarget))setSuggestionOpen(false);
+                  }} onKeyDown={e=>{if(e.key==='Escape')setSuggestionOpen(false);}}>
                     <input
                       value={search}
                       onChange={(e) => { setSearch(e.target.value); setSuggestionOpen(true); }}
                       onFocus={() => setSuggestionOpen(true)}
-                      onBlur={() => window.setTimeout(() => setSuggestionOpen(false), 120)}
+                      aria-label="Search product"
                       placeholder="Type saved product name, barcode, brand, or division"
                     />
-                    {suggestionOpen && search.trim() ? <div className="search-suggestion-list">
-                      {searchSuggestions.length > 0 ? searchSuggestions.map((item) => {
+                    {suggestionOpen && search.trim() ? <div key={normalizedSearch} className="search-suggestion-list catalog-quick-results">
+                      {indexedSearchProducts.length>0&&<div className="quick-result-count" role="status">{indexedSearchProducts.length} {indexedSearchProducts.length===1?'match':'matches'}</div>}
+                      {indexedSearchProducts.length > 0 ? indexedSearchProducts.map((item) => {
                         const product = resolveCatalogProduct(item);
-                        return <button key={item.key} type="button" className="search-suggestion-item" onMouseDown={() => applySearchSuggestion(item)}>
+                        return <button key={item.key} type="button" className="search-suggestion-item" onMouseDown={e=>e.preventDefault()} onClick={() => applySearchSuggestion(item)}>
                           <strong>{item.displayName}</strong>
-                          <span>MRP {product.mrp || "—"} / {productCategoryLabel(product)} / {product.department || "General"} / {product.section || "General"}</span>
+                          <span>{Number(product.mrp)>0?'MRP '+product.mrp:'MRP pending'} &middot; {orderForm.warehouseId?getWarehouseStock(product.sku,orderForm.warehouseId):getAvailableStock(product.sku)} available</span>
                         </button>;
                       }) : <div className="search-suggestion-item empty-suggestion"><strong>No saved product found</strong><span>Create product first from Products.</span></div>}
                       </div> : null}
@@ -1222,7 +1224,7 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
                   </button>
                   <button className={voiceBusy ? "ghost-button active-voice" : "ghost-button"} type="button" onClick={setVoiceSearch}>{voiceBusy ? "Listening..." : "Voice"}</button>
                 </div>
-              </label>
+              </div>
               {(!isPurchase || !selectedPartyId || cartLines.length === 0) ? <div className="selected-party-bar">
                 <span className="small-label">{isPurchase ? "Selected supplier" : "Selected customer"}</span>
                 <strong>{parties.find((item) => item.id === selectedPartyId)?.name || "Not selected"}</strong>

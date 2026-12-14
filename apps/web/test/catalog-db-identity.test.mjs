@@ -9,6 +9,8 @@ test('real legacy Red Label aliases search into the stocked exact pack/MRP, whil
  const query='red label tea pouch 250gm',good=s.products[1];assert.equal(m.catalogSearchScore(good,query),1000);assert.equal(m.catalogSearchScore(good,'red label rifill 250g'),1000);assert.equal(m.catalogSearchScore(good,'unrelated 250gm'),0);
  const families=m.buildCatalogDisplayProducts(s.products);assert.equal(families.length,2,'Natural Care is not merged into plain tea');assert.equal(families.find(f=>f.variants.includes(good)).variants.length,3);
  s.products.push({...product('DETERGENT','GHADI POWDER 1KG',100,'ghadi'),division:'Home Care'});
+ const biscuits=['BOURBON','GOOD DAY','LITTLE HEARTS','JIM JAM','MARIE GOLD','MILK BIKIS','CAKE','NUTRICHOICE HERBS','NUTRICHOICE DIGESTIVE'];
+ biscuits.forEach((name,i)=>s.products.push({...product('BIS'+i,'BRITANNIA '+name+' 100 G',10,'B'+i),division:'Snacks'}));
  let draft;function Harness(){const [form,setForm]=useState({warehouseId:'C21',shopId:'C',billingType:'B2C',paymentMode:'Cash',deliveryMode:'Delivery'});return h(m.CatalogOrderView,{snapshot:s,mode:'sales',title:'SO',eyebrow:'SO booking',products:s.products,parties:s.counterparties,warehouses:s.warehouses,paymentMethods:['Cash'],stockSummary:s.stockSummary,orderForm:form,setOrderForm:setForm,onCreateParty:async()=>null,onSubmit:async()=>true,rightPanel:null,draftState:{flowStep:'catalog',cartLines:[]},onDraftChange:value=>draft=value});}
  const {createRoot}=await import('react-dom/client');root=createRoot(document.getElementById('root'));await act(async()=>root.render(h(Harness)));await act(async()=>[...document.querySelectorAll('.category-card')].find(b=>b.textContent.includes('Beverages')).click());
  const selectedSku=()=>document.querySelector('select[aria-label="Article MRP variant"]')?.value;
@@ -18,7 +20,14 @@ test('real legacy Red Label aliases search into the stocked exact pack/MRP, whil
  assert.equal(selectedSku(),categorySku,'All and category resolve the same article SKU');
  await act(async()=>[...document.querySelectorAll('.chip-row button')].find(b=>b.textContent==='Home Care').click());
  assert.equal(selectedSku(),categorySku,'legacy category keeps the complete family and same booking SKU');
- const input=document.querySelector('input[placeholder*="Search product"]')||document.querySelector('.catalog-search input');assert.ok(input,'catalogue search exists');await act(async()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,query);input.dispatchEvent(new Event('input',{bubbles:true}));});
+ const input=document.querySelector('input[placeholder*="Search product"]')||document.querySelector('.catalog-search input');assert.ok(input,'catalogue search exists');
+ for(const [term,count] of [['bri',9],['nutri',2]]){
+  await act(async()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,term);input.dispatchEvent(new Event('input',{bubbles:true}));});
+  const results=[...document.querySelectorAll('.catalog-quick-results button')];
+  assert.equal(results.length,count);
+  for(const name of ['HERBS','DIGESTIVE'])assert.ok(results.some(button=>button.textContent.includes('NUTRICHOICE '+name)));
+ }
+ await act(async()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,query);input.dispatchEvent(new Event('input',{bubbles:true}));});
  const cards=[...document.querySelectorAll('.product-card')];const card=cards.find(c=>c.textContent.includes('MRP 125.00'));assert.ok(card);await act(async()=>card.click());assert.match(document.querySelector('.rate-popup-sheet').textContent,/Available: 326/);assert.match(document.querySelector('.rate-popup-sheet').textContent,/125.00/);
  await act(async()=>[...document.querySelectorAll('button')].find(b=>b.textContent==='Add & continue shopping').click());assert.equal(draft.cartLines[0].productSku,good.sku,'reservation/cart uses the stocked SKU, not the zero-stock alias');
  const state={variants:[{id:'NEW-ID',name:good.name,barcode:good.barcode,mrp:125,sellingRate:112,purchaseRate:100}],orders:[],movements:[],bills:[],payments:[],stockRequests:[],ledger:[],stock:[],fifoLots:[],shortages:[],imports:[],audit:[]};const mapped=m.stockV2Snapshot(state,s,'C21',{id:1,username:'ana',roles:['Data Analyst']});assert.equal(mapped.products[0].division,'Beverages');assert.equal(mapped.products[0].sku,'NEW-ID');assert.equal(mapped.products[0].mrp,125);assert.equal(mapped.products[0].rsp,112);
