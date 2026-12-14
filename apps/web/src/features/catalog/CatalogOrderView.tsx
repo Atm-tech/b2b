@@ -96,6 +96,7 @@ export type CartLine = {
 export function CatalogOrderView(props: CatalogOrderViewProps) {
   const { snapshot, mode, title, eyebrow, persistKey, searchRequestToken = 0, products, parties, warehouses, paymentMethods, stockSummary, purchaseOrders = [], orderForm, setOrderForm, onCreateParty, onUpdateParty, onUploadProof, onSubmit, rightPanel } = props;
   const emptyDraft = {
+    collectorUsername:"",
     wantedQuantities:{} as Record<string,string>,
     partySearch: "",
     activeDivision: "",
@@ -151,7 +152,7 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
   useEffect(()=>{if(props.stockWorkspace?.specialPrices)setSpecialPrices(props.stockWorkspace.specialPrices);},[props.stockWorkspace?.specialPrices]);
   function specialPrice(sku:string){return specialPrices.find(offer=>offer.productSku===sku&&offer.active&&Date.parse(offer.expiresAt)>Date.now());}
   const [catalogVariantSelection, setCatalogVariantSelection] = useState<Record<string, string>>({});
-  const [collectorUsername,setCollectorUsername]=useState('');
+  const [collectorUsername,setCollectorUsername]=useState(persisted?.collectorUsername||'');
   const [collectionPeople,setCollectionPeople]=useState<{id:number;username:string;fullName:string}[]>(()=>snapshot.users.filter(u=>u.active&&[u.role,...(u.roles||[])].some(r=>['Collection Agent','Delivery','Out Delivery'].includes(r))));
   const collectionToken=props.collectionToken||props.salesControlsToken;
   useEffect(()=>{if(mode!=='sales'||!collectionToken)return;let active=true;void api.get<{staff:{id:number;username:string;fullName:string}[]}>('/collection-desk/staff',{headers:{authorization:'Bearer '+collectionToken}}).then(({data})=>{if(active)setCollectionPeople(data.staff);}).catch(()=>{if(active)notify('Unable to load collection people. Refresh before booking.','error');});return()=>{active=false;};},[mode,collectionToken]);
@@ -201,6 +202,7 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
   useEffect(() => {
     if (!persistKey&&!props.onDraftChange) return;
     const draft = {
+      collectorUsername,
       wantedQuantities,
       partySearch,
       activeDivision,
@@ -219,7 +221,7 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
     };
     if(persistKey)writeStoredJson(persistKey,draft);
     props.onDraftChange?.(draft);
-  }, [persistKey, wantedQuantities, partySearch, activeDivision, activeDepartment, activeSection, flowStep, cartOpen, cartStep, billTaxOverride, cartErrors, cartLines, partyDraft, advancePayment, checkoutDate, partyDraftErrors]);
+  }, [persistKey, collectorUsername, wantedQuantities, partySearch, activeDivision, activeDepartment, activeSection, flowStep, cartOpen, cartStep, billTaxOverride, cartErrors, cartLines, partyDraft, advancePayment, checkoutDate, partyDraftErrors]);
   useEffect(()=>{if(!props.stockWorkspace)return;setCartLines(lines=>{let changed=false;const next=lines.map(line=>{const request=props.stockWorkspace!.requests.find(r=>r.variantId===line.productSku&&r.status==='Approved');if(!request||Number(line.quantity)===request.requestedTotal)return line;changed=true;const quantity=String(request.requestedTotal),totals=calculateLineTotals(quantity,line.rate,line.gstRate,line.taxMode),discount=calculateCdTodBreakdown(quantity,line.rate,line.cdTodRate||line.rate);return {...line,quantity,...totals,...discount};});return changed?next:lines;});},[props.stockWorkspace?.requests]);
   useEffect(() => {
     if (!searchRequestToken) return;
@@ -749,6 +751,7 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
   }
 
   function resetCurrentOrder() {
+    setCollectorUsername('');
     setOrderForm((current: any) => isPurchase
       ? {
           ...current,

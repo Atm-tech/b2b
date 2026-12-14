@@ -214,3 +214,9 @@ body:not(.ana-session) .stock-v2 .content-shell .v2-shared-pages button[class="g
 }
 body:not(.ana-session) .stock-v2 .content-shell .v2-shared-pages button[class="ghost-button"]:not(:disabled):hover{background:var(--foam);border-color:#10847e}
 .stock-v2 .v2-shared-pages>*{min-width:0}
+
+.stock-v2.v2-legacy-shell .content-shell button.production-resume-cart{
+ display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px;
+ width:100%;padding:14px 16px;background:#e0f5f1;color:#084e49;border:1px solid #a6d7cc;border-radius:14px
+}
+.production-resume-cart span{font-size:13px}

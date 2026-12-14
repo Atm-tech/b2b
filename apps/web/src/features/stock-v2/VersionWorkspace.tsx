@@ -3,6 +3,7 @@ import {isSalesTeamManager,type BillQrResult,type AppUser,type AppSnapshot} from
 import {productionModule} from './navigation';
 import {api,WORKSPACE_DRAFT_KEY} from '../../app/shared';
 import {freshEditor,type Editor} from './types';
+import {cartKey,cartModules,restoreCarts,saveCart,savedCart,openCart,type CartResume} from './cartStore';
 import './stock-v2.css';
 
 type Draft={editors:Record<string,Editor>;warehouse:string};
@@ -11,7 +12,7 @@ const StockV2Workspace=lazy(()=>import('./StockV2Workspace').then(m=>({default:m
 type Props={onLogout?:()=>void;snapshot?:AppSnapshot;user:AppUser;token:string;busy:boolean;children:ReactNode};
 export function VersionWorkspace(props:Props){
  if(props.user.username?.trim().toLowerCase()==='wa.sales')return <>{props.children}</>;
- return <StaffWorkspace {...props}/>;
+ return <StaffWorkspace key={props.user.id} {...props}/>;
 }
 function StaffWorkspace({user,token,busy,children,snapshot,onLogout}:Props){
  const [version,setVersion]=useState<'old'|'new'>('new'),[target,setTarget]=useState<'old'|'new'|null>(null),[saving,setSaving]=useState(false),[error,setError]=useState(''),[epoch,setEpoch]=useState(0),[warehouse,setWarehouse]=useState(''),[editors,setEditors]=useState<Record<string,Editor>>({Overview:freshEditor()}),[module,setModule]=useState('Overview'),[hasDraft,setHasDraft]=useState(false),[newBusy,setNewBusy]=useState(false);
@@ -48,7 +49,87 @@ function StaffWorkspace({user,token,busy,children,snapshot,onLogout}:Props){
   return()=>window.removeEventListener('bconnect-production-navigation',open);
  },[version,sharedView]);
  useEffect(()=>{const restored=()=>setEpoch(e=>e+1);window.addEventListener('bconnect-version-restored',restored);return()=>window.removeEventListener('bconnect-version-restored',restored);},[]);
- function edit(next:Editor){if(next.module!==module){if(next.module==='Overview')history.current=[];else history.current=[...history.current.slice(-19),module];setModule(next.module);setEditors(e=>({...e,[module]:editor}));}else setEditors(e=>({...e,[module]:next}));}
+ const cartResumes:CartResume[]=[];
+ if(warehouse&&module==='Overview'&&version==='new'){
+  for(const name of cartModules){
+   if(!editors[name]?.values.catalogDraft)continue;
+   const key=cartKey(user.id,warehouse,name);
+   const saved=savedCart(key);
+   if(!saved||saved.expiresAt<=Date.now())continue;
+   cartResumes.push({module:name,items:JSON.parse(saved.values.catalogDraft).cartLines.length,expiresAt:saved.expiresAt,open:()=>{
+    const latest=savedCart(key);
+    if(!latest||latest.expiresAt<=Date.now())return;
+    setEditors(e=>({...e,[name]:openCart({...freshEditor(),module:name,values:latest.values})}));
+    history.current=['Overview'];setModule(name);
+   }});
+  }
+ }
+ const [cartEpoch,setCartEpoch]=useState(0);
+ const [cartMessage,setCartMessage]=useState('');
+ function recover(w:string,base:Record<string,Editor>){
+  try{return restoreCarts(user.id,w,base);}
+  catch{setError('Cart storage is unavailable on this device.');return base;}
+ }
+ function edit(next:Editor){
+  if(next.module!==module){
+   if(next.module==='Overview')history.current=[];
+   else history.current=[...history.current.slice(-19),module];
+   setModule(next.module);setEditors(e=>({...e,[module]:editor}));
+  }else{
+   try{saveCart(user.id,warehouse,next);}
+   catch{setError('Cart could not be saved on this device. Keep this page open.');}
+   setEditors(e=>({...e,[module]:next}));
+  }
+ }
+ useEffect(()=>{
+  if(!warehouse)return;
+  let timer:number|undefined;
+  const check=()=>{
+   window.clearTimeout(timer);
+   let delay=Infinity;
+   for(const name of cartModules){
+    const key=cartKey(user.id,warehouse,name);
+    const saved=savedCart(key);
+    if(!saved)continue;
+    const remaining=saved.expiresAt-Date.now();
+    if(remaining>0){delay=Math.min(delay,remaining);continue;}
+    if(newBusy){delay=1000;continue;}
+    localStorage.removeItem(key);
+    setEditors(current=>{const copy={...current};delete copy[name];return copy;});
+    if(module===name)setCartEpoch(n=>n+1);
+    setCartMessage((name==='Sales'?'Sales':'Purchase')+' cart expired after 60 minutes without changes.');
+    if(name==='Sales'&&saved.values.cartId)void releaseExpiredCart(saved.values.cartId);
+   }
+   if(Number.isFinite(delay))timer=window.setTimeout(check,delay);
+  };
+  async function releaseExpiredCart(cartId:string){
+   const path='/stock-v2/'+encodeURIComponent(warehouse);
+   try{
+    const {data}=await api.get(path,config);
+    if(data.state.stockRequests?.some((r:{cartId:string;createdBy:number;status:string})=>r.cartId===cartId&&r.createdBy===user.id&&['Pending','Approved'].includes(r.status)))
+     await api.post(path+'/stock-request-cancel',{revision:data.revision,payload:{cartId}},config);
+   }catch{setError('Cart expired. Could not verify release of its SM request. Check Stock Approvals.');}
+  }
+  function syncCart(event:StorageEvent){
+   const name=cartModules.find(n=>event.key===cartKey(user.id,warehouse,n));
+   if(!name||newBusy)return;
+   const latest=savedCart(cartKey(user.id,warehouse,name));
+   setEditors(current=>{
+    const copy={...current};
+    if(latest&&latest.expiresAt>Date.now())copy[name]={...freshEditor(),module:name,values:latest.values};
+    else delete copy[name];
+    return copy;
+   });
+   if(module===name)setCartEpoch(n=>n+1);
+  }
+  check();
+  window.addEventListener('storage',syncCart);
+  window.addEventListener('focus',check);
+  window.addEventListener('pageshow',check);
+  document.addEventListener('visibilitychange',check);
+  return ()=>{window.clearTimeout(timer);window.removeEventListener('storage',syncCart);window.removeEventListener('focus',check);window.removeEventListener('pageshow',check);document.removeEventListener('visibilitychange',check);};
+ },[warehouse,user.id,token,editors.Sales,editors.Purchases,module,newBusy]);
+
  useEffect(()=>{let live=true;api.get('/stock-v2/draft/new/workspace',config).then(r=>{if(live&&r.data&&!started.current){localStorage.setItem(draftKey,JSON.stringify(r.data.draft));setHasDraft(true);}}).catch(()=>{});setHasDraft(Boolean(localStorage.getItem(draftKey)));return()=>{live=false;};},[user.id,token]);
  useEffect(()=>{const req=api.interceptors.request.use(c=>{if(!['get','head','options'].includes((c.method||'get').toLowerCase())){mutations.current++;(c as any).__versionMutation=true;}return c;});const finish=(r:any)=>{if((r.config as {__versionMutation?:boolean})?.__versionMutation)mutations.current=Math.max(0,mutations.current-1);};const res=api.interceptors.response.use(r=>{finish(r);if(currentVersion.current==='old'&&(r.config as {__versionMutation?:boolean})?.__versionMutation&&/^\/(?:sales-orders|purchase-orders|receipt-checks|payments|delivery-tasks|products|counterparties|notes|users|warehouses|sales-returns|purchase-returns)(?:\/|$)/.test(r.config.url||'')){localStorage.removeItem(oldKey);void api.delete('/stock-v2/draft/old/workspace',config).catch(()=>{});}return r;},e=>{finish(e);return Promise.reject(e);});return()=>{api.interceptors.request.eject(req);api.interceptors.response.eject(res);};},[user.id,token]);
  useEffect(()=>{document.body.classList.toggle('bconnect-new-version',version==='new');if(version==='new'){const classes=['wa-viewport-locked','so-viewport-locked'].filter(c=>document.documentElement.classList.contains(c));document.documentElement.classList.remove(...classes);document.body.classList.remove(...classes);return()=>{document.documentElement.classList.add(...classes);document.body.classList.add(...classes);document.body.classList.remove('bconnect-new-version');};}return()=>document.body.classList.remove('bconnect-new-version');},[version]);
@@ -64,15 +145,15 @@ function StaffWorkspace({user,token,busy,children,snapshot,onLogout}:Props){
   }else{
    if(save&&Array.from(document.querySelectorAll<HTMLInputElement>('.v2-shared-pages input[type=file]')).some(n=>n.files?.length))throw Error('Upload the selected attachment before saving a draft, or discard it explicitly.');
    if(save){const draft:Draft={editors,warehouse};localStorage.setItem(draftKey,JSON.stringify(draft));await api.put('/stock-v2/draft/new/workspace',draft,config);setHasDraft(true);}
-   else{for(const cartId of new Set(Object.values(editors).map(e=>e.values.cartId).filter(Boolean))){if(!warehouse)continue;const {data}=await api.get(`/stock-v2/${encodeURIComponent(warehouse)}`,config);if(data.state.stockRequests?.some((r:{cartId:string;status:string;createdBy:number})=>r.cartId===cartId&&r.createdBy===user.id&&['Pending','Approved'].includes(r.status)))await api.post(`/stock-v2/${encodeURIComponent(warehouse)}/stock-request-cancel`,{revision:data.revision,payload:{cartId}},config);}await api.delete('/stock-v2/draft/new/workspace',config);localStorage.removeItem(draftKey);setHasDraft(false);}
+   else{for(const cartId of new Set(Object.values(editors).map(e=>e.values.cartId).filter(Boolean))){if(!warehouse)continue;const {data}=await api.get(`/stock-v2/${encodeURIComponent(warehouse)}`,config);if(data.state.stockRequests?.some((r:{cartId:string;status:string;createdBy:number})=>r.cartId===cartId&&r.createdBy===user.id&&['Pending','Approved'].includes(r.status)))await api.post(`/stock-v2/${encodeURIComponent(warehouse)}/stock-request-cancel`,{revision:data.revision,payload:{cartId}},config);}await api.delete('/stock-v2/draft/new/workspace',config);localStorage.removeItem(draftKey);for(const name of cartModules)localStorage.removeItem(cartKey(user.id,warehouse,name));setHasDraft(false);}
    setEditors({Overview:freshEditor()});setModule('Overview');
   }
-  if(target==='new'){started.current=true;setEditors({Overview:freshEditor()});setModule('Overview');}
+  if(target==='new'){started.current=true;setEditors(recover(warehouse,{Overview:freshEditor()}));setModule('Overview');}
   else window.dispatchEvent(new CustomEvent('bconnect-version-pause',{detail:{paused:false,tasks:[]}}));
   history.current=[];setRecovery(null);setSharedView(false);setVersion(target);setTarget(null);
  }catch(e:any){setError(e.response?.data?.message||e.message||'Draft could not be saved. You are still in the same version.');if(version==='old')window.dispatchEvent(new CustomEvent('bconnect-version-pause',{detail:{paused:false,tasks:[]}}));}finally{setSaving(false);}}
- function resume(){try{const raw=localStorage.getItem(draftKey);if(!raw)return;const draft=JSON.parse(raw) as Draft;if(!draft.editors||!draft.warehouse)throw Error('Saved draft is incomplete.');setWarehouse(draft.warehouse);setEditors(draft.editors);setModule(Object.keys(draft.editors)[0]||'Overview');setHasDraft(false);}catch(e:any){setError(e.message);}}
- function changeWarehouse(next:string){if(previousWarehouse.current&&next!==warehouse&&Object.values(editors).some(e=>e.lines.length||Object.keys(e.values).length)){setError('Save or clear the New draft before changing warehouse. Your work is still here.');return;}previousWarehouse.current=next;setWarehouse(next);}
+ function resume(){try{const raw=localStorage.getItem(draftKey);if(!raw)return;const draft=JSON.parse(raw) as Draft;if(!draft.editors||!draft.warehouse)throw Error('Saved draft is incomplete.');setWarehouse(draft.warehouse);setEditors(recover(draft.warehouse,draft.editors));setCartEpoch(n=>n+1);setModule(Object.keys(draft.editors)[0]||'Overview');setHasDraft(false);}catch(e:any){setError(e.message);}}
+ function changeWarehouse(next:string){if(previousWarehouse.current&&next!==warehouse&&Object.values(editors).some(e=>e.lines.length||Object.keys(e.values).length)){setError('Save or clear the New draft before changing warehouse. Your work is still here.');return;}previousWarehouse.current=next;setEditors(recover(next,editors));setWarehouse(next);}
  const backControl=version==='new'&&(module!=='Overview'||sharedView)&&<button className="production-back" type="button" disabled={newBusy||saving||busy} onClick={goBack}>&larr; Back</button>;
  const workspaceControls=<><strong>Workspace</strong><button type="button" aria-pressed={version==='old'} disabled={saving} onClick={()=>{if(version!=='old'){setError('');setTarget('old');}}}>Old · legacy</button><button type="button" aria-pressed={version==='new'} disabled={saving} onClick={()=>{if(version!=='new'){setError('');setTarget('new');}}}>New · production</button><span>{user.fullName}</span>{onLogout&&version==='new'&&<button type="button" disabled={saving||busy||newBusy} onClick={()=>{if(!Object.values(editors).some(e=>e.lines.length||Object.keys(e.values).length)||window.confirm('Sign out and leave unsaved work?'))onLogout();}}>Sign out</button>}{version==='old'&&localStorage.getItem(oldKey)&&<button type="button" onClick={()=>{try{setRecovery(JSON.parse(localStorage.getItem(oldKey)||'null'));}catch{setError('Saved draft could not be read.');}}}>Saved draft details</button>}</>;
  const initials=user.fullName.trim().split(/\s+/).slice(0,2).map((part,_,parts)=>part.slice(0,parts.length===1?2:1)).join('').toUpperCase();
@@ -84,7 +165,7 @@ function StaffWorkspace({user,token,busy,children,snapshot,onLogout}:Props){
  {version==='old'&&recovery&&<section className="stock-v2"><h2>Saved Old draft fields</h2><p>Main forms and catalog drafts restore through their normal draft controls. Other fields are retained below for recovery after a reload. Your open Old workspace stays in place when switching versions.</p><div className="v2-table"><table><thead><tr><th>Field</th><th>Saved value</th></tr></thead><tbody>{recovery.fields?.map((f,i)=><tr key={i}><td>{f.label||`Field ${i+1}`}</td><td>{['checkbox','radio'].includes(f.type)?String(f.checked):f.value}</td></tr>)}</tbody></table></div><button type="button" onClick={()=>setRecovery(null)}>Close saved draft details</button></section>}
  <div ref={oldHost} hidden={version!=='old'&&!sharedView} inert={version!=='old'&&!sharedView} key={epoch}>{children}</div>
  {version==='new'&&sharedView&&<div className="version-bar"><span>Shared workspace</span><button type="button" onClick={()=>setSharedView(false)}>Back to New workspace</button></div>}
- {version==='new'&&!sharedView&&<>{hasDraft&&<div className="version-bar production-draft"><span>A saved New draft is available. This workspace started fresh.</span><button type="button" onClick={resume}>Resume saved draft</button></div>}{error&&!target&&<p className="v2-error" role="alert">{error}</p>}<Suspense fallback={<p role="status">Opening New version…</p>}><StockV2Workspace backControl={backControl} accountControl={accountControl} billFocus={billFocus||undefined} onClearBillFocus={()=>setBillFocus(null)} onSharedOpen={view=>{window.dispatchEvent(new CustomEvent('bconnect-open-shared-view',{detail:view}));setSharedView(true);}} sharedSnapshot={snapshot} user={user} token={token} editor={editor} setEditor={edit} warehouse={warehouse} setWarehouse={changeWarehouse} busyChanged={setNewBusy}/></Suspense></>}
+ {version==='new'&&!sharedView&&<>{hasDraft&&<div className="version-bar production-draft"><span>A saved New draft is available. This workspace started fresh.</span><button type="button" onClick={resume}>Resume saved draft</button></div>}{cartMessage&&<div role="status" className="version-bar production-draft">{cartMessage}<button type="button" onClick={()=>setCartMessage('')}>Dismiss</button></div>}{error&&!target&&<p className="v2-error" role="alert">{error}</p>}<Suspense fallback={<p role="status">Opening New version…</p>}><StockV2Workspace cartResumes={cartResumes} key={cartEpoch} backControl={backControl} accountControl={accountControl} billFocus={billFocus||undefined} onClearBillFocus={()=>setBillFocus(null)} onSharedOpen={view=>{window.dispatchEvent(new CustomEvent('bconnect-open-shared-view',{detail:view}));setSharedView(true);}} sharedSnapshot={snapshot} user={user} token={token} editor={editor} setEditor={edit} warehouse={warehouse} setWarehouse={changeWarehouse} busyChanged={setNewBusy}/></Suspense></>}
  {target&&<div className="version-dialog-backdrop"><div className="version-dialog" role="dialog" aria-modal="true" aria-labelledby="version-dialog-title"><h2 id="version-dialog-title">Switch to {target==='new'?'New':'Old'} version?</h2><p>Save unfinished work as a draft, or discard it before switching. Posted records are kept. The New workspace opens fresh; saved drafts can be resumed explicitly.</p>{error&&<p role="alert" className="v2-error">{error}</p>}<button autoFocus type="button" disabled={saving} onClick={()=>void switchTo(true)}>{saving?'Please wait…':'Save as draft and switch'}</button><button type="button" disabled={saving} onClick={()=>void switchTo(false)}>Discard unfinished work and switch</button><button type="button" disabled={saving} onClick={()=>{setBillRequest(null);setTarget(null);setError('');}}>Stay here</button></div></div>}
  </div>;
 }

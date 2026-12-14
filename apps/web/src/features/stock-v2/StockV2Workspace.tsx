@@ -17,7 +17,7 @@ const permitted:Record<string,string[]>={Catalog:['Admin','Accounts','Purchaser'
 const table=(headers:string[],rows:(string|number)[][])=><div className="v2-table"><DataTable headers={headers} rows={rows}/></div>;
 const amountFormat=new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'});
 const amount=(n:number)=>amountFormat.format(n);
-export function StockV2Workspace({backControl,accountControl,billFocus,onClearBillFocus,user,token,editor,setEditor,warehouse,setWarehouse,busyChanged,sharedSnapshot,onSharedOpen}:{backControl?:ReactNode;accountControl?:ReactNode;billFocus?:import('@aapoorti-b2b/domain').BillQrResult;onClearBillFocus?:()=>void;onSharedOpen?:(view:ViewKey)=>void;sharedSnapshot?:AppSnapshot;user:AppUser;token:string;editor:Editor;setEditor:(e:Editor)=>void;warehouse:string;setWarehouse:(w:string)=>void;busyChanged:(b:boolean)=>void}){
+export function StockV2Workspace({cartResumes,backControl,accountControl,billFocus,onClearBillFocus,user,token,editor,setEditor,warehouse,setWarehouse,busyChanged,sharedSnapshot,onSharedOpen}:{cartResumes?:import('./cartStore').CartResume[];backControl?:ReactNode;accountControl?:ReactNode;billFocus?:import('@aapoorti-b2b/domain').BillQrResult;onClearBillFocus?:()=>void;onSharedOpen?:(view:ViewKey)=>void;sharedSnapshot?:AppSnapshot;user:AppUser;token:string;editor:Editor;setEditor:(e:Editor)=>void;warehouse:string;setWarehouse:(w:string)=>void;busyChanged:(b:boolean)=>void}){
  const [warehouses,setWarehouses]=useState<{id:string;name:string}[]>([]),[data,setData]=useState<{state:State;revision:number}|null>(null),[error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false);
  const dataRef=useRef(data);dataRef.current=data;
  const [workToken,setWorkToken]=useState('');
@@ -128,6 +128,11 @@ export function StockV2Workspace({backControl,accountControl,billFocus,onClearBi
  <div className={roles.includes('Data Analyst')?'workspace-shell ana-new-workspace':undefined}>{roles.includes('Data Analyst')&&<aside className="sidebar panel"><div className="sidebar-head"><span className="eyebrow">Intelligence modules</span><h2>{user.fullName}</h2></div><nav className="side-nav">{modules.map(m=><button key={m} type="button" className={editor.module===m?'tab-button active':'tab-button'} onClick={()=>open(m)}>{label(m)}</button>)}</nav></aside>}<div className="content-shell">{billFocus&&<BillWorkProgress focus={billFocus} token={token} revision={data?.revision||0} onAction={result=>{window.dispatchEvent(new CustomEvent('bconnect-open-bill',{detail:result}));}} onClear={()=>onClearBillFocus?.()}/>}
  {error&&sharedStockPages.includes(editor.module)&&<p className="message error" role="alert">{error}</p>}
  {notice&&sharedStockPages.includes(editor.module)&&<p className="message success" role="status">{notice}</p>}
+ {s&&editor.module==='Overview'&&cartResumes?.filter(cart=>modules.some(m=>m===cart.module)).map(cart=>
+  <button type="button" className="production-resume-cart" key={cart.module} disabled={busy} onClick={cart.open}>
+   <strong>Resume {cart.module==='Sales'?'SO':'PO'} cart &middot; {cart.items} {cart.items===1?'item':'items'}</strong>
+   <span>Expires at {new Date(cart.expiresAt).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Kolkata'})} &rarr;</span>
+  </button>)}
  {s&&editor.module==='Overview'&&<section className="panel production-attention" aria-label="Needs attention">
  <div className="section-head"><h2>Needs attention</h2><small>{warehouses.find(w=>w.id===warehouse)?.name} {s.opening&&<> · Opening {new Date(s.opening.cutoff).toLocaleDateString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:'numeric'})}</>}</small></div>
  {attention.length?<div>{attention.map(item=><button key={item.title} type="button" className="ghost-button" disabled={busy} onClick={()=>open(item.module)}><strong>{item.count}</strong> {item.title}</button>)}</div>:<p>{s.opening?'No pending work for your role.':'Opening stock has not been posted.'}</p>}
