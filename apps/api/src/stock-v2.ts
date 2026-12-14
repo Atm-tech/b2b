@@ -77,7 +77,26 @@ export function applyStockV2(source:StockV2,action:string,b:any,actor:number):St
   if(!b.cartId&&!b.requestId)throw Error('Select a cart or request.');
   for(const r of s.stockRequests)if(r.createdBy===actor&&(b.requestId?r.id===b.requestId:r.cartId===b.cartId)&&['Pending','Approved'].includes(r.status)){r.status='Cancelled';ref=r.id;}
  } else if(action==='stock-request-decision') {
-  const r=s.stockRequests.find(r=>r.id===b.requestId);if(!r||r.status!=='Pending')throw Error('This purchase request is no longer pending.');if(!['Approved','Rejected'].includes(b.decision))throw Error('Choose Approve or Decline.');r.status=b.decision;r.decidedBy=actor;r.decisionAt=now;r.note=text(b.note,'decision note');ref=r.id;
+  const ids:unknown[]=b.requestIds===undefined?[b.requestId]:b.requestIds;
+  if(!Array.isArray(ids)||!ids.length||new Set(ids).size!==ids.length||ids.some(id=>typeof id!=='string'||!id))
+   throw Error('Select one or more distinct pending requests.');
+  if(!['Approved','Rejected'].includes(b.decision))throw Error('Choose Approve or Decline.');
+  if(ids.length>1&&b.decision!=='Approved')throw Error('Decline one request at a time.');
+  const note=text(b.note,'decision note');
+  const byId=new Map(s.stockRequests.map(r=>[r.id,r]));
+  const requests=ids.map(id=>{
+   const request=byId.get(String(id));
+   if(!request||request.status!=='Pending')throw Error('This purchase request is no longer pending.');
+   return request;
+  });
+  for(const request of requests){
+   request.status=b.decision;
+   request.decidedBy=actor;
+   request.decisionAt=now;
+   request.note=note;
+   s.audit.push({at:now,actor,action,id:request.id});
+  }
+  return s;
  } else if(action==='order') {
   if(!s.opening)throw Error('Reconcile and post opening stock first (zero stock is allowed).');
   if(!['Purchase','Sales'].includes(b.side))throw Error('Invalid order side.');
