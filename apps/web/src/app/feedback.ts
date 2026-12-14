@@ -74,14 +74,14 @@ export function highlightFeedback(message: string, scope: Scope | null | undefin
   return matches[0];
 }
 
-export function notify(message: string, kind: FeedbackKind = "info", options: { scope?: Scope | null; fields?: string[]; generic?: boolean; audit?:boolean; background?:boolean; auditMessage?:string; auditContext?:{category?:string;path?:string;method?:string;status?:number;requestId?:string} } = {}) {
+export function notify(message: string, kind: FeedbackKind = "info", options: { scope?: Scope | null; target?: HTMLElement; fields?: string[]; generic?: boolean; audit?:boolean; background?:boolean; auditMessage?:string; auditContext?:{category?:string;path?:string;method?:string;status?:number;requestId?:string} } = {}) {
   if (!message.trim() || typeof window === "undefined") return;
   if(options.background){const key=options.auditContext?.path||message,previous=backgroundNotices.get(key);if(previous?.message===message&&Date.now()-previous.at<60000)return;backgroundNotices.set(key,{message,at:Date.now()});if(backgroundNotices.size>100)backgroundNotices.delete(backgroundNotices.keys().next().value!);}
   const previous=recentApiErrors.get(message);
   const recent=previous&&Date.now()-previous.at<5000?previous:undefined;
   const errorId=kind==='error'?(options.auditContext?.requestId||recent?.id||window.crypto.randomUUID()):undefined;
   if(kind==='error'&&options.audit!==false&&!recent){window.dispatchEvent(new window.CustomEvent('aapoorti:error-audit',{detail:{id:errorId,message:options.auditMessage||message,occurredAt:new Date().toISOString(),category:options.auditContext?.category||'Validation',path:options.auditContext?.path||'',method:options.auditContext?.method||'',status:options.auditContext?.status}}));}
-  const target = kind === "error" ? highlightFeedback(message, options.scope, options.fields) : undefined;
+  const target = kind === "error" ? options.target ?? highlightFeedback(message, options.scope, options.fields) : undefined;
   window.dispatchEvent(new window.CustomEvent<Feedback>(eventName, { detail: { id: ++sequence, message, kind, target, errorId, generic: options.generic } }));
 }
 

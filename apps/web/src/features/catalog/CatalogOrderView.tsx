@@ -864,9 +864,26 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
       }).catch(() => showCartToast("Could not capture current location"));
   }
 
+  function lineIssue(line:CartLine) {
+    if(!cartProductIndex.has(line.productSku))return {field:"article",message:"This article is no longer in the catalogue. Remove it and select the current pack."};
+    const quantity=Number(line.quantity),rate=Number(line.rate);
+    if(!Number.isFinite(quantity)||quantity<=0){
+      const available=getLineAvailableStock(line.productSku,orderForm.warehouseId||"");
+      const wanted=Number(wantedFor(line));
+      if(props.stockWorkspace&&!isPurchase&&available<=0){
+        const request=props.stockWorkspace.requests.find(r=>r.variantId===line.productSku&&r.status==="Pending");
+        if(request)return {field:"approval",message:"No stock available. SM approval pending for "+request.requestedTotal+" units. Hold this cart or remove this item to continue."};
+        return {field:"approval",message:"No stock available. "+(wanted>0?"Request SM approval":"Enter the wanted quantity and request SM approval")+" or remove this item."};
+      }
+      return {field:"quantity",message:"Enter a Qty greater than zero or remove this item."};
+    }
+    if(!Number.isFinite(rate)||rate<=0)return {field:"rate",message:"Rate must be greater than zero. Remove this item and add it again with the correct rate."};
+    return null;
+  }
+
   function validateCartStep() {
     const cartHasLines = cartLines.length > 0;
-    const invalidLine = cartLines.find((line) => Number(line.quantity || 0) <= 0 || Number(line.rate || 0) <= 0);
+    const invalidLine = cartLines.find(line=>lineIssue(line));
     const nextErrors = {
       supplierId: isPurchase ? !orderForm.supplierId : !orderForm.shopId,
       billingType: !isPurchase && !billingType,
@@ -897,7 +914,14 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
       return false;
     }
     if (nextErrors.quantityOrdered) {
-      showCartToast(cartHasLines ? "Enter quantity and rate for every cart item" : "Add product to cart");
+      if(!invalidLine){showCartToast("Add product to cart");return false;}
+      const issue=lineIssue(invalidLine)!;
+      const product=products.find(p=>p.sku===invalidLine.productSku);
+      const name=product?productDisplayLabel(product):"Cart item "+(cartLines.indexOf(invalidLine)+1);
+      const target=Array.from(checkoutSheetRef.current?.querySelectorAll<HTMLElement>(".cart-product-line")||[])
+        .find(row=>row.dataset.productSku===invalidLine.productSku);
+      target?.scrollIntoView?.({block:"center",behavior:"smooth"});
+      notify(name+" - "+issue.message,"error",{target,scope:null});
       return false;
     }
     return true;
@@ -1074,7 +1098,8 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
   const liveAddressText = String(orderForm.locationAddress || selectedParty?.deliveryAddress || selectedParty?.address || "");
   const liveCityText = String(orderForm.locationCity || selectedParty?.deliveryCity || selectedParty?.city || "");
   const selectedProduct = getSelectedProduct();
-  const cartProducts = cartLines.map((line) => ({ line, product: products.find((item) => item.sku === line.productSku) })).filter((item): item is { line: CartLine; product: AppSnapshot["products"][number] } => Boolean(item.product));
+  const cartProductIndex=useMemo(()=>new Map(products.map(p=>[p.sku,p])),[products]);
+  const cartProducts = cartLines.map((line) => ({ line, product: cartProductIndex.get(line.productSku) })).filter((item): item is { line: CartLine; product: AppSnapshot["products"][number] } => Boolean(item.product));
   const cartTaxable = cartLines.reduce((sum, line) => sum + Number(line.taxableAmount || 0), 0);
   const cartGstAmount = cartLines.reduce((sum, line) => sum + Number(line.gstAmount || 0), 0);
   const cartCdAmount = cartLines.reduce((sum, line) => sum + getCartLineCdAmount(line), 0);
@@ -1622,7 +1647,15 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
                 </div>
                 {cartStep === "cart" ? <>
                 <div className="stack-list">
-                  {cartProducts.map(({ line, product }) => <article className="list-card cart-product-line" data-product-sku={line.productSku} key={line.productSku}>
+                  {cartLines.map((line,index) => {
+                    const product=cartProductIndex.get(line.productSku);
+                    const issue=lineIssue(line);
+                    if(!product)return <article key={line.productSku} className="list-card cart-product-line" tabIndex={-1} data-product-sku={line.productSku} data-cart-issue="article">
+                      <strong>Cart item {index+1} &middot; Qty {line.quantity} &middot; Rate {line.rate}</strong>
+                      <div className="cart-line-issue">{issue?.message}</div>
+                      <button type="button" className="ghost-button danger-button" onClick={()=>setCartLines(lines=>lines.filter(item=>item.productSku!==line.productSku))}>Remove</button>
+                    </article>;
+                    return <article tabIndex={-1} className="list-card cart-product-line" data-cart-issue={issue?.field} data-product-sku={line.productSku} key={line.productSku}>
                     <div className="cart-product-overview">
                       <div className="payment-update-head">
                         <div><strong>{productDisplayLabel(product)}</strong><p>{product.division} / {product.section}</p></div>
@@ -1639,10 +1672,11 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
                         </div>
                       </div> : null}
                     </div>
+                    {issue&&<div className="cart-line-issue" role="status">{issue.message}</div>}
                     <div className="cart-product-details">
                       <div className="payment-meta-grid cart-product-values">
                         {props.stockWorkspace?<div className="v2-stock-request"><label>Wanted quantity<input type="number" min="0" step="any" value={wantedFor(line)} onChange={e=>setWantedQuantities(v=>({...v,[line.productSku]:e.target.value}))}/></label>{needsStockRequest(line.productSku,Number(wantedFor(line)),orderForm.warehouseId||"")&&<button type="button" className="ghost-button" disabled={submittingCart} onClick={()=>void props.stockWorkspace!.request(line.productSku,Number(wantedFor(line)))}>Request extra quantity from SM</button>}</div>:null}
-                        <label>Qty<input type="number" step="any" value={line.quantity} onChange={(e) => updateCartLineQuantity(line.productSku, e.target.value)} /></label>
+                        <label>Qty<input type="number" aria-invalid={issue?.field==="quantity"||undefined} step="any" value={line.quantity} onChange={(e) => updateCartLineQuantity(line.productSku, e.target.value)} /></label>
                         <div><span className="small-label">MRP</span><strong>{Number(isPurchase ? line.mrp : product.mrp || 0) > 0 ? Number(isPurchase ? line.mrp : product.mrp).toFixed(2) : "Pending"}</strong></div>
                         <div><span className="small-label">Rate</span><strong>{Number(line.rate || 0).toFixed(2)}</strong></div>
                         {!isPurchase ? <div><span className="small-label">CD/TOD Rate</span><strong>{Number(line.cdTodRate || 0).toFixed(2)}</strong></div> : null}
@@ -1662,7 +1696,7 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
                         {billTaxOverride.enabled ? <div className="message success">Whole bill tax override is active for all products in this cart.</div> : null}
                       </div>
                     </div>
-                  </article>)}
+                  </article>;})}
                 </div>
                 <div className="cart-edit-grid">
                   {isPurchase ? <>

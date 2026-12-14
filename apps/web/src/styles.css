@@ -6871,3 +6871,7 @@ button:disabled {
 .invoice-share-fallback p{line-height:1.5;overflow-wrap:anywhere;margin:12px 0 20px}
 .invoice-share-fallback :is(a,button){display:inline-block;border:none;background:#086962;color:white;text-decoration:none;font:600 14px system-ui;padding:12px;border-radius:10px}
 .invoice-share-fallback button{background:#e1f3ef;color:#104c47;margin-left:10px}
+
+.checkout-modal-sheet .cart-product-line[data-cart-issue]{border:2px solid #c78016;scroll-margin-block:90px}
+.cart-product-line .cart-line-issue{padding:10px 12px;background:#fff2d8;color:#763e06;border-radius:10px;font-size:14px;line-height:1.45;font-weight:600}
+.cart-product-line[data-cart-issue=quantity] input[aria-invalid=true]{border-color:#bb2735;background:#fff5f5}

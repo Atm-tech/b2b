@@ -13,8 +13,26 @@ test('shared SO cart keeps the new SM quantity gate, recalculates totals and pos
  const state={opening:{basis:'Physical',cutoff:'2026-12-08'},variants:[{id:'V',barcode:'0001',name:'Article',mrp:100,purchaseRate:60,sellingRate:80}],stock:[{variantId:'V',onHand:100,reserved:0,available:100}],orders:[],movements:[],bills:[],payments:[],ledger:[],stockRequests:[],shortages:[],audit:[]},calls=[];let revision=0;
  m.api.defaults.adapter=async config=>{const body=typeof config.data==='string'?JSON.parse(config.data):config.data;calls.push({url:config.url,method:config.method,body});let data;if(config.url==='/stock-v2/warehouses')data=[{id:'W',name:'Warehouse'}];else if(config.url==='/collection-desk/staff')data={staff:[collector]};else if(config.url==='/stock-v2/W/stock-request'){const p=body.payload;state.stockRequests=state.stockRequests.map(r=>({...r,status:'Cancelled'}));state.stockRequests.push({...p,id:'REQ'+(state.stockRequests.length+1),shortageQuantity:p.requestedTotal-100,status:'Pending',createdBy:7});revision++;data={state:structuredClone(state),revision};}else if(config.url==='/stock-v2/W/order'){revision++;data={state:structuredClone(state),revision};}else if(config.url==='/stock-v2/W')data={state:structuredClone(state),revision};else throw Error('Unexpected cross-workspace request '+config.url);return {data,status:200,statusText:'OK',headers:{},config};};
  const initial={module:'Sales',action:'',values:{cartId:'CART',orderForm:JSON.stringify({warehouseId:'W',shopId:'P',billingType:'B2C',paymentMode:'Cash',cashTiming:'Later',deliveryMode:'Self Collection',note:''}),catalogDraft:JSON.stringify({flowStep:'catalog',cartOpen:true,cartStep:'cart',cartLines:[{productSku:'V',quantity:'100',rate:'80',cdTodRate:'80',cdAmount:'0',todAmount:'0',mrp:'100',previousRate:'60',taxableAmount:'8000',gstRate:'0',gstAmount:'0',taxMode:'Exclusive'}]})},lines:[],selected:[],importName:''};
+ // Reproduce an in-stock cart line alongside an SM request with zero bookable stock.
+ state.variants.push({...state.variants[0],id:'BUTTER',name:'GOOD DAY BUTTER COMBI',barcode:'002'});
+ state.stock.push({variantId:'BUTTER',onHand:0,reserved:0,available:0});
+ state.stockRequests.push({id:'pending-butter',cartId:'CART',variantId:'BUTTER',requestedTotal:10,status:'Pending',createdBy:7});
+ const draft=JSON.parse(initial.values.catalogDraft);
+ draft.cartLines.push({...draft.cartLines[0],productSku:'BUTTER',quantity:'0',taxableAmount:'0'});
+ initial.values.catalogDraft=JSON.stringify(draft);
  function Harness(){const [editor,setEditor]=useState(initial);return createElement(m.StockV2Workspace,{user,token:'test',warehouse:'W',setWarehouse:()=>{},editor,setEditor,busyChanged:()=>{},sharedSnapshot:shared});}const {createRoot}=await import('react-dom/client');root=createRoot(document.getElementById('root'));await act(async()=>{root.render(createElement(Harness));await new Promise(r=>setTimeout(r,30));});
  const button=text=>[...document.querySelectorAll('button')].find(n=>n.textContent===text),click=async text=>{assert.ok(button(text),'Button '+text);await act(async()=>{button(text).click();await new Promise(r=>setTimeout(r,10));});};const change=async(label,value)=>{const n=[...document.querySelectorAll('label')].find(n=>n.textContent.startsWith(label))?.querySelector('input,select');assert.ok(n,'Field '+label);await act(async()=>{Object.getOwnPropertyDescriptor(n instanceof HTMLSelectElement?HTMLSelectElement.prototype:HTMLInputElement.prototype,'value').set.call(n,value);n.dispatchEvent(new Event(n instanceof HTMLSelectElement?'change':'input',{bubbles:true}));});};const qty=()=>document.querySelector('.cart-product-line input[type=number]:not(.v2-stock-request input)');
+ let feedback;
+ window.addEventListener('aapoorti:feedback',event=>{feedback=event.detail;});
+ await click('Proceed');
+ assert.match(feedback.message,/GOOD DAY BUTTER COMBI.*SM approval pending for 10 units/);
+ assert.equal(feedback.target.dataset.productSku,'BUTTER');
+ assert.equal(document.querySelector('[data-product-sku="V"] input[aria-invalid=true]'),null);
+ assert.equal(document.querySelectorAll('.cart-line-issue').length,1);
+ assert.equal(calls.some(c=>c.url.endsWith('/order')),false);
+ await act(async()=>document.querySelector('[data-product-sku="BUTTER"] .danger-button').click());
+ state.stockRequests=[];
+ await click('Refresh');
  assert.ok(document.querySelector('.cart-overlay[data-workspace=new]'),'The shared cart is visible in New');assert.equal(button('Request extra quantity from SM'),undefined);
  await change('Wanted quantity','99');assert.equal(button('Request extra quantity from SM'),undefined);
  await change('Wanted quantity','101');assert.ok(button('Request extra quantity from SM'));
