@@ -3,7 +3,7 @@ import {isSalesTeamManager,type BillQrResult,type AppUser,type AppSnapshot} from
 import {productionModule} from './navigation';
 import {api,WORKSPACE_DRAFT_KEY} from '../../app/shared';
 import {freshEditor,type Editor} from './types';
-import {cartKey,cartModules,restoreCarts,saveCart,savedCart,openCart,type CartResume} from './cartStore';
+import {cartKey,cartModules,restoreCarts,saveCart,savedCart,openCart,heldKeys,heldCarts,holdCart,resumeHeld,type CartActions,type CartResume} from './cartStore';
 import './stock-v2.css';
 
 type Draft={editors:Record<string,Editor>;warehouse:string};
@@ -66,6 +66,31 @@ function StaffWorkspace({user,token,busy,children,snapshot,onLogout}:Props){
  }
  const [cartEpoch,setCartEpoch]=useState(0);
  const [cartMessage,setCartMessage]=useState('');
+ const [heldRevision,refreshHeld]=useState(0);
+ const cartActions:CartActions={
+  held:warehouse&&version==='new'?heldCarts(user.id,warehouse):[],
+  active:cartModules.filter(name=>warehouse&&savedCart(cartKey(user.id,warehouse,name))),
+  hold(party){
+   if(newBusy||saving)return;
+   try{
+    holdCart(cartKey(user.id,warehouse,module),party);
+    setEditors(current=>{const copy={...current};delete copy[module];return copy;});
+    setCartEpoch(n=>n+1);
+    setCartMessage('');
+    window.scrollTo?.(0,0);
+   }catch{setError('Unable to hold this cart. Check available browser storage and try again.');}
+  },
+  resume(cart){
+   if(newBusy||saving)return;
+   try{
+    const next=resumeHeld(user.id,warehouse,cart);
+    setEditors(e=>({...e,[cart.module]:next}));
+    if(module!==cart.module){history.current=['Overview'];setModule(cart.module);}
+    setCartEpoch(n=>n+1);
+    setCartMessage('');
+   }catch{setError('Unable to resume this cart. Check whether it expired or was opened in another tab.');}
+  }
+ };
  function recover(w:string,base:Record<string,Editor>){
   try{return restoreCarts(user.id,w,base);}
   catch{setError('Cart storage is unavailable on this device.');return base;}
@@ -87,8 +112,19 @@ function StaffWorkspace({user,token,busy,children,snapshot,onLogout}:Props){
   const check=()=>{
    window.clearTimeout(timer);
    let delay=Infinity;
+   const expiredIds=new Set<string>();
    for(const name of cartModules){
     const key=cartKey(user.id,warehouse,name);
+    for(const heldKey of heldKeys(key)){
+     const held=savedCart(heldKey);
+     if(!held)continue;
+     const left=held.expiresAt-Date.now();
+     if(left>0){delay=Math.min(delay,left);continue;}
+     localStorage.removeItem(heldKey);
+     if(name==='Sales'&&held.values.cartId)expiredIds.add(held.values.cartId);
+     refreshHeld(n=>n+1);
+     setCartMessage('A held '+(name==='Sales'?'SO':'PO')+' cart expired after 60 minutes without changes.');
+    }
     const saved=savedCart(key);
     if(!saved)continue;
     const remaining=saved.expiresAt-Date.now();
@@ -98,19 +134,23 @@ function StaffWorkspace({user,token,busy,children,snapshot,onLogout}:Props){
     setEditors(current=>{const copy={...current};delete copy[name];return copy;});
     if(module===name)setCartEpoch(n=>n+1);
     setCartMessage((name==='Sales'?'Sales':'Purchase')+' cart expired after 60 minutes without changes.');
-    if(name==='Sales'&&saved.values.cartId)void releaseExpiredCart(saved.values.cartId);
+    if(name==='Sales'&&saved.values.cartId)expiredIds.add(saved.values.cartId);
    }
+   if(expiredIds.size)void releaseExpiredCarts(expiredIds);
    if(Number.isFinite(delay))timer=window.setTimeout(check,delay);
   };
-  async function releaseExpiredCart(cartId:string){
+  async function releaseExpiredCarts(ids:Set<string>){
+   for(const cartId of ids){
    const path='/stock-v2/'+encodeURIComponent(warehouse);
    try{
     const {data}=await api.get(path,config);
     if(data.state.stockRequests?.some((r:{cartId:string;createdBy:number;status:string})=>r.cartId===cartId&&r.createdBy===user.id&&['Pending','Approved'].includes(r.status)))
      await api.post(path+'/stock-request-cancel',{revision:data.revision,payload:{cartId}},config);
    }catch{setError('Cart expired. Could not verify release of its SM request. Check Stock Approvals.');}
+   }
   }
   function syncCart(event:StorageEvent){
+   if(cartModules.some(name=>event.key?.startsWith(cartKey(user.id,warehouse,name)+':held:'))){refreshHeld(n=>n+1);return;}
    const name=cartModules.find(n=>event.key===cartKey(user.id,warehouse,n));
    if(!name||newBusy)return;
    const latest=savedCart(cartKey(user.id,warehouse,name));
@@ -128,7 +168,7 @@ function StaffWorkspace({user,token,busy,children,snapshot,onLogout}:Props){
   window.addEventListener('pageshow',check);
   document.addEventListener('visibilitychange',check);
   return ()=>{window.clearTimeout(timer);window.removeEventListener('storage',syncCart);window.removeEventListener('focus',check);window.removeEventListener('pageshow',check);document.removeEventListener('visibilitychange',check);};
- },[warehouse,user.id,token,editors.Sales,editors.Purchases,module,newBusy]);
+ },[warehouse,user.id,token,editors.Sales,editors.Purchases,module,newBusy,heldRevision,cartEpoch]);
 
  useEffect(()=>{let live=true;api.get('/stock-v2/draft/new/workspace',config).then(r=>{if(live&&r.data&&!started.current){localStorage.setItem(draftKey,JSON.stringify(r.data.draft));setHasDraft(true);}}).catch(()=>{});setHasDraft(Boolean(localStorage.getItem(draftKey)));return()=>{live=false;};},[user.id,token]);
  useEffect(()=>{const req=api.interceptors.request.use(c=>{if(!['get','head','options'].includes((c.method||'get').toLowerCase())){mutations.current++;(c as any).__versionMutation=true;}return c;});const finish=(r:any)=>{if((r.config as {__versionMutation?:boolean})?.__versionMutation)mutations.current=Math.max(0,mutations.current-1);};const res=api.interceptors.response.use(r=>{finish(r);if(currentVersion.current==='old'&&(r.config as {__versionMutation?:boolean})?.__versionMutation&&/^\/(?:sales-orders|purchase-orders|receipt-checks|payments|delivery-tasks|products|counterparties|notes|users|warehouses|sales-returns|purchase-returns)(?:\/|$)/.test(r.config.url||'')){localStorage.removeItem(oldKey);void api.delete('/stock-v2/draft/old/workspace',config).catch(()=>{});}return r;},e=>{finish(e);return Promise.reject(e);});return()=>{api.interceptors.request.eject(req);api.interceptors.response.eject(res);};},[user.id,token]);
@@ -165,7 +205,7 @@ function StaffWorkspace({user,token,busy,children,snapshot,onLogout}:Props){
  {version==='old'&&recovery&&<section className="stock-v2"><h2>Saved Old draft fields</h2><p>Main forms and catalog drafts restore through their normal draft controls. Other fields are retained below for recovery after a reload. Your open Old workspace stays in place when switching versions.</p><div className="v2-table"><table><thead><tr><th>Field</th><th>Saved value</th></tr></thead><tbody>{recovery.fields?.map((f,i)=><tr key={i}><td>{f.label||`Field ${i+1}`}</td><td>{['checkbox','radio'].includes(f.type)?String(f.checked):f.value}</td></tr>)}</tbody></table></div><button type="button" onClick={()=>setRecovery(null)}>Close saved draft details</button></section>}
  <div ref={oldHost} hidden={version!=='old'&&!sharedView} inert={version!=='old'&&!sharedView} key={epoch}>{children}</div>
  {version==='new'&&sharedView&&<div className="version-bar"><span>Shared workspace</span><button type="button" onClick={()=>setSharedView(false)}>Back to New workspace</button></div>}
- {version==='new'&&!sharedView&&<>{hasDraft&&<div className="version-bar production-draft"><span>A saved New draft is available. This workspace started fresh.</span><button type="button" onClick={resume}>Resume saved draft</button></div>}{cartMessage&&<div role="status" className="version-bar production-draft">{cartMessage}<button type="button" onClick={()=>setCartMessage('')}>Dismiss</button></div>}{error&&!target&&<p className="v2-error" role="alert">{error}</p>}<Suspense fallback={<p role="status">Opening New version…</p>}><StockV2Workspace cartResumes={cartResumes} key={cartEpoch} backControl={backControl} accountControl={accountControl} billFocus={billFocus||undefined} onClearBillFocus={()=>setBillFocus(null)} onSharedOpen={view=>{window.dispatchEvent(new CustomEvent('bconnect-open-shared-view',{detail:view}));setSharedView(true);}} sharedSnapshot={snapshot} user={user} token={token} editor={editor} setEditor={edit} warehouse={warehouse} setWarehouse={changeWarehouse} busyChanged={setNewBusy}/></Suspense></>}
+ {version==='new'&&!sharedView&&<>{hasDraft&&<div className="version-bar production-draft"><span>A saved New draft is available. This workspace started fresh.</span><button type="button" onClick={resume}>Resume saved draft</button></div>}{cartMessage&&<div role="status" className="version-bar production-draft">{cartMessage}<button type="button" onClick={()=>setCartMessage('')}>Dismiss</button></div>}{error&&!target&&<p className="v2-error" role="alert">{error}</p>}<Suspense fallback={<p role="status">Opening New version…</p>}><StockV2Workspace cartActions={cartActions} cartResumes={cartResumes} key={cartEpoch} backControl={backControl} accountControl={accountControl} billFocus={billFocus||undefined} onClearBillFocus={()=>setBillFocus(null)} onSharedOpen={view=>{window.dispatchEvent(new CustomEvent('bconnect-open-shared-view',{detail:view}));setSharedView(true);}} sharedSnapshot={snapshot} user={user} token={token} editor={editor} setEditor={edit} warehouse={warehouse} setWarehouse={changeWarehouse} busyChanged={setNewBusy}/></Suspense></>}
  {target&&<div className="version-dialog-backdrop"><div className="version-dialog" role="dialog" aria-modal="true" aria-labelledby="version-dialog-title"><h2 id="version-dialog-title">Switch to {target==='new'?'New':'Old'} version?</h2><p>Save unfinished work as a draft, or discard it before switching. Posted records are kept. The New workspace opens fresh; saved drafts can be resumed explicitly.</p>{error&&<p role="alert" className="v2-error">{error}</p>}<button autoFocus type="button" disabled={saving} onClick={()=>void switchTo(true)}>{saving?'Please wait…':'Save as draft and switch'}</button><button type="button" disabled={saving} onClick={()=>void switchTo(false)}>Discard unfinished work and switch</button><button type="button" disabled={saving} onClick={()=>{setBillRequest(null);setTarget(null);setError('');}}>Stay here</button></div></div>}
  </div>;
 }

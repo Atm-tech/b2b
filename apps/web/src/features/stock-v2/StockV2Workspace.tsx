@@ -17,7 +17,7 @@ const permitted:Record<string,string[]>={Catalog:['Admin','Accounts','Purchaser'
 const table=(headers:string[],rows:(string|number)[][])=><div className="v2-table"><DataTable headers={headers} rows={rows}/></div>;
 const amountFormat=new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'});
 const amount=(n:number)=>amountFormat.format(n);
-export function StockV2Workspace({cartResumes,backControl,accountControl,billFocus,onClearBillFocus,user,token,editor,setEditor,warehouse,setWarehouse,busyChanged,sharedSnapshot,onSharedOpen}:{cartResumes?:import('./cartStore').CartResume[];backControl?:ReactNode;accountControl?:ReactNode;billFocus?:import('@aapoorti-b2b/domain').BillQrResult;onClearBillFocus?:()=>void;onSharedOpen?:(view:ViewKey)=>void;sharedSnapshot?:AppSnapshot;user:AppUser;token:string;editor:Editor;setEditor:(e:Editor)=>void;warehouse:string;setWarehouse:(w:string)=>void;busyChanged:(b:boolean)=>void}){
+export function StockV2Workspace({cartActions,cartResumes,backControl,accountControl,billFocus,onClearBillFocus,user,token,editor,setEditor,warehouse,setWarehouse,busyChanged,sharedSnapshot,onSharedOpen}:{cartActions?:import('./cartStore').CartActions;cartResumes?:import('./cartStore').CartResume[];backControl?:ReactNode;accountControl?:ReactNode;billFocus?:import('@aapoorti-b2b/domain').BillQrResult;onClearBillFocus?:()=>void;onSharedOpen?:(view:ViewKey)=>void;sharedSnapshot?:AppSnapshot;user:AppUser;token:string;editor:Editor;setEditor:(e:Editor)=>void;warehouse:string;setWarehouse:(w:string)=>void;busyChanged:(b:boolean)=>void}){
  const [warehouses,setWarehouses]=useState<{id:string;name:string}[]>([]),[data,setData]=useState<{state:State;revision:number}|null>(null),[error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false);
  const dataRef=useRef(data);dataRef.current=data;
  const [workToken,setWorkToken]=useState('');
@@ -110,6 +110,7 @@ export function StockV2Workspace({cartResumes,backControl,accountControl,billFoc
  const open=(module:string)=>{if(module!==editor.module)onClearBillFocus?.();const entry=navigation.entries.find(entry=>entry.module===module);if(entry&&commonViews.includes(module)&&onSharedOpen){onSharedOpen(entry.view);return;}if(modules.includes(module))setEditor({...editor,module,action:''});};
  const attention=s&&editor.module==='Overview'?productionAttention(s,user,modules):[];
  const personalHome=editor.module==='Overview'&&(isManagedSalesAccount(user)||roles.includes('Data Analyst'));
+ const held=cartActions?.held.filter(cart=>modules.some(m=>m===cart.module)&&(editor.module==='Overview'||editor.module===cart.module))||[];
  return <section className={`stock-v2 app-shell v2-legacy-shell${preferredSimpleMode(user)?' simple-shell':''}`}  aria-label="New version workspace">
  <header className="production-header">
   {backControl}
@@ -133,12 +134,22 @@ export function StockV2Workspace({cartResumes,backControl,accountControl,billFoc
    <strong>Resume {cart.module==='Sales'?'SO':'PO'} cart &middot; {cart.items} {cart.items===1?'item':'items'}</strong>
    <span>Expires at {new Date(cart.expiresAt).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Kolkata'})} &rarr;</span>
   </button>)}
+ {s&&cartActions&&held.length>0&&<details className="held-carts">
+  <summary>Held carts ({held.length})</summary>
+  {held.map(cart=><article key={cart.key}>
+   <div><strong>{cart.module==='Sales'?'SO':'PO'} &middot; {cart.party}</strong>
+    <span>{cart.items} {cart.items===1?'item':'items'} &middot; &#8377;{cart.total.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2})}</span>
+    <small>Expires at {new Date(cart.expiresAt).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Kolkata'})}</small>
+   </div>
+   <button type="button" className="primary-button" disabled={busy} onClick={()=>cartActions.resume(cart)}>{cartActions.active.includes(cart.module)?'Hold current & resume':'Resume'}</button>
+  </article>)}
+ </details>}
  {s&&editor.module==='Overview'&&<section className="panel production-attention" aria-label="Needs attention">
  <div className="section-head"><h2>Needs attention</h2><small>{warehouses.find(w=>w.id===warehouse)?.name} {s.opening&&<> · Opening {new Date(s.opening.cutoff).toLocaleDateString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:'numeric'})}</>}</small></div>
  {attention.length?<div>{attention.map(item=><button key={item.title} type="button" className="ghost-button" disabled={busy} onClick={()=>open(item.module)}><strong>{item.count}</strong> {item.title}</button>)}</div>:<p>{s.opening?'No pending work for your role.':'Opening stock has not been posted.'}</p>}
  </section>}
  {editor.module==='Overview'&&!roles.includes('Data Analyst')&&<FeatureCatalogue views={navigation.entries.map(entry=>entry.view)} user={user} onOpen={view=>{const entry=navigation.entries.find(entry=>entry.view===view);if(entry)open(entry.module);}}/>}
- {s&&data&&(personalHome||sharedStockPages.includes(editor.module))&&editor.action!=='stock-tools'?<LegacyStockPages billFocus={billFocus} key={warehouse+':'+editor.module} data={data} shared={sharedSnapshot} user={user} token={token} warehouse={warehouse} editor={editor} setEditor={setEditor} mutate={mutate} refresh={refresh} liveRefresh={()=>refresh(true)}/>:<>
+ {s&&data&&(personalHome||sharedStockPages.includes(editor.module))&&editor.action!=='stock-tools'?<LegacyStockPages onHoldCart={cartActions?.hold} billFocus={billFocus} key={warehouse+':'+editor.module} data={data} shared={sharedSnapshot} user={user} token={token} warehouse={warehouse} editor={editor} setEditor={setEditor} mutate={mutate} refresh={refresh} liveRefresh={()=>refresh(true)}/>:<>
  <section className="panel v2-module-panel" aria-label={editor.module==='Overview'?'Stock summary':label(editor.module)}>
  {editor.action==='stock-tools'&&<button type="button" className="ghost-button" onClick={()=>setEditor({...editor,action:''})}>Back to {label(editor.module)}</button>}
  <div className="section-head"><div><span className="eyebrow">B CONNECT &middot; Stock controlled</span><h2>{editor.module==='Overview'?'Stock summary':label(editor.module)}</h2></div>{s&&<small>{s.variants.length} variants | {s.stock.reduce((n,t)=>n+t.onHand,0).toLocaleString('en-IN')} units on hand</small>}</div>

@@ -220,3 +220,16 @@ body:not(.ana-session) .stock-v2 .content-shell .v2-shared-pages button[class="g
  width:100%;padding:14px 16px;background:#e0f5f1;color:#084e49;border:1px solid #a6d7cc;border-radius:14px
 }
 .production-resume-cart span{font-size:13px}
+
+.stock-v2 .held-carts{border-radius:16px;background:white;border:1px solid #b4dad5;overflow:hidden}
+.stock-v2 .held-carts summary{padding:14px 16px;font-weight:700;background:#e0f5f1;color:#084e49}
+.stock-v2 .held-carts article{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:14px;border-top:1px solid #d4ebe7}
+.stock-v2 .held-carts article div{display:grid;gap:4px;overflow-wrap:anywhere;font-size:14px}
+.stock-v2 .held-carts small{color:#396260}
+.stock-v2 .held-carts article button{width:auto;max-width:44%;font-size:14px;white-space:normal}
+.checkout-cart-tools{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+:is(.selected-party-bar,.checkout-cart-tools) button.hold-cart-button{background:#e1f6f2;color:#095c55;border:1px solid #9cd4cb;border-radius:12px;font-size:14px;font-weight:700;min-height:42px;width:auto;padding:8px 12px}
+@media(max-width:480px){
+ .checkout-modal-sheet .cart-head:has(.hold-cart-button){display:flex;flex-wrap:wrap;gap:6px}
+ .checkout-modal-sheet .cart-head .checkout-cart-tools button{width:auto;padding:8px}
+}

@@ -44,6 +44,7 @@ writeStoredJson
 export type CatalogOrderViewProps = {
   approvedStockRequest?:StockBookingResume|null;
   onApprovalResumed?:()=>void;
+  onHoldCart?:(party:string)=>void;
   draftState?:Record<string,unknown>;
   onDraftChange?:(draft:Record<string,unknown>)=>void;
   stockWorkspace?:{specialPrices?:SpecialPrice[];requests:{id?:string;variantId:string;requestedTotal:number;status:string}[];request:(sku:string,quantity:number)=>Promise<void>;onDiscard:()=>Promise<void>};
@@ -1068,6 +1069,7 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
 
   const selectedPartyId = isPurchase ? orderForm.supplierId : orderForm.shopId;
   const selectedParty = parties.find((item) => item.id === selectedPartyId);
+  const holdButton=props.onHoldCart&&cartLines.length>0?<button type="button" className="hold-cart-button" disabled={submittingCart||advanceUploading} onClick={()=>props.onHoldCart?.(selectedParty?.name||partySearch)}>Hold Cart</button>:null;
   const selectedWarehouse = warehouses.find((item) => item.id === orderForm.warehouseId) || null;
   const liveAddressText = String(orderForm.locationAddress || selectedParty?.deliveryAddress || selectedParty?.address || "");
   const liveCityText = String(orderForm.locationCity || selectedParty?.deliveryCity || selectedParty?.city || "");
@@ -1240,7 +1242,7 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
                 {isPurchase ? <div className="selected-party-actions">
                   <button className="ghost-button" type="button" onClick={() => setFlowStep("existing")}>Select supplier</button>
                   <button className="ghost-button" type="button" onClick={() => setFlowStep("new")}>New supplier</button>
-                </div> : cartLines.length === 0 ? <button className="ghost-button" type="button" onClick={() => setFlowStep("existing")}>{selectedPartyId ? "Change customer" : "Select customer"}</button> : <span className="small-label">Cart locked to this customer</span>}
+                </div> : cartLines.length === 0 ? <button className="ghost-button" type="button" onClick={() => setFlowStep("existing")}>{selectedPartyId ? "Change customer" : "Select customer"}</button> : holdButton||<span className="small-label">Cart locked to this customer</span>}
               </div> : null}
             </div>
 
@@ -1608,7 +1610,7 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
                     <span className="eyebrow">{cartStepTitle}</span>
                     <h3>{cartLines.length} product cart</h3>
                   </div>
-                  <button type="button" className="ghost-button" onClick={checkoutBack}>Back</button>
+                  <div className="checkout-cart-tools">{holdButton}<button type="button" className="ghost-button" onClick={checkoutBack}>Back</button></div>
                 </div>
                 {props.salesControlsToken&&cartLines.some(line=>needsStockRequest(line.productSku,Number(line.quantity),orderForm.warehouseId||""))&&<div className="stock-approval-actions"><button type="button" className="primary-button" disabled={reservation.busy||submittingCart} onClick={()=>openStockApproval(cartLines.map(line=>({productSku:line.productSku,quantity:Number(line.quantity)})))}>Request stock approval from SM</button>{reservation.strictStock&&<p>For shortages, request SM approval before booking.</p>}{reservation.error&&<p className="message error" role="alert">{reservation.error}</p>}</div>}
                 <div className="checkout-progress" aria-label="Checkout progress">
