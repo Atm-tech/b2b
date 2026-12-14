@@ -4,7 +4,7 @@ import {BillWorkProgress} from '../../components/BillWorkProgress';
 import {HeaderBillScanner} from '../../components/HeaderBillScanner';
 import {LegacyStockPages,sharedStockPages} from './LegacyStockPages';
 import {SidebarVectorIcon} from '../../components/navigation';
-import {useEffect,useRef,useState,type CSSProperties} from 'react';
+import {useEffect,useRef,useState,type CSSProperties,type ReactNode} from 'react';
 import {isManagedSalesAccount,isSalesTeamManager,stockRateReference,stockRateSpread,type AppUser,type AppSnapshot} from '@aapoorti-b2b/domain';
 import {stockFirstCatalog,cartStockRequest,reconcileStockRequests} from './stockCatalog';
 import {api,displayLabel,getVisibleViewsForMode,preferredSimpleMode,type ViewKey} from '../../app/shared';
@@ -17,7 +17,7 @@ const permitted:Record<string,string[]>={Catalog:['Admin','Accounts','Purchaser'
 const table=(headers:string[],rows:(string|number)[][])=><div className="v2-table"><DataTable headers={headers} rows={rows}/></div>;
 const amountFormat=new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'});
 const amount=(n:number)=>amountFormat.format(n);
-export function StockV2Workspace({billFocus,onClearBillFocus,user,token,editor,setEditor,warehouse,setWarehouse,busyChanged,sharedSnapshot,onSharedOpen}:{billFocus?:import('@aapoorti-b2b/domain').BillQrResult;onClearBillFocus?:()=>void;onSharedOpen?:(view:ViewKey)=>void;sharedSnapshot?:AppSnapshot;user:AppUser;token:string;editor:Editor;setEditor:(e:Editor)=>void;warehouse:string;setWarehouse:(w:string)=>void;busyChanged:(b:boolean)=>void}){
+export function StockV2Workspace({backControl,accountControl,billFocus,onClearBillFocus,user,token,editor,setEditor,warehouse,setWarehouse,busyChanged,sharedSnapshot,onSharedOpen}:{backControl?:ReactNode;accountControl?:ReactNode;billFocus?:import('@aapoorti-b2b/domain').BillQrResult;onClearBillFocus?:()=>void;onSharedOpen?:(view:ViewKey)=>void;sharedSnapshot?:AppSnapshot;user:AppUser;token:string;editor:Editor;setEditor:(e:Editor)=>void;warehouse:string;setWarehouse:(w:string)=>void;busyChanged:(b:boolean)=>void}){
  const [warehouses,setWarehouses]=useState<{id:string;name:string}[]>([]),[data,setData]=useState<{state:State;revision:number}|null>(null),[error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false);
  const dataRef=useRef(data);dataRef.current=data;
  const [workToken,setWorkToken]=useState('');
@@ -90,14 +90,41 @@ export function StockV2Workspace({billFocus,onClearBillFocus,user,token,editor,s
   setEditor({...editor,action:editor.module==='Catalog'?'catalog-import':editor.action,lines:mapped,importName:file.name,values:{...v,reference:v.reference||file.name}});setNotice(`${mapped.length} rows loaded. Review before confirming; nothing has been posted.`);
  }catch(e){setError(message(e));}}
  async function downloadTemplate(){if(!o)return;const XLSX=await import('xlsx');const rows=o.lines.filter(l=>l.quantity>l.fulfilled+l.cancelled).map(l=>({lineId:l.id,barcode:s?.variants.find(p=>p.id===l.variantId)?.barcode,mrp:s?.variants.find(p=>p.id===l.variantId)?.mrp,quantity:l.quantity-l.fulfilled-l.cancelled,rate:l.rate}));const b=XLSX.utils.book_new();XLSX.utils.book_append_sheet(b,XLSX.utils.json_to_sheet(rows),'ERP Receipt');XLSX.writeFile(b,`${o.id}-receipt-template.xlsx`);}
- if(!warehouse)return <section className="stock-v2"><h1>New version</h1><p>{error||'No warehouse is assigned. Ask an administrator to assign warehouse access.'}</p></section>;
+ useEffect(()=>{
+  function dismiss(e:Event){
+   if(e.type==='keydown'&&(e as KeyboardEvent).key!=='Escape')return;
+   document.querySelectorAll<HTMLDetailsElement>('.production-header details[open]').forEach(menu=>{
+    if(e.type==='keydown'||!menu.contains(e.target as Node)){
+     menu.open=false;
+     if(e.type==='keydown')menu.querySelector('summary')?.focus();
+    }
+   });
+  }
+  document.addEventListener('click',dismiss);
+  document.addEventListener('keydown',dismiss);
+  return ()=>{document.removeEventListener('click',dismiss);document.removeEventListener('keydown',dismiss);};
+ },[]);
+ if(!warehouse)return <section className="stock-v2"><div className="production-header">{backControl}{accountControl}</div><h1>New version</h1><p>{error||'No warehouse is assigned. Ask an administrator to assign warehouse access.'}</p></section>;
  const label=(module:string)=>{const entry=navigation.entries.find(entry=>entry.module===module);return entry?displayLabel(entry.view,user)||module:module;};
  const icon=(module:string)=>navigation.entries.find(entry=>entry.module===module)?.view||module;
  const open=(module:string)=>{if(module!==editor.module)onClearBillFocus?.();const entry=navigation.entries.find(entry=>entry.module===module);if(entry&&commonViews.includes(module)&&onSharedOpen){onSharedOpen(entry.view);return;}if(modules.includes(module))setEditor({...editor,module,action:''});};
  const attention=s&&editor.module==='Overview'?productionAttention(s,user,modules):[];
  const personalHome=editor.module==='Overview'&&(isManagedSalesAccount(user)||roles.includes('Data Analyst'));
  return <section className={`stock-v2 app-shell v2-legacy-shell${preferredSimpleMode(user)?' simple-shell':''}`}  aria-label="New version workspace">
- <header className="app-topbar"><div className="app-topbar-copy"><span className="small-label">B CONNECT</span><strong>{label(editor.module)}</strong></div><div className="topbar-logo-orb app-topbar-logo"><img src="/aapoorti-logo.svg" alt="Aapoorti" className="topbar-logo-image"/></div><div className="v2-topbar-actions"><HeaderBillScanner module={editor.module}/><div className="v2-header-tools"><label>Warehouse<select disabled={busy} value={warehouse} onChange={e=>setWarehouse(e.target.value)}>{warehouses.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select></label><button type="button" onClick={()=>void refresh()} disabled={busy}>Refresh</button><details className="compact-module-menu"><summary>Modules</summary><nav aria-label="New version modules">{modules.map(m=><button type="button" key={m} disabled={busy} aria-current={m===editor.module?'page':undefined} onClick={event=>{open(m);event.currentTarget.closest('details')?.removeAttribute('open');}}>{label(m)}{m==='Stock Approvals'&&pendingRequests.length?` (${pendingRequests.length})`:''}</button>)}</nav></details></div></div></header>
+ <header className="production-header">
+  {backControl}
+  <div className="app-topbar-copy"><small>B CONNECT</small><strong title={label(editor.module)}>{label(editor.module)}</strong></div>
+  <HeaderBillScanner module={editor.module}/>
+  <details className="production-modules"><summary aria-label="Modules"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">{[1,11].flatMap(x=>[1,11].map(y=><rect key={x+'-'+y} x={x} y={y} width="6" height="6" rx="1"/>))}</svg><span>Modules</span></summary>
+   <nav aria-label="New version modules">{modules.map(m=><button type="button" key={m} disabled={busy} aria-current={m===editor.module?'page':undefined} onClick={event=>{open(m);event.currentTarget.closest('details')?.removeAttribute('open');}}>{label(m)}{m==='Stock Approvals'&&pendingRequests.length?` (${pendingRequests.length})`:''}</button>)}</nav>
+  </details>
+  {accountControl}
+  <div className="production-location">
+   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M2 21V8l10-5 10 5v13H2ZM7 21V11h10v10M7 15h10"/></svg>
+   <select aria-label="Warehouse" disabled={busy} value={warehouse} onChange={e=>setWarehouse(e.target.value)}>{warehouses.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select>
+   <button type="button" aria-label="Refresh" onClick={()=>void refresh()} disabled={busy}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M21 4v6h-6M21 10a9 9 0 1 0 0 5"/></svg>Refresh</button>
+  </div>
+ </header>
  <div className={roles.includes('Data Analyst')?'workspace-shell ana-new-workspace':undefined}>{roles.includes('Data Analyst')&&<aside className="sidebar panel"><div className="sidebar-head"><span className="eyebrow">Intelligence modules</span><h2>{user.fullName}</h2></div><nav className="side-nav">{modules.map(m=><button key={m} type="button" className={editor.module===m?'tab-button active':'tab-button'} onClick={()=>open(m)}>{label(m)}</button>)}</nav></aside>}<div className="content-shell">{billFocus&&<BillWorkProgress focus={billFocus} token={token} revision={data?.revision||0} onAction={result=>{window.dispatchEvent(new CustomEvent('bconnect-open-bill',{detail:result}));}} onClear={()=>onClearBillFocus?.()}/>}
  {error&&sharedStockPages.includes(editor.module)&&<p className="message error" role="alert">{error}</p>}
  {notice&&sharedStockPages.includes(editor.module)&&<p className="message success" role="status">{notice}</p>}

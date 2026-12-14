@@ -34,6 +34,14 @@ test('version switch preserves drafts, opens New fresh, isolates module forms, a
   const change=async(label,value)=>{const n=Array.from(document.querySelectorAll('label')).find(n=>n.textContent.startsWith(label))?.querySelector('input');assert.ok(n,`Input ${label}`);await act(async()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(n,value);n.dispatchEvent(new Event('input',{bubbles:true}));n.dispatchEvent(new Event('change',{bubbles:true}));});};
   const scans=[];window.addEventListener('bconnect-scan-bill',e=>scans.push(e.detail));assert.equal(document.querySelector('.version-bar [aria-label="Scan bill QR"]'),null);
   assert.equal(document.querySelector('[aria-pressed=true]').textContent,'New · production');
+  const account=document.querySelector('.production-header .production-account');
+  assert.ok(account && !account.open);
+  assert.ok(account.querySelector('[aria-pressed=true]'));
+  account.querySelector('summary').click();
+  assert.equal(account.open,true);
+  document.dispatchEvent(new window.KeyboardEvent('keydown',{key:'Escape'}));
+  assert.equal(account.open,false);
+  account.querySelector('summary').click();
   await click('Old · legacy');await click('Discard unfinished work and switch');
   assert.equal(document.querySelector('[aria-pressed=true]').textContent,'Old · legacy');
   await change('Old note','Keep my progress');await click('New · production');await click('Stay here');assert.equal(document.querySelector('.app-shell input').value,'Keep my progress');
