@@ -362,3 +362,38 @@ body.ana-session .job-work-page-root{background:#091b28}body.ana-session .job-wo
 .purchase-demand-line {display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;padding:12px;border:1px solid var(--line,#cadadf);border-radius:10px}
 .purchase-demand-line>div:first-child {flex:1 1 200px;overflow-wrap:anywhere}
 .purchase-demand-line>div:last-child strong {color:#a13d12}
+
+/* Keep the modal navigation above the sticky workspace switcher. */
+body:has(> .cart-overlay) .version-bar {z-index: 90}
+body > .cart-overlay:is(.rate-popup-overlay,.checkout-modal-overlay) {z-index: 14000}
+.cart-overlay :is(.rate-popup-sheet,.checkout-modal-sheet) {
+  --sheet-inset: 14px;
+  padding-top: var(--sheet-inset);
+  scroll-padding-top: 6rem;
+  overscroll-behavior: contain;
+}
+.cart-overlay :is(.rate-popup-sheet,.checkout-modal-sheet) > .cart-head {
+  position: sticky;
+  top: calc(-1 * var(--sheet-inset));
+  z-index: 6;
+  display: grid;
+  grid-template-columns: auto minmax(0,1fr);
+  align-items: center;
+  gap: 12px;
+  padding-block: 10px;
+  background: white;
+  border-bottom: 1px solid #dbe5e6;
+}
+.cart-overlay :is(.rate-popup-sheet,.checkout-modal-sheet) > .cart-head > .ghost-button {
+  grid-column: 1;
+  grid-row: 1;
+  width: auto;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid #8eb9b7;
+  background: #ecf8f7;
+  color: #075655;
+  font-weight: 700;
+}
+.cart-overlay :is(.rate-popup-sheet,.checkout-modal-sheet) > .cart-head > .ghost-button::before {content:"\2190 ";margin-right:4px}
+.cart-overlay :is(.rate-popup-sheet,.checkout-modal-sheet) > .cart-head h3 {overflow-wrap:anywhere;margin:0}
