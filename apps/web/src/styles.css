@@ -517,6 +517,27 @@ th {
   font-weight: 800;
 }
 
+/* Workspace restore reserves space for its own pending indicator. */
+#root:has(.boot-loader-row) > .action-loader {
+  display: none;
+}
+.boot-loader-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.boot-loader-row .action-loader {
+  position: static;
+  margin: 0;
+  width: 76px;
+  height: 76px;
+}
+.boot-loader-row .action-logo {
+  width: 66px;
+  height: 66px;
+}
+
 .boot-loader-mark {
   width: 76px;
   height: 76px;

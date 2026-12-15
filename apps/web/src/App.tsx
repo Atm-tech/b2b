@@ -1,3 +1,4 @@
+import {ActionLoader} from "./components/ActionLoader";
 import {PendingModule,useBusyAction} from "./app/pending";
 import './features/operations/picking-game.css';
 import {StockRequestHome} from './features/sales/StockRequestHome';
@@ -172,7 +173,10 @@ function BootLoader() {
         <div className="topbar-side-slot"><span className="boot-loader-chip">Syncing</span></div>
       </header>
       <section className="boot-loader-card">
-        <div className="boot-loader-mark" aria-hidden="true"><span /><span /><span /></div>
+        <div className="boot-loader-row">
+          <div className="boot-loader-mark" aria-hidden="true"><span /><span /><span /></div>
+          <ActionLoader />
+        </div>
         <div className="boot-loader-copy"><span className="eyebrow">B CONNECT</span><h1>Restoring workspace</h1><p>Loading your module, live orders, parties, stock, and delivery state.</p></div>
         <div className="boot-loader-track"><span /></div>
       </section>
