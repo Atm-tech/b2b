@@ -27,7 +27,9 @@ type Summary = {
   skipped: number;
 };
 import { BankHelper, type Review } from './BankHelper';
+import { PartyMappings, type Mapping } from './PartyMappings';
 type Data = {
+  mappings?: Mapping[];
   bankReview?: Review[];
   bills?: Record<string, Bill[]>;
   entries: Line[];
@@ -544,6 +546,28 @@ export default function DailyLedger({
   return (
     <section className="owner-ledger">
       {header}
+      <PartyMappings
+        parties={[...new Set(all.filter((e) => e.vertical !== 'Unlisted').map((e) => e.name))].sort()}
+        mappings={d.mappings || []}
+        rows={d.bankReview || []}
+        busy={busy}
+        save={async (party, beneficiary, remove) => {
+          wait(true);
+          try {
+            const result = await api.post(
+              path + '/bank-review',
+              { action: 'mapping', party, beneficiary, remove, revision: d.revision },
+              { headers: { authorization: 'Bearer ' + token } },
+            );
+            set(result.data);
+            return '';
+          } catch (e: any) {
+            return e.response?.data?.message || 'Unable to save the mapping. Refresh and try again.';
+          } finally {
+            wait(false);
+          }
+        }}
+      />
       <BankHelper
         rows={(d.bankReview || []).filter((r) => inRange(r.date))}
         busy={busy}

@@ -1,4 +1,4 @@
-﻿import { parseStatement } from './owner-statement.js';
+import { parseStatement } from './owner-statement.js';
 import express from 'express';
 import multer from 'multer';
 import * as X from 'xlsx';
@@ -19,7 +19,10 @@ type Line = {
   status?: string;
   qty?: number;
 };
+type Mapping = { party: string; beneficiary: string; at: string; removed?: string };
+const beneficiaryKey = (s: string) => norm(s.replace(/&/g, ' AND '));
 type Pack = {
+  mappings?: Mapping[];
   hints?: Record<string, Evidence>;
   decisions?: Record<string, Decision>;
   audit?: { id: string; at: string; decision: Decision; undo: boolean }[];
@@ -418,6 +421,13 @@ type Voucher = {
 function bankReview(p: Pack, rows: Voucher[]) {
   const reserved = new Set(rows.map((e) => e.candidate).filter(Boolean));
   const taken = new Set<string>();
+  const mapped = new Map<string, Set<string>>();
+  for (const m of p.mappings || []) {
+    if (m.removed) continue;
+    const key = beneficiaryKey(m.beneficiary);
+    if (!mapped.has(key)) mapped.set(key, new Set());
+    mapped.get(key)!.add(norm(m.party));
+  }
   const known = new Map<string, Set<string>>();
   const queue = rows.flatMap((e) => {
     if (
@@ -502,13 +512,26 @@ function bankReview(p: Pack, rows: Voucher[]) {
         const names = known.get(norm(c.label));
         const alias = names?.size === 1 && names.has(norm(row.name));
         const name = norm(row.name);
+        const owners = new Set(
+          c.label.split('/').flatMap((part) => [...(mapped.get(beneficiaryKey(part)) || [])]),
+        );
+        const mapping =
+          owners.size > 1
+            ? 'Shared beneficiary - verify'
+            : owners.has(name)
+              ? 'Mapped beneficiary'
+              : owners.size
+                ? 'Mapped to another party'
+                : '';
         return {
           ...c,
-          signal: alias
-            ? 'Previously approved name'
-            : name.length >= 5 && norm(c.label).includes(name)
-              ? 'Party text found'
-              : 'Verify beneficiary',
+          signal:
+            mapping ||
+            (alias
+              ? 'Previously approved name'
+              : name.length >= 5 && norm(c.label).includes(name)
+                ? 'Party text found'
+                : 'Verify beneficiary'),
         };
       })
       .sort((a, b) => Math.abs(a.delta) - Math.abs(b.delta));
@@ -521,26 +544,61 @@ export async function decide(db: Db, owner: number, body: any) {
   if (!row || body?.revision !== row.revision)
     throw new Invalid('Data changed. Reload the dashboard before reviewing.');
   const pack: Pack = row.pack;
-  const item = project(pack).bankReview.find((x) => x.id === body.id);
-  if (!item) throw new Invalid('Voucher unavailable. Refresh before reviewing.');
-  const decisions = (pack.decisions ??= {});
-  const at = new Date().toISOString();
-  if (body.undo === true) {
-    if (!item.saved) throw new Invalid('No approval to undo.');
-    delete decisions[item.id];
+  if (body.action === 'mapping') {
+    const list = (pack.mappings ??= []);
+    const party = clean(body.party),
+      beneficiary = clean(body.beneficiary),
+      key = beneficiaryKey(beneficiary);
+    const found = list.find(
+      (m) => !m.removed && norm(m.party) === norm(party) && beneficiaryKey(m.beneficiary) === key,
+    );
+    const at = new Date().toISOString();
+    if (body.remove === true) {
+      if (!found) throw new Invalid('Mapping already removed.');
+      found.removed = at;
+    } else {
+      if (found) throw new Invalid('This beneficiary is already saved for the party.');
+      if (!Object.values(pack.ledger).some((l) => l.name === party && pack.master[norm(party)]?.length))
+        throw new Invalid('Choose a listed ledger party.');
+      if (
+        key.length < 3 ||
+        beneficiary.length > 72 ||
+        !/[A-Z]/.test(key) ||
+        beneficiary.includes('/') ||
+        /^(PARTYPAYMENT|PAYMENT|NEFT|RTGS|INF|IMPS|UPI|CTS|CASH|BANK|TRANSFER)$/.test(key)
+      )
+        throw new Invalid('Enter one distinctive beneficiary name from the statement.');
+      list.push({ party, beneficiary, at });
+    }
   } else {
-    const option = item.candidates.find((x) => x.proof === body.proof);
-    const note = clean(body.note);
-    if (!option || item.saved || note.length < 4 || note.length > 160)
-      throw new Invalid('Choose an available bank entry and record how you verified the beneficiary.');
-    decisions[item.id] = { id: item.id, at, note, proof: option.proof, label: option.label, name: item.name };
+    const item = project(pack).bankReview.find((x) => x.id === body.id);
+    if (!item) throw new Invalid('Voucher unavailable. Refresh before reviewing.');
+    const decisions = (pack.decisions ??= {});
+    const at = new Date().toISOString();
+    if (body.undo === true) {
+      if (!item.saved) throw new Invalid('No approval to undo.');
+      delete decisions[item.id];
+    } else {
+      const option = item.candidates.find((x) => x.proof === body.proof);
+      const note = clean(body.note);
+      if (!option || item.saved || note.length < 4 || note.length > 160)
+        throw new Invalid('Choose an available bank entry and record how you verified the beneficiary.');
+      decisions[item.id] = {
+        id: item.id,
+        at,
+        note,
+        proof: option.proof,
+        label: option.label,
+        name: item.name,
+      };
+    }
+    (pack.audit ??= []).push({
+      at,
+      id: item.id,
+      decision: item.saved || decisions[item.id],
+      undo: body.undo === true,
+    });
   }
-  (pack.audit ??= []).push({
-    at,
-    id: item.id,
-    decision: item.saved || decisions[item.id],
-    undo: body.undo === true,
-  });
   await db.query('UPDATE ana_daily_packs SET pack=$2,revision=revision+1 WHERE owner_id=$1', [owner, pack]);
   return { ...project(pack), revision: row.revision + 1, history: row.history };
 }
@@ -648,6 +706,7 @@ export function project(p: Pack) {
   for (const e of entries) if (e.candidate && used.get(e.candidate)! > 1) e.bank = 'Ambiguous';
   const review = bankReview(p, entries);
   return {
+    mappings: (p.mappings || []).filter((x) => !x.removed),
     bankReview: review,
     entries: entries.map(({ candidate, ...e }) => e),
     extra,

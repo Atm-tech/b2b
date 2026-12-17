@@ -1,4 +1,4 @@
-﻿import test from 'node:test';
+import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Pool } from 'pg';
 import * as X from 'xlsx';
@@ -93,6 +93,20 @@ test('review is explicit, exclusive, revision checked and reversible', { skip: !
     const undone = await decide(db, 1, { id: a.id, revision: 2, undo: true });
     assert.equal(undone.bankReview.filter((e) => e.candidates.length === 1).length, 2);
     assert.equal(undone.entries.filter((e) => e.bank === 'Owner match').length, 0);
+    const map = { action: 'mapping', party: 'ABC Traders', beneficiary: 'ABC Traders', revision: 3 };
+    const mapped = await decide(db, 1, map);
+    assert.equal(mapped.bankReview[0].candidates[0].signal, 'Mapped beneficiary');
+    assert.equal(
+      mapped.entries.some((e) => e.bank === 'Owner match'),
+      false,
+    );
+    await assert.rejects(decide(db, 1, { ...map, revision: 4, beneficiary: 'abc traders' }));
+    await assert.rejects(decide(db, 1, { ...map, revision: 4, beneficiary: 'PARTY PAYMENT' }));
+    const second = await decide(db, 1, { ...map, revision: 4, beneficiary: 'ABC Store' });
+    assert.equal(second.mappings.length, 2);
+    const removed = await decide(db, 1, { ...map, revision: 5, remove: true });
+    assert.equal(removed.mappings.length, 1);
+    assert.equal(removed.bankReview[0].candidates[0].signal, 'Party text found');
   } finally {
     await db.query('ROLLBACK');
     db.release();
