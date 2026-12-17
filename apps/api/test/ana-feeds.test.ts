@@ -46,3 +46,63 @@ test('bill snapshot retains only remaining balances with valid due dates', async
   ]);
   await assert.rejects(parseFeed(csv(h + 'Acme,Packing,1,2026-02-30,550.10'), day, 'Open bills'));
 });
+test('combined market detail splits supplier credits, ignores float and expenses and links existing DN', async () => {
+  const book = X.utils.book_new();
+  X.utils.book_append_sheet(
+    book,
+    X.utils.aoa_to_sheet([
+      ['Report title'],
+      [
+        'Owner Site',
+        'Ledger',
+        'Sub Ledger',
+        'Type',
+        'Entry No',
+        'Entry Date',
+        'Ref No',
+        'Ref Date',
+        'Narration',
+        'Particulars',
+        'CHQ DATE',
+        'CHQ NO.',
+        'BRS DATE',
+        'Debit',
+        'Credit',
+      ],
+      ['Site', 'MKT - ATM 2', '', 'Voucher', 'V1', 46371, '', '', '', 'Cash Main', '', '', '', 5000, 0],
+      ['Site', 'MKT - ATM 2', '', 'Journal', 'J1', 46371, '', '', '', 'Expenses', '', '', '', 0, 500],
+      ...['MKT - ATM 2', 'MKT-4 GOVINDPURA'].map((market, i) => [
+        'Site',
+        market,
+        '',
+        'Debit Journal',
+        'DN' + i,
+        46371,
+        'GRC1',
+        '',
+        '',
+        'Acme (SUNDRY CREDITORS FOR [FMCG])',
+        '',
+        '',
+        '',
+        0,
+        100.12,
+      ]),
+    ]),
+    '#Ledger Detail# FOR NEW',
+  );
+  const files = [
+    { originalname: 'detail.xlsx', buffer: X.write(book, { type: 'buffer', bookType: 'xlsx' }) },
+  ];
+  const { p, skipped } = await parseFeed(files, day, 'Market ledger');
+  assert.equal(skipped, 2);
+  p.ledger['2026|CASH|DN0'] = { name: 'Acme', ref: 'DN0', date: day, kind: 'CASH', value: 10012 };
+  const rows = project(p).entries;
+  assert.deepEqual(
+    rows.map((e) => e.kind),
+    ['Market 2', 'Market 4', 'CASH'],
+  );
+  assert.equal(rows[0].linked, true);
+  assert.equal(rows[1].check, 'Missing CASH');
+  assert.equal(Object.keys((await parseFeed(files, day, 'Market 4')).p.ledger).length, 1);
+});

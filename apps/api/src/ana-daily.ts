@@ -1,4 +1,4 @@
-import { parseStatement } from './owner-statement.js';
+﻿import { parseStatement } from './owner-statement.js';
 import express from 'express';
 import multer from 'multer';
 import * as X from 'xlsx';
@@ -11,6 +11,7 @@ type Line = {
   value: number;
   kind: string;
   ref: string;
+  document?: string;
   cheque?: string;
   brs?: string;
   head?: string;
@@ -78,6 +79,57 @@ function hint(s: string) {
 const fy = (d: string) => Number(d.slice(0, 4)) - (d.slice(5, 7) < '04' ? 1 : 0);
 const channelNames = ['Best Price card', 'Market 2', 'Market 4'];
 type Bill = { name: string; vertical: string; ref: string; due: string; value: number };
+export function parseMarket(file: Buffer, asOf: string, source = 'Market ledger') {
+  if (!asOf || date(asOf) !== asOf) throw new Invalid('Choose a reporting date.');
+  const p = empty();
+  p.asOf = asOf;
+  const book = X.read(file, { type: 'buffer', sheets: 0, sheetRows: 100002 });
+  const sheet = book.Sheets[book.SheetNames[0]];
+  const range = X.utils.decode_range(sheet['!fullref'] || sheet['!ref'] || 'A1');
+  if (range.e.r > 100000 || range.e.c > 100) throw new Invalid('Split large reports before uploading.');
+  const rows = X.utils.sheet_to_json<any[]>(sheet, { header: 1, defval: null, blankrows: true });
+  const start = rows.findIndex(
+    (r) =>
+      r.map(norm).join(',') ===
+      'OWNERSITE,LEDGER,SUBLEDGER,TYPE,ENTRYNO,ENTRYDATE,REFNO,REFDATE,NARRATION,PARTICULARS,CHQDATE,CHQNO,BRSDATE,DEBIT,CREDIT',
+  );
+  if (start < 0) throw new Invalid('Use the original Ledger Detail export for both markets.');
+  let skipped = 0;
+  for (let i = start + 1; i < rows.length; i++) {
+    const r = rows[i];
+    if (norm(r[3]) !== 'DEBITJOURNAL') {
+      skipped++;
+      continue;
+    }
+    const ledger = norm(r[1]),
+      kind = ledger === 'MKTATM2' ? 'Market 2' : ledger.startsWith('MKT4GOVINDPURA') ? 'Market 4' : '';
+    if (!kind) throw new Invalid('Unknown market at row ' + (i + 1));
+    const d = date(r[5]),
+      ref = clean(r[4]),
+      match = clean(r[9]).match(/^([^\n]+?)\s*\(SUNDRY CREDITORS FOR \[([^\]]+)\]\)/i);
+    if (!d || !ref || !match) throw new Invalid('Check supplier journal at row ' + (i + 1));
+    if (d > asOf || excluded.test(match[0]) || (source !== 'Market ledger' && source !== kind)) {
+      skipped++;
+      continue;
+    }
+    const id = kind + '|' + fy(d) + '|' + ref,
+      value = money(r[14]);
+    if (value <= 0 || money(r[13]) !== 0 || p.ledger[id])
+      throw new Invalid('Repeated reference or unexpected cash direction at row ' + (i + 1));
+    p.ledger[id] = {
+      kind,
+      date: d,
+      ref,
+      name: match[1].trim(),
+      value,
+      head: match[2],
+      document: clean(r[6]),
+      status: 'Posting not verified',
+    };
+  }
+  if (!Object.keys(p.ledger).length) throw new Invalid('No supplier journals for this market and date.');
+  return { p, sources: [source], skipped };
+}
 export async function parseFeed(
   files: { originalname: string; buffer: Buffer }[],
   asOf: string,
@@ -93,6 +145,7 @@ export async function parseFeed(
   const p = empty();
   p.asOf = asOf;
   let skipped = 0;
+  if (source === 'Market ledger') return parseMarket(files[0].buffer, asOf);
   if (source === 'Open bills') {
     const book = X.read(files[0].buffer, { type: 'buffer', raw: true, sheetRows: 50002 });
     const [h, ...rows] = X.utils.sheet_to_json<any[]>(book.Sheets[book.SheetNames[0]], {
@@ -128,6 +181,8 @@ export async function parseFeed(
       // Market teams can also export the standard accounting ledger.
       const excel = !card && /\.xlsx?$/i.test(files[0].originalname);
       const book = excel ? X.read(files[0].buffer, { type: 'buffer', sheets: 0, sheetRows: 2 }) : undefined;
+      if (book && /ledger detail/i.test(book.SheetNames[0]))
+        return parseMarket(files[0].buffer, asOf, source);
       if (book && norm(book.Sheets[book.SheetNames[0]].A1?.v) === 'LEDGER') {
         const batch = parseDaily([files[0].buffer], asOf);
         const lines = Object.values(batch.p.ledger);
@@ -331,9 +386,14 @@ export function project(p: Pack) {
   const used = new Map<string, number>();
   const entries = Object.entries(p.ledger).flatMap(([id, l]) => {
     if (p.excluded[id]) return [];
-    const r = p.reports[id],
+    const market = l.document !== undefined;
+    const cash = market ? p.ledger[fy(l.date) + '|CASH|' + l.ref] : undefined;
+    const grc = market && l.document ? p.reports[fy(l.date) + '|GRC|' + l.document] : undefined;
+    const sameParty = (x?: Line) => x && norm(x.name) === norm(l.name) && x.value === l.value;
+    const linked = !!(cash && sameParty(cash) && cash.date === l.date);
+    const r = market ? cash : p.reports[id],
       names = p.master[norm(l.name)] || [],
-      h = hint(r?.head || '');
+      h = hint(market ? (sameParty(grc) ? grc?.head || l.head || '' : l.head || '') : r?.head || '');
     const vertical =
       names.length === 1 && (!h || names.includes(h))
         ? names[0]
@@ -393,10 +453,27 @@ export function project(p: Pack) {
         value: l.value,
         vertical,
         qty: r?.qty,
-        check: issues.join(', ') || (checks ? 'Matched' : ''),
+        linked,
+        check: market
+          ? linked
+            ? 'CASH matched'
+            : cash
+              ? 'CASH mismatch'
+              : 'Missing CASH'
+          : issues.join(', ') || (checks ? 'Matched' : ''),
         report: r?.value,
-        detail: issues.length && r ? r.date + ' / ' + r.name : '',
-        status: r?.status,
+        detail: market
+          ? [
+              l.document,
+              grc ? (sameParty(grc) ? 'GRC matched' : 'Check GRC') : '',
+              norm(l.name) === 'BESTPRICE' ? 'Check card overlap' : '',
+            ]
+              .filter(Boolean)
+              .join(' / ')
+          : issues.length && r
+            ? r.date + ' / ' + r.name
+            : '',
+        status: l.status || r?.status,
         bank,
         candidate,
       },
@@ -451,7 +528,8 @@ export async function daily(db: Db, owner: number, batch?: ReturnType<typeof par
   }
   if (!batch) return { ...project(pack), revision, history };
   const { p, sources, skipped } = batch;
-  const feed = channelNames.includes(sources[0]) || sources[0] === 'Open bills';
+  const feed =
+    sources[0] === 'Market ledger' || channelNames.includes(sources[0]) || sources[0] === 'Open bills';
   if (
     !feed &&
     pack.asOf &&

@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+﻿import { useEffect, useState } from 'react';
 import { api } from '../../app/shared';
 import { PaginatedTable } from '../../components/PaginatedTable';
 import { PaymentVisuals } from './PaymentVisuals';
 import './owner-ledger.css';
 type Line = {
+  linked?: boolean;
   date: string;
   name: string;
   ref: string;
@@ -45,6 +46,8 @@ const options = (values: (string | undefined)[]) =>
 const today = () => new Date(Date.now() + 19800000).toISOString().slice(0, 10);
 const path = '/ana-ledger/daily';
 const posted = (r: Line) => r.kind === 'PAY' && r.status === 'POSTED' && r.vertical !== 'Unlisted';
+const markets = ['Market 2', 'Market 4'];
+const inFeed = (e: Line, s: string) => (s === 'Market ledger' ? markets.includes(e.kind) : e.kind === s);
 const feeds = ['Best Price card', 'Market 2', 'Market 4'];
 type Bill = { name: string; vertical: string; ref: string; due: string; value: number };
 const fy = (date: string) => Number(date.slice(0, 4)) - (date.slice(5, 7) < '04' ? 1 : 0);
@@ -233,7 +236,7 @@ export default function DailyLedger({
     .pop();
   const open = snapshot ? d?.bills?.[snapshot] || [] : [];
 
-  const checks = current.filter((e) => e.check && e.check !== 'Matched');
+  const checks = current.filter((e) => e.check && !['Matched', 'CASH matched'].includes(e.check));
   const paid = current.filter(posted);
   const header = (
     <>
@@ -261,7 +264,7 @@ export default function DailyLedger({
         <article>
           <h2>Import payment reports</h2>
           <nav className="ol-tabs">
-            {['Daily reports', ...feeds, 'Open bills'].map((s) => (
+            {['Daily reports', 'Market ledger', ...feeds, 'Open bills'].map((s) => (
               <button
                 key={s}
                 disabled={busy}
@@ -277,7 +280,13 @@ export default function DailyLedger({
               </button>
             ))}
           </nav>
-          {regular ? (
+          {source === 'Market ledger' ? (
+            <p>
+              Upload the original Ledger Detail Excel file for both markets together. Only supplier Debit
+              Journals are counted. Cash Main transfers, expenses and salaries are excluded. This export may
+              include unposted journals. Check Best Price against the card separately.
+            </p>
+          ) : regular ? (
             <>
               <p>
                 Upload the daily ledger alone or include the party list, cash bank book, GRC, sales, invoices
@@ -334,12 +343,22 @@ export default function DailyLedger({
               />
             </label>
             <label>
-              {regular ? 'Excel reports' : billsMode ? 'Excel or CSV' : 'Excel, CSV, TXT or text PDF'}
+              {regular || source === 'Market ledger'
+                ? 'Excel reports'
+                : billsMode
+                  ? 'Excel or CSV'
+                  : 'Excel, CSV, TXT or text PDF'}
               <input
                 key={source + data?.revision}
                 type="file"
                 multiple={regular}
-                accept={regular ? '.xlsx,.xls' : billsMode ? '.xlsx,.xls,.csv' : '.xlsx,.xls,.csv,.pdf,.txt'}
+                accept={
+                  regular || source === 'Market ledger'
+                    ? '.xlsx,.xls'
+                    : billsMode
+                      ? '.xlsx,.xls,.csv'
+                      : '.xlsx,.xls,.csv,.pdf,.txt'
+                }
                 disabled={busy}
                 onChange={(e) => {
                   choose(Array.from(e.target.files || []));
@@ -378,9 +397,15 @@ export default function DailyLedger({
                     money((preview.bills?.[day] || []).reduce((s, b) => s + b.value, 0))
                   : source +
                     ' after import · paid ' +
-                    money(sum(current.filter((e) => e.kind === source && e.value > 0))) +
+                    money(sum(current.filter((e) => inFeed(e, source) && e.value > 0))) +
                     ' · refunds ' +
-                    money(-sum(current.filter((e) => e.kind === source && e.value < 0)))}
+                    money(-sum(current.filter((e) => inFeed(e, source) && e.value < 0)))}
+              </p>
+            )}
+            {source === 'Market ledger' && (
+              <p>
+                {current.filter((e) => e.linked).length} CASH matches ·{' '}
+                {current.filter((e) => e.check === 'Missing CASH').length} missing from CASH
               </p>
             )}
             {preview.preview.changed ? (
@@ -409,7 +434,8 @@ export default function DailyLedger({
   const qty = kind === 'GRC units';
   const filtered = range.filter(
     (e) =>
-      (kind === 'All entries' ||
+      ((kind === 'All entries' && !e.linked) ||
+        (kind === 'Market ledger' && markets.includes(e.kind)) ||
         (kind === 'Bank matched'
           ? e.kind === 'PAY' && e.bank.endsWith('match')
           : kind === 'Posted PAY'
@@ -420,7 +446,10 @@ export default function DailyLedger({
       (!vertical || e.vertical === vertical) &&
       (!party || e.name === party) &&
       (!bank || e.bank === bank) &&
-      (!review || (review === 'Exceptions' ? e.check && e.check !== 'Matched' : e.check === review)) &&
+      (!review ||
+        (review === 'Exceptions'
+          ? e.check && !['CASH matched', 'Matched'].includes(e.check)
+          : e.check === review)) &&
       (!search || (e.name + ' ' + e.ref).toLowerCase().includes(search.toLowerCase())),
   );
   const groups = new Map<
@@ -449,6 +478,7 @@ export default function DailyLedger({
   );
   const fmt = qty ? (n: number) => n.toLocaleString('en-IN', { maximumFractionDigits: 5 }) + ' units' : money;
   const labels =
+    kind === 'Market ledger' ||
     feeds.includes(kind) ||
     kind === 'Bank matched' ||
     kind === 'Posted PAY' ||
@@ -531,6 +561,7 @@ export default function DailyLedger({
               {[
                 'Posted PAY',
                 'Bank matched',
+                'Market ledger',
                 ...feeds,
                 'PAY',
                 'Unposted',
@@ -621,6 +652,17 @@ export default function DailyLedger({
           separately to avoid counting the same ledger payment twice.
         </p>
       </article>
+      {(kind === 'Market ledger' || markets.includes(kind)) && (
+        <article>
+          <h2>Market cash reconciliation</h2>
+          <p>
+            {filtered.filter((e) => e.linked).length} matched to CASH ·{' '}
+            {filtered.filter((e) => e.check === 'Missing CASH').length} missing from CASH ·{' '}
+            {filtered.filter((e) => e.check === 'CASH mismatch').length} conflicts. These are supplier journal
+            amounts. Posting is unverified. Check Best Price against the card before combining payments.
+          </p>
+        </article>
+      )}
       <Ageing bills={d.bills || {}} through={to || last} vertical={vertical} party={party} search={search} />
       <div className="ol-metrics">
         {[
