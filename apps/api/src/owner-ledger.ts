@@ -1,3 +1,4 @@
+import {initializeDaily, createDailyRouter} from './ana-daily.js';
 import express from 'express';
 import multer from 'multer';
 import { createHash, randomUUID } from 'node:crypto';
@@ -18,6 +19,7 @@ type Ledger = {
 };
 class Invalid extends Error {}
 export async function initializeOwnerLedger(db: Db) {
+  await initializeDaily(db);
   await db.query(
     'CREATE TABLE IF NOT EXISTS ana_bank_ledgers (owner_id bigint PRIMARY KEY, revision bigint NOT NULL DEFAULT 0, ledger jsonb NOT NULL)',
   );
@@ -152,6 +154,7 @@ export function createOwnerLedgerRouter(deps: Deps) {
       res.status(503).json({ message: 'Cannot verify access.' });
     }
   });
+  router.use('/daily',createDailyRouter(deps));
   const handle: express.RequestHandler = async (req, res) => {
     try {
       const owner = res.locals.owner,

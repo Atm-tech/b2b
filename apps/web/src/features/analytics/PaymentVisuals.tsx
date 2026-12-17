@@ -6,10 +6,11 @@ export function PaymentVisuals({
   rows,
   qty,
   view,
-  select,
+  select, labels,
 }: {
   rows: Row[];
   view: string;qty:boolean;
+  labels?:string[];
   select: (key: string) => void;
 }) {
   const [limit, setLimit] = useState(8);
@@ -20,8 +21,8 @@ export function PaymentVisuals({
   return (
     <div>
       <div className="pv-legend">
-        <span>Paid out</span>
-        <span>Received</span>
+        <span>{labels?.[0]??'Paid out'}</span>
+        <span>{labels?.[1]??'Received'}</span>
         <small>
           {dials?'Centre shows share of total ':'Bar length shows total '}{qty?'units':'money moved'}
         </small>

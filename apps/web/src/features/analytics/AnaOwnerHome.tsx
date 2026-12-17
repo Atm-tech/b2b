@@ -1,7 +1,8 @@
-﻿import { lazy, Suspense, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useState, type ReactNode } from 'react';
 import './ana-owner.css';
 const Ledger = lazy(() => import('./OwnerLedger'));
-type Page = 'home' | 'B-B' | 'Payment Tracker' | 'Party' | 'Statutory';
+const Daily = lazy(() => import('./DailyLedger'));
+type Page = 'Daily upload' | 'Statements' | 'home' | 'B-B' | 'Payment Tracker' | 'Party' | 'Statutory';
 
 export function AnaOwnerHome({
   enabled,
@@ -26,11 +27,24 @@ export function AnaOwnerHome({
         {children}
       </>
     );
-  if (page === 'Party' || page === 'Statutory')
+  if (page === 'Party' || page === 'Daily upload')
+    return (
+      <main className="ao-shell ana-theme">
+        <Suspense fallback={<p>Opening ledger...</p>}>
+          <Daily token={token} upload={page === 'Daily upload'} go={setPage} />
+        </Suspense>
+      </main>
+    );
+  if (page === 'Statements' || page === 'Statutory')
     return (
       <main className="ao-shell ana-theme">
         <Suspense fallback={<p>Opening Payment Tracker…</p>}>
-          <Ledger key={page} section={page} token={token} close={() => setPage('Payment Tracker')} />
+          <Ledger
+            key={page}
+            section={page === 'Statements' ? 'Party' : page}
+            token={token}
+            close={() => setPage('Payment Tracker')}
+          />
         </Suspense>
       </main>
     );
@@ -42,7 +56,9 @@ export function AnaOwnerHome({
       ]
     : [
         ['Statutory', '01', 'Track payments by statutory category and month'],
-        ['Party', '02', 'Explore payments by vertical, party and product'],
+        ['Party', '02', 'Review payments, purchases and sales by vertical and party'],
+        ['Daily upload', '03', 'Preview and reconcile Excel reports before saving'],
+        ['Statements', '04', 'Manual statements, party directory and product analysis'],
       ];
   return (
     <main className="ao-shell">

@@ -37,6 +37,10 @@ test('ANA opens private ledger and drills from vertical to party, including the 
     root = createRoot(document.getElementById('root'));
     let reads = 0;
     m.api.get = async (path, config) => {
+      if(path==='/ana-ledger/daily')return {data:{asOf:'2026-12-15',parties:1,coverage:{},sales:{},history:[],extra:[],entries:[
+        {name:'Sample',kind:'PAY',status:'POSTED',value:12345,date:'2026-12-14',vertical:'Groceries',ref:'VP1',check:'Matched',bank:'Cheque match'},
+        {name:'Sample',kind:'PAY',status:'UNPOSTED',value:20000,date:'2026-12-15',vertical:'Groceries',ref:'VP2',check:'Amount',bank:'Unmatched'}
+      ]}};
       assert.equal(path, '/ana-ledger');
       assert.equal(config.headers.authorization, 'Bearer owner');
       reads++;
@@ -93,6 +97,14 @@ test('ANA opens private ledger and drills from vertical to party, including the 
     await click('\u2190 ANA home');
     await menu('Payment Tracker');
     await menu('Party');
+    assert.match(document.querySelector('.ol-metrics').textContent,/123\.45/);
+    await click('Data');
+    await click('Groceries');
+    assert.match(document.body.textContent,/Sample/);
+    await click('Daily upload');
+    assert.match(document.body.textContent,/Preview changes/);
+    await click('\u2190 Payment Tracker');
+    await menu('Statements');
     assert.ok(document.querySelector('.pv-ring'));
     await click('Qty');
      assert.match(document.querySelector('.ol-metrics').textContent,/8 units/);

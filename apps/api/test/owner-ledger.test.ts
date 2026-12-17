@@ -91,6 +91,7 @@ test(
     await db.query(
       'CREATE TEMP TABLE ana_bank_ledgers(owner_id bigint PRIMARY KEY, revision bigint NOT NULL DEFAULT 0, ledger jsonb NOT NULL)',
     );
+    await db.query('CREATE TEMP TABLE ana_daily_packs(owner_id bigint PRIMARY KEY, revision integer NOT NULL, pack jsonb NOT NULL, history jsonb NOT NULL)');
     await initializeOwnerLedger(db);
     const app = express();
     app.use(express.json());
@@ -123,6 +124,31 @@ test(
       return form;
     };
     try {
+      const pack = (confirm?:string,user='ana')=>{
+        const form=new FormData();
+        for(const rows of [
+          [['Supplier Name','Remarks'],['Acme','Packing']],
+          [['Ledger','Type','Entry No','Entry Date','CHQ DATE','CHQ NO.','BRS DATE','Debit','Credit'],
+           ['Acme','PAY','VP1',46371,null,null,null,121.51,0],
+           ['Acme','Purchase Service','EX1',46371,null,null,null,88,0]]
+        ]){
+          const book=XLSX.utils.book_new();
+          XLSX.utils.book_append_sheet(book,XLSX.utils.aoa_to_sheet(rows),'Data');
+          form.append('files',new Blob([XLSX.write(book,{type:'buffer',bookType:'xlsx'})]),'test.xlsx');
+        }
+        form.set('asOf','2026-12-15');
+        if(confirm) form.set('confirm',confirm);
+        return fetch(base+'/daily',{method:'POST',headers:{authorization:'Bearer '+user},body:form});
+      };
+      assert.equal((await pack(undefined,'other')).status,403);
+      const check=await (await pack()).json() as any;
+      assert.equal(check.entries.length,1);
+      assert.equal(check.entries[0].vertical,'Groceries');
+      assert.equal(check.entries[0].value,12151);
+      assert.equal(check.revision,0);
+      assert.equal((await pack(check.preview.token)).status,200);
+      assert.equal((await pack(check.preview.token)).status,400);
+      assert.equal(((await (await pack()).json()) as any).preview.changed,false);
       assert.equal((await call(undefined, 'other')).status, 403);
       assert.equal((await call(statement(0, 'preview'), 'other')).status, 403);
       const party = (await (
