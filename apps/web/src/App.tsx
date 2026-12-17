@@ -12,6 +12,7 @@ import {focusBillSnapshot,type BillQrResult} from '@aapoorti-b2b/domain';
 import {RoleAnalysis} from './features/analytics/RoleAnalysis';
 import {AnalystWorkspace} from './features/analytics/AnalystWorkspace';
 import {FirstLoginPassword} from "./components/FirstLoginPassword";
+import {AnaOwnerHome} from './features/analytics/AnaOwnerHome';
 import {VersionWorkspace} from "./features/stock-v2/VersionWorkspace";
 import {useLegacyVersionDraft} from "./features/stock-v2/useLegacyVersionDraft";
 import {browserTerminal,useTerminalSession,type SessionConflict} from './app/terminalSession';
@@ -1556,6 +1557,7 @@ function App() {
   );
 
   return (
+    <AnaOwnerHome key={currentUser.id} enabled={isDataAnalyst && currentUser.username.toLowerCase()==='ana'} token={sessionToken} logout={()=>void doLogout()}>
     <VersionWorkspace key={currentUser.id} onLogout={()=>void doLogout()} user={currentUser} token={sessionToken} busy={loading} snapshot={snapshot}>
     <main className={`${effectiveSimpleMode ? "app-shell simple-shell" : "app-shell"}${isWhatsAppWorkspaceUser ? " whatsapp-admin-app" : ""}${isOperationsHomeUser?" operations-app":""}`}>
       <header className="app-topbar" ref={observeTopbarHeight}>
@@ -1980,6 +1982,7 @@ function App() {
       })}</nav>}
     </main>
     </VersionWorkspace>
+    </AnaOwnerHome>
   );
 }
 

@@ -2,6 +2,7 @@ import {initializeWarehousePicking,assertWarehousePickingReady} from './warehous
 import {reconcileCatalogTaxonomy} from './catalog-taxonomy.js';
 import {operationTimestamp} from './operation-date.js';
 import {resolveMrpProduct,initializeBarcodeMrp,syncCatalogPricing} from './barcode-mrp.js';
+import {initializeOwnerLedger} from './owner-ledger.js';
 import {initializeAnalystAccount} from './analyst-access.js';
 import {initializeStaffRoster,matchesStaffPassword} from './staff-roster.js';
 import {initializeStockV2} from './stock-v2-routes.js';
@@ -159,6 +160,7 @@ async function initializeDatabase() {
   await seedDatabase();
   await withTransaction(initializeStaffRoster);
   await withTransaction(initializeAnalystAccount);
+  await withTransaction(initializeOwnerLedger);
   await syncWhatsAppCatalogMinimums();
   await reconcileFinancialTotals();
   await backfillProductWeights();

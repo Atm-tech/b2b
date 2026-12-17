@@ -1,0 +1,114 @@
+﻿.ao-shell,
+.ao-return {
+  background: #071420;
+  color: #ecf6ff;
+  font-family: Inter, system-ui, sans-serif;
+  box-sizing: border-box;
+}
+.ao-shell {
+  min-height: 100dvh;
+  padding: clamp(14px, 3vw, 48px);
+  background: radial-gradient(ellipse at 85% 0, #103e42, transparent 53%), #071420;
+}
+.ao-wrap {
+  max-width: 1000px;
+  margin: auto;
+}
+.ao-wrap header,
+.ao-return,
+.ao-grid strong,
+.ao-tag {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.ao-wrap header,
+.ao-grid strong {
+  justify-content: space-between;
+}
+.ao-wrap header {
+  padding-bottom: 20px;
+  border-bottom: 1px solid #284253;
+  color: #a8bccd;
+}
+.ao-wrap header b {
+  color: #63e8c1;
+  letter-spacing: 2px;
+}
+.ao-return {
+  padding: 9px 18px;
+  font-size: 13px;
+  color: #a6bccd;
+}
+.ao-wrap button,
+.ao-return button {
+  background: #132a3c;
+  color: #ecf6ff;
+  border: 1px solid #305164;
+  border-radius: 10px;
+  padding: 10px 16px;
+  cursor: pointer;
+  font: inherit;
+}
+.ao-wrap button:hover,
+.ao-return button:hover,
+.ao-wrap button:focus-visible {
+  border-color: #6ef2c2;
+  box-shadow: 0 0 0 2px #79e8c11f;
+}
+.ao-wrap h1 {
+  font-size: clamp(32px, 5vw, 58px);
+  letter-spacing: -0.05em;
+  color: #eff8ff;
+  margin: clamp(45px, 11vh, 125px) 0 28px;
+}
+.ao-wrap .ao-back {
+  margin-top: 22px;
+}
+.ao-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+}
+.ao-grid button {
+  border-radius: 24px;
+  background: linear-gradient(125deg, #123946, #0e2634);
+  color: #b5cfda;
+  text-align: left;
+  padding: clamp(22px, 3vw, 38px);
+  line-height: 1.5;
+}
+.ao-grid button + button {
+  background: linear-gradient(125deg, #134338, #0c292b);
+  border-color: #306155;
+}
+.ao-grid button + button:hover {
+  border-color: #69f6c9;
+}
+.ao-grid strong {
+  color: white;
+  font-size: clamp(24px, 3vw, 34px);
+  letter-spacing: -0.04em;
+  margin: 44px 0 8px;
+}
+.ao-grid strong span,
+.ao-tag {
+  color: #67eac1;
+}
+.ao-tag {
+  text-transform: uppercase;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+@media (max-width: 670px) {
+  .ao-grid {
+    grid-template-columns: 1fr;
+  }
+  .ao-grid strong {
+    margin-top: 22px;
+  }
+  .ao-wrap h1 {
+    margin-top: 32px;
+  }
+}

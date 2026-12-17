@@ -4,6 +4,7 @@ import { bulkClosePurchaseOrders } from "./db.js";
 import {createWarehousePickingRouter} from './warehouse-picking.js';
 import {sendPushToUser} from './push-notifications.js';
 import {createBillQrRouter} from './bill-qr.js';
+import {createOwnerLedgerRouter} from './owner-ledger.js';
 import {analystReadOnly} from './analyst-access.js';
 import {initialPasswordBoundary,createInitialPasswordRouter} from './initial-password-routes.js';
 import {createStockV2Router} from './stock-v2-routes.js';
@@ -380,6 +381,7 @@ app.use("/uat",createUatRouter({getUser:getUserBySessionToken,transaction:execut
 app.use(uatBoundary({getUser:getUserBySessionToken,transaction:executeDatabaseReadTransaction}));
 app.use(genesisBoundary(getUserBySessionToken));
 app.use(salesTeamResponseBoundary(getUserBySessionToken,executeDatabaseTransaction));
+app.use('/ana-ledger',createOwnerLedgerRouter({getUser:getUserBySessionToken,transaction:executeDatabaseTransaction}));
 app.use(analystReadOnly(getUserBySessionToken));
 app.use('/stock-v2',createStockV2Router({push:sendPushToUser,getUser:getUserBySessionToken,transaction:executeDatabaseTransaction}));
 app.use("/workflow-channel",createWorkflowChannelRouter({getUser:getUserBySessionToken,transaction:executeDatabaseTransaction}));
