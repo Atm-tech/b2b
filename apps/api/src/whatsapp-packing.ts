@@ -40,9 +40,9 @@ export function createPackingService(deps:Deps) {
     if(!input.reason?.trim()||!Array.isArray(input.lines)||input.lines.length!==lines.length||new Set(input.lines.map(l=>l.id)).size!==lines.length)throw new Error('Record a reason and the recounted quantity of every item.');
     let expected=0,tolerance=0,changed=false,total=0;
     for(const line of lines){const next=input.lines.find(l=>l.id===line.id);if(!next||!Number.isFinite(next.quantity)||next.quantity<0||next.quantity>Number(line.quantity)||!['None','Missing','Damaged'].includes(next.issue))throw new Error('Recounted quantities must be between zero and the ordered quantity.');const reduced=next.quantity<Number(line.quantity);if(reduced&&next.issue==='None'||!reduced&&next.issue!=='None')throw new Error('Specify Missing or Damaged only for reduced quantities.');changed ||= reduced;expected+=next.quantity*Number(line.default_weight_kg);tolerance+=next.quantity*Number(line.tolerance_kg)+next.quantity*Number(line.default_weight_kg)*Number(line.tolerance_percent)/100;total+=amounts(line,next.quantity).totalAmount;}
-    const hasGoods=input.lines.some(l=>l.quantity>0);if(!input.machineBroken&&hasGoods&&(!Number.isFinite(input.weight)||Number(input.weight)<=0))throw new Error('Enter the rechecked weight or report that the weighing machine is unavailable.');
+    const hasGoods=input.lines.some(l=>l.quantity>0);
     if(input.weight!==null&&(!Number.isFinite(input.weight)||input.weight<0))throw new Error('Enter a valid weight.');
-    const override=hasGoods&&(input.machineBroken||Math.abs(Number(input.weight)-expected)>Math.max(.05,tolerance));
+    const override=hasGoods&&(input.machineBroken||(input.weight!==null&&Math.abs(input.weight-expected)>Math.max(.05,tolerance)));
     if(hasGoods)total+=lines.reduce((sum,l)=>sum+Number(l.delivery_charge),0);
     const status=override?'Override Approval Required':changed?'Sales Review Required':'Ready to Finalize';
     const updated=(await db.query(`UPDATE whatsapp_packing_reviews SET report_json=$2::jsonb,reason=$3,expected_weight=$4,measured_weight=$5,override_required=$6,override_approved_by=NULL,override_reason='',status=$7,reported_by=$8,proposed_total=$9,revision=revision+1,updated_at=NOW() WHERE id=$1 RETURNING *`,[id,JSON.stringify({...input,changed}),input.reason,expected,input.weight,override,status,actor.id,total])).rows[0];

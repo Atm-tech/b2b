@@ -3486,12 +3486,14 @@ export async function createReceiptCheck(payload: {
     if (partialReceipt && !payload.confirmPartial) {
       throw new Error("Confirm partial receipt before saving.");
     }
-    const containerWeightKg = Math.max(payload.containerWeightKg || 0, 0);
+    const containerWeightKg = payload.actualWeightKg > 0 ? Math.max(payload.containerWeightKg || 0, 0) : 0;
     const netWeightKg = Math.max(payload.actualWeightKg - containerWeightKg, 0);
     const expectedWeightKg = payload.receivedQuantity * numberValue(product.default_weight_kg);
     const toleranceByPercent = (expectedWeightKg * numberValue(product.tolerance_percent)) / 100;
     const allowedVariance = Math.max(numberValue(product.tolerance_kg), toleranceByPercent);
-    const weightVarianceKg = netWeightKg - expectedWeightKg;
+    // Zero is the existing receipt schema's unweighed value.
+    if (!Number.isFinite(payload.actualWeightKg) || payload.actualWeightKg < 0) throw Error("Invalid weight.");
+    const weightVarianceKg = payload.actualWeightKg > 0 ? netWeightKg - expectedWeightKg : 0;
     const flagged = Math.abs(weightVarianceKg) > allowedVariance || partialReceipt;
 
     await query(

@@ -469,7 +469,7 @@ app.post("/products", async (req, res) => wrap(res, async () => {
       unit: requiredString(req.body?.unit, "Unit"),
       defaultGstRate: parseOptionalGstRate(req.body?.defaultGstRate) ?? 0,
       defaultTaxMode: (optionalString(req.body?.defaultTaxMode) || (String(req.body?.defaultGstRate || "").trim().toUpperCase() === "NA" ? "NA" : "Exclusive")) as ProductMaster["defaultTaxMode"],
-      defaultWeightKg: requiredNumber(req.body?.defaultWeightKg, "Default weight"),
+      defaultWeightKg: requiredNumber(req.body?.defaultWeightKg || 0, "Default weight"),
       toleranceKg: requiredNumber(req.body?.toleranceKg, "Tolerance kg"),
       tolerancePercent: requiredNumber(req.body?.tolerancePercent, "Tolerance percent"),
       allowedWarehouseIds: requiredStringArray(req.body?.allowedWarehouseIds, "Allowed warehouses"),
@@ -499,7 +499,7 @@ app.patch("/products/:sku", async (req, res) => wrap(res, async () => {
       unit: requiredString(req.body?.unit, "Unit"),
       defaultGstRate: parseOptionalGstRate(req.body?.defaultGstRate) ?? 0,
       defaultTaxMode: (optionalString(req.body?.defaultTaxMode) || (String(req.body?.defaultGstRate || "").trim().toUpperCase() === "NA" ? "NA" : "Exclusive")) as ProductMaster["defaultTaxMode"],
-      defaultWeightKg: requiredNumber(req.body?.defaultWeightKg, "Default weight"),
+      defaultWeightKg: requiredNumber(req.body?.defaultWeightKg || 0, "Default weight"),
       toleranceKg: requiredNumber(req.body?.toleranceKg, "Tolerance kg"),
       tolerancePercent: requiredNumber(req.body?.tolerancePercent, "Tolerance percent"),
       allowedWarehouseIds: requiredStringArray(req.body?.allowedWarehouseIds, "Allowed warehouses"),
@@ -538,7 +538,7 @@ app.post("/products/bulk", async (req, res) => wrap(res, async () => {
       unit: requiredString(row?.unit, "Unit"),
       defaultGstRate: parseOptionalGstRate(row?.defaultGstRate) ?? 0,
       defaultTaxMode: (optionalString(row?.defaultTaxMode) || (String(row?.defaultGstRate || "").trim().toUpperCase() === "NA" ? "NA" : "Exclusive")) as ProductMaster["defaultTaxMode"],
-      defaultWeightKg: requiredNumber(row?.defaultWeightKg, "Default weight"),
+      defaultWeightKg: requiredNumber(row?.defaultWeightKg || 0, "Default weight"),
       toleranceKg: requiredNumber(row?.toleranceKg, "Tolerance kg"),
       tolerancePercent: requiredNumber(row?.tolerancePercent, "Tolerance percent"),
       allowedWarehouseIds: requiredStringArray(row?.allowedWarehouseIds, "Allowed warehouses"),
@@ -1251,7 +1251,7 @@ app.post("/receipt-checks", async (req, res) => wrap(res, async () => {
       warehouseId: requiredString(req.body?.warehouseId, "Warehouse"),
       receivedQuantity: requiredNumber(req.body?.receivedQuantity, "Received quantity"),
       actualMrp: optionalNumber(req.body?.actualMrp),
-      actualWeightKg: requiredNumber(req.body?.actualWeightKg, "Actual weight"),
+      actualWeightKg: requiredNumber(req.body?.actualWeightKg || 0, "Actual weight"),
       containerWeightKg: optionalNumber(req.body?.containerWeightKg) ?? 0,
       weighingProofName: optionalString(req.body?.weighingProofName),
       cashProofName: optionalString(req.body?.cashProofName),
@@ -1803,7 +1803,7 @@ app.get("/whatsapp/packing-reviews",async(req,res)=>{
 app.post("/whatsapp/packing-reviews/:id/:action",async(req,res)=>wrap(res,async()=>{
   const user=await requireWhatsAppPilot(req,["Admin","Sales","Warehouse Manager"]);const admin=isWhatsAppAdminUser(user);
   if(req.params.action==='open')await packingService.open(req.params.id,user,admin);
-  else if(req.params.action==='report')await packingService.report(req.params.id,{lines:req.body?.lines,reason:optionalString(req.body?.reason)||'',weight:req.body?.weight===null?null:Number(req.body?.weight),machineBroken:req.body?.machineBroken===true},user,admin);
+  else if(req.params.action==='report')await packingService.report(req.params.id,{lines:req.body?.lines,reason:optionalString(req.body?.reason)||'',weight:req.body?.weight==null||req.body.weight===''?null:Number(req.body.weight),machineBroken:req.body?.machineBroken===true},user,admin);
   else if(req.params.action==='finalize')await packingService.finalize(req.params.id,user,admin);
   else await packingService.act(req.params.id,{action:req.params.action,note:optionalString(req.body?.note)||'',balance:optionalString(req.body?.balance)},user,admin);
   void processWhatsAppPackingReviews().catch(error=>console.error('Packing review notification failed',error));

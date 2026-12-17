@@ -78,7 +78,7 @@ test("confirmation reminders ignore cancelled or superseded confirmations and ov
 });
 
 test("shortage lifecycle against isolated local PostgreSQL",{skip:process.env.SHORTAGE_TEST_LOCAL!=="1"},async t=>{
-  const env=dotenv.parse(fs.readFileSync(path.join(root,".env")));
+  const env=process.env.OPERATIONS_TEST_DATABASE_URL?{} as Record<string,string>:dotenv.parse(fs.readFileSync(path.join(root,".env")));
   // Intentionally ignore DATABASE_URL: this test must never connect to production.
   const testUrl=process.env.OPERATIONS_TEST_DATABASE_URL;
   if(testUrl)assert.ok(["localhost","127.0.0.1"].includes(new URL(testUrl).hostname),"Local test database only");
@@ -373,7 +373,14 @@ test("shortage lifecycle against isolated local PostgreSQL",{skip:process.env.SH
     });
     async function packingOrder(){const id=await unconfirmed();const cart=await service.confirm(id);const review=await packing.open(cart,warehouse);return {id,cart,review};}
     const recheck=(row:any,quantity:number,weight:number|null,machineBroken=false)=>({lines:row.original_json.map((line:any)=>({id:line.id,quantity,issue:quantity<line.quantity?'Missing' as const:'None' as const})),weight,machineBroken,reason:machineBroken?'Scale is broken; all quantities physically recounted':'Physical recount completed'});
-    await t.test("packing recheck is durable, warehouse-scoped and blocks dispatch and unapproved finalization",async()=>{
+    await t.test("recount without weighing still checks changes",async()=>{
+       const {review}=await packingOrder();
+       const updated=await packing.report(review.id,recheck(review,60,null),warehouse);
+       assert.equal(updated.status,'Ready to Finalize');
+       assert.equal(updated.measured_weight,null);
+       await packing.finalize(review.id,warehouse);
+     });
+     await t.test("packing recheck is durable, warehouse-scoped and blocks dispatch and unapproved finalization",async()=>{
       const {cart,review}=await packingOrder();assert.equal((await packing.open(cart,warehouse)).id,review.id);
       assert.equal((await packing.list({...warehouse,warehouseIds:['OTHER']})).cases.some(item=>item.id===review.id),false);
       await assert.rejects(()=>packing.report(review.id,recheck(review,60,6),{...warehouse,warehouseIds:['OTHER']}));

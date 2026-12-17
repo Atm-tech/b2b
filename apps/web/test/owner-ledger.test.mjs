@@ -55,7 +55,7 @@ test('ANA opens private ledger and drills from vertical to party, including the 
             ['', -80000, 'GST transaction'],
           ].map(([partyId, paise, narration], i) => ({
             id: String(i),
-            product: i === 0 ? 'Soap' : '',
+            product: i === 0 ? 'Soap' : '',quantity:i===0?8:undefined,
             statutory: i === 3 ? 'GST' : '',
             partyId,
             paise,
@@ -86,11 +86,20 @@ test('ANA opens private ledger and drills from vertical to party, including the 
       act(async () => document.querySelector('button[aria-label="' + name + '"]').click());
     await menu('B-B');
     assert.match(document.body.textContent, /Operations intelligence/);
+     await click('Qty');
+     assert.match(document.body.textContent,/SO quantity/);
+     await click('Amount');
+     assert.match(document.body.textContent,/PO amount/);
     await click('\u2190 ANA home');
     await menu('Payment Tracker');
     await menu('Party');
     assert.ok(document.querySelector('.pv-ring'));
-    await click('Graph');
+    await click('Qty');
+     assert.match(document.querySelector('.ol-metrics').textContent,/8 units/);
+     assert.match(document.body.textContent,/2 entries without quantity/);
+     await click('Graph');
+     assert.match(document.querySelector('.pv-graph').textContent,/8 units/);
+     await click('Amount');
     assert.ok(document.querySelector('.pv-graph'));
     await click('Data');
     await click('Product');

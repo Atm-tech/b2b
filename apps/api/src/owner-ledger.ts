@@ -1,4 +1,4 @@
-﻿import express from 'express';
+import express from 'express';
 import multer from 'multer';
 import { createHash, randomUUID } from 'node:crypto';
 import type { AppUser } from '@aapoorti-b2b/domain';
@@ -94,7 +94,12 @@ function change(state: Ledger, body: any) {
       if (!entry) throw new Invalid('Transaction not found.');
       const category = body.statutory === '' ? '' : label(body.statutory);
       const product = body.product === '' ? '' : label(body.product);
-      entry.statutory = category;
+      if(body.quantity!==undefined){
+         const quantity=body.quantity===''?undefined:Number(body.quantity);
+         if(quantity!==undefined&&(!Number.isFinite(quantity)||quantity<=0))throw new Invalid('Enter a positive quantity or leave it blank.');
+         entry.quantity=quantity;
+       }
+       entry.statutory = category;
       entry.product = product
         ? state.entries.find((e) => e.product && norm(e.product) === norm(product))?.product || product
         : '';

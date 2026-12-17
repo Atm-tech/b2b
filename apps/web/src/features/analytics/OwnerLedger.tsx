@@ -1,3 +1,4 @@
+import {MeasureSwitch} from './MeasureSwitch';
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../../app/shared';
 import { PaginatedTable } from '../../components/PaginatedTable';
@@ -11,6 +12,7 @@ type Entry = {
   narration: string;
   reference: string;
   paise: number;
+  quantity?:number;
   partyId: string;
   batch: string;
   product?: string;
@@ -27,22 +29,24 @@ const currency = new Intl.NumberFormat('en-IN', {
 });
 const money = (n: number) => currency.format(n / 100);
 const dateLabel = (s: string) => s.split('-').reverse().join('/');
-function totals(rows: Entry[]) {
+const units=(value:number)=>value.toLocaleString('en-IN',{maximumFractionDigits:6})+' units';
+ function totals(rows: Entry[],qty=false) {
   let paid = 0,
     received = 0;
   for (const e of rows)
-    if (e.paise < 0) paid -= e.paise;
-    else received += e.paise;
+    if (e.paise < 0) paid += qty?(e.quantity||0):-e.paise;
+    else received += qty?(e.quantity||0):e.paise;
   return { paid, received, net: received - paid };
 }
-function Amounts({ rows }: { rows: Entry[] }) {
-  const { paid, received, net } = totals(rows);
+function Amounts({ rows,qty=false }: { rows: Entry[];qty?:boolean }) {
+ const display=qty?units:money;
+  const { paid, received, net } = totals(rows,qty);
   return (
     <div className="ol-metrics">
       {[
-        ['Paid out', money(paid)],
-        ['Received', money(received)],
-        ['Net movement', money(net)],
+        ['Paid out', display(paid)],
+        ['Received', display(received)],
+        ['Net movement', display(net)],
         ['Transactions', rows.length.toLocaleString('en-IN')],
       ].map(([title, value]) => (
         <div key={title}>
@@ -75,10 +79,12 @@ export default function OwnerLedger({
   close: () => void;
   section: 'Statutory' | 'Party';
 }) {
-  const statutory = section === 'Statutory';
+  const [qty,setQty]=useState(false);
+ const display=qty?units:money;
+ const statutory = section === 'Statutory';
   const [view, setView] = useState('Dials');
   const [importCategory, setImportCategory] = useState(statutory ? 'Other statutory' : '');
-  const [tag, setTag] = useState<{ id: string; product: string; statutory: string } | null>(null);
+  const [tag, setTag] = useState<{ id: string; product: string; statutory: string;quantity:string } | null>(null);
   const [data, setData] = useState<State>({ revision: 0, parties: [], entries: [], imports: [] });
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
@@ -184,6 +190,7 @@ export default function OwnerLedger({
     .sort((a, b) => b.date.localeCompare(a.date));
   const groups = new Map<string, Entry[]>();
   for (const e of rows) {
+    if(qty&&!e.quantity)continue;
     const p = byId.get(e.partyId);
     const key =
       group === 'Product'
@@ -206,7 +213,7 @@ export default function OwnerLedger({
       group === 'Party within vertical' && byId.has(key)
         ? byId.get(key)!.vertical + ' / ' + byId.get(key)!.name
         : key || 'Unassigned',
-    ...totals(items),
+    ...totals(items,qty),
     count: items.length,
   })).sort((a, b) => b.paid + b.received - (a.paid + a.received));
   function drill(key: string) {
@@ -296,7 +303,8 @@ export default function OwnerLedger({
                           />
                         </label>
                       )}
-                      <button disabled={busy}>Save</button>
+                      <label>Quantity (optional)<input type="number" min="0" step="any" value={tag.quantity} onChange={ev=>setTag({...tag,quantity:ev.target.value})}/></label>
+                       <button disabled={busy}>Save</button>
                       <button type="button" onClick={() => setTag(null)}>
                         Cancel
                       </button>
@@ -305,7 +313,7 @@ export default function OwnerLedger({
                     <button
                       disabled={busy}
                       onClick={() =>
-                        setTag({ id: e.id, product: e.product || '', statutory: e.statutory || '' })
+                        setTag({ id: e.id, quantity:String(e.quantity??''),product: e.product || '', statutory: e.statutory || '' })
                       }
                     >
                       {e.statutory || e.product || 'Add tag'}
@@ -313,8 +321,9 @@ export default function OwnerLedger({
                   )}
                 </td>
               )}
-              <td>{e.paise < 0 ? money(-e.paise) : '–'}</td>
-              <td>{e.paise > 0 ? money(e.paise) : '–'}</td>
+              {review&&<td>{e.quantity??'--'}</td>}
+               <td>{e.paise < 0 ? !review&&qty?(e.quantity?units(e.quantity):'Missing qty'): money(-e.paise) : '–'}</td>
+              <td>{e.paise > 0 ? !review&&qty?(e.quantity?units(e.quantity):'Missing qty'): money(e.paise) : '–'}</td>
             </tr>
           )}
         >
@@ -323,6 +332,7 @@ export default function OwnerLedger({
               <th>Date / account</th>
               <th>Bank narration / reference</th>
               <th>Vertical / party</th>
+              {review&&<th>Qty</th>}
               {!review && <th>{statutory ? 'Category' : 'Product'} / section</th>}
               <th>Paid out</th>
               <th>Received</th>
@@ -472,7 +482,9 @@ export default function OwnerLedger({
               <button onClick={() => setFilters(defaults)}>Clear filters</button>
             </div>
           </article>
-          <Amounts rows={rows} />
+          <div className="ol-head"><MeasureSwitch qty={qty} setQty={setQty}/>
+           {qty&&<small>{rows.filter(e=>!e.quantity).length} entries without quantity excluded from unit totals. Use Add tag or edit a tag to enter units.</small>}</div>
+           <Amounts rows={rows} qty={qty} />
           <article>
             <div className="ol-head">
               <h2>Payment breakdown</h2>
@@ -499,7 +511,7 @@ export default function OwnerLedger({
             </nav>
             {summary.length ? (
               view !== 'Data' ? (
-                <PaymentVisuals key={group + view} view={view} rows={summary} select={drill} />
+                <PaymentVisuals key={group + view} qty={qty} view={view} rows={summary} select={drill} />
               ) : (
                 <div className="ol-scroll">
                   <PaginatedTable
@@ -518,9 +530,9 @@ export default function OwnerLedger({
                             </div>
                           </td>
                           <td>{r.count}</td>
-                          <td>{money(r.paid)}</td>
-                          <td>{money(r.received)}</td>
-                          <td>{money(r.net)}</td>
+                          <td>{display(r.paid)}</td>
+                          <td>{display(r.received)}</td>
+                          <td>{display(r.net)}</td>
                         </tr>
                       );
                     }}
@@ -539,7 +551,7 @@ export default function OwnerLedger({
                 </div>
               )
             ) : (
-              <p>No payments match these filters.</p>
+              <p>{qty&&rows.length?'No quantities recorded for this selection.':'No payments match these filters.'}</p>
             )}
           </article>
           <article>
@@ -653,7 +665,7 @@ export default function OwnerLedger({
           <article>
             <h2>Import a bank statement</h2>
             <p>
-              Text-based PDF, Excel (first sheet), CSV or TXT up to 10 MB. Include date, narration and debit /
+              Text-based PDF, Excel (first sheet), CSV or TXT up to 10 MB. A Qty column is optional. Include date, narration and debit /
               credit columns, or signed amounts (negative for payments). Use DD/MM/YYYY or YYYY-MM-DD.
             </p>
             <form

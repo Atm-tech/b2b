@@ -1,6 +1,6 @@
 import * as XLSX from 'xlsx';
 
-export type BankRow = { date: string; narration: string; reference: string; paise: number };
+export type BankRow = { date: string; narration: string; reference: string; quantity?:number; paise: number };
 const clean = (s: string) =>
   s
     .trim()
@@ -73,6 +73,7 @@ const aliases = {
     'depositinr',
     'amountcr',
   ],
+  quantity:['qty','quantity','units'],
   amount: ['amount', 'amountinr', 'transactionamount', 'txnamount'],
   type: ['drcr', 'crdr', 'type', 'debitcredit', 'transactiontype', 'transactionindicator'],
 };
@@ -147,8 +148,11 @@ export function readStatementTable(rows: string[][]) {
       else if (['cr', 'credit', 'deposit', 'received'].includes(type) && n > 0) paise = n;
       else if (!type) paise = n;
     }
-    if (!narration || !paise || narration.length > 1000 || reference.length > 200) errors.push(i + 1);
-    else entries.push({ date, narration, reference, paise });
+    const rawQuantity=value('quantity').replace(/,/g,'');
+     const quantity=rawQuantity?Number(rawQuantity):undefined;
+     if (quantity!==undefined&&(!Number.isFinite(quantity)||quantity<=0))errors.push(i+1);
+     else if (!narration || !paise || narration.length > 1000 || reference.length > 200) errors.push(i + 1);
+    else entries.push({ date, narration, reference, paise,quantity });
   }
   if (errors.length)
     throw Error(

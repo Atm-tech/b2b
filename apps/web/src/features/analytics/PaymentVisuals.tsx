@@ -1,27 +1,29 @@
-﻿import { useState } from 'react';
+import { useState } from 'react';
 type Row = { key: string; title: string; paid: number; received: number; count: number };
 const currency = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' });
 const amount = (paise: number) => currency.format(paise / 100);
 export function PaymentVisuals({
   rows,
+  qty,
   view,
   select,
 }: {
   rows: Row[];
-  view: string;
+  view: string;qty:boolean;
   select: (key: string) => void;
 }) {
   const [limit, setLimit] = useState(8);
   const total = rows.reduce((sum, row) => sum + row.paid + row.received, 0);
   const max = Math.max(1, ...rows.map((row) => row.paid + row.received));
-  const dials = view === 'Dials';
+  const display=qty?(n:number)=>n.toLocaleString('en-IN',{maximumFractionDigits:6})+' units':amount;
+   const dials = view === 'Dials';
   return (
     <div>
       <div className="pv-legend">
         <span>Paid out</span>
         <span>Received</span>
         <small>
-          {dials ? 'Centre shows share of total money moved' : 'Bar length shows total money moved'}
+          {dials?'Centre shows share of total ':'Bar length shows total '}{qty?'units':'money moved'}
         </small>
       </div>
       <div className={dials ? 'pv-dials' : 'pv-graph'}>
@@ -62,8 +64,8 @@ export function PaymentVisuals({
                 </div>
               )}
               <div className="pv-values">
-                <span>{amount(row.paid)}</span>
-                <span>{amount(row.received)}</span>
+                <span>{display(row.paid)}</span>
+                <span>{display(row.received)}</span>
               </div>
               <small>
                 {row.count} {row.count === 1 ? 'entry' : 'entries'}

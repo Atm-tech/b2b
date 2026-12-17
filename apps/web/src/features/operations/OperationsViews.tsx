@@ -148,7 +148,7 @@ export function WarehouseOperationsView({
             const expanded = expandedIncomingIds[group.id] ?? false;
             const order = first;
             const pendingQty = totalPendingQty;
-            const draft = incomingDrafts[first.id] || { receivedQuantity: String(Math.max(first.quantityOrdered - first.quantityReceived, 0)), actualWeightKg: String(first.expectedWeightKg), containerWeightKg: "0", weighingProofName: "", cashProofName: "", note: "" };
+            const draft = incomingDrafts[first.id] || { receivedQuantity: String(Math.max(first.quantityOrdered - first.quantityReceived, 0)), actualWeightKg: "", containerWeightKg: "0", weighingProofName: "", cashProofName: "", note: "" };
             return <article className="list-card payment-update-card" key={group.id}>
               <div className="payment-update-head">
                 <div>
@@ -183,9 +183,9 @@ export function WarehouseOperationsView({
                 });
               }}>
                 <label>Receive quantity<input type="number" step="any" value={draft.receivedQuantity} onChange={(e) => setIncomingDrafts((current) => ({ ...current, [order.id]: { ...draft, receivedQuantity: e.target.value } }))} /></label>
-                <label>Actual weight<input type="number" step="any" value={draft.actualWeightKg} onChange={(e) => setIncomingDrafts((current) => ({ ...current, [order.id]: { ...draft, actualWeightKg: e.target.value } }))} /></label>
-                <label>Container weight<input type="number" step="any" value={draft.containerWeightKg} onChange={(e) => setIncomingDrafts((current) => ({ ...current, [order.id]: { ...draft, containerWeightKg: e.target.value } }))} /></label>
-                <label>Weighing photo<input type="file" accept="image/*" onChange={(e) => void uploadWeighingProof(order.id, e.target.files?.[0] || null, "incoming")} /></label>
+                <label>Actual weight (optional)<input type="number" step="any" value={draft.actualWeightKg} onChange={(e) => setIncomingDrafts((current) => ({ ...current, [order.id]: { ...draft, actualWeightKg: e.target.value } }))} /></label>
+                <label>Container weight (optional)<input type="number" step="any" value={draft.containerWeightKg} onChange={(e) => setIncomingDrafts((current) => ({ ...current, [order.id]: { ...draft, containerWeightKg: e.target.value } }))} /></label>
+                <label>Weighing photo (optional)<input type="file" accept="image/*" onChange={(e) => void uploadWeighingProof(order.id, e.target.files?.[0] || null, "incoming")} /></label>
                 <label className="wide-field">Proof name<input value={draft.weighingProofName} onChange={(e) => setIncomingDrafts((current) => ({ ...current, [order.id]: { ...draft, weighingProofName: e.target.value } }))} /></label>
                 <label className="wide-field">Note<input value={draft.note} onChange={(e) => setIncomingDrafts((current) => ({ ...current, [order.id]: { ...draft, note: e.target.value } }))} placeholder="Complete or partial receiving note" /></label>
                 <div className="payment-card-actions wide-field bconnect-form-actions">
@@ -219,8 +219,8 @@ export function WarehouseOperationsView({
                 <div><span className="small-label">Delivery</span><strong>{order.deliveryMode}</strong></div>
               </div>
               <div className="form-grid top-gap">
-                <label>Container weight<input type="number" step="any" value={draft.containerWeightKg} onChange={(e) => setOutgoingDrafts((current) => ({ ...current, [order.id]: { ...draft, containerWeightKg: e.target.value } }))} /></label>
-                <label>Weighing photo<input type="file" accept="image/*" onChange={(e) => void uploadWeighingProof(order.id, e.target.files?.[0] || null, "outgoing")} /></label>
+                <label>Container weight (optional)<input type="number" step="any" value={draft.containerWeightKg} onChange={(e) => setOutgoingDrafts((current) => ({ ...current, [order.id]: { ...draft, containerWeightKg: e.target.value } }))} /></label>
+                <label>Weighing photo (optional)<input type="file" accept="image/*" onChange={(e) => void uploadWeighingProof(order.id, e.target.files?.[0] || null, "outgoing")} /></label>
                 <label>Proof name<input value={draft.weighingProofName} onChange={(e) => setOutgoingDrafts((current) => ({ ...current, [order.id]: { ...draft, weighingProofName: e.target.value } }))} /></label>
                 <label>Delivery guy<select value={draft.assignedTo} onChange={(e) => setOutgoingDrafts((current) => ({ ...current, [order.id]: { ...draft, assignedTo: e.target.value } }))}>{deliveryUsers.map((user) => <option key={user.id} value={user.username}>{user.fullName || user.username}</option>)}</select></label>
               </div>
@@ -860,7 +860,7 @@ export function WarehouseOperationsViewV2({
       <PurchaseOrderRemarks lines={group.lines} />
       {group.lines.map((line) => {
         const pendingQty = Math.max(line.quantityOrdered - line.quantityReceived, 0);
-        const draft = incomingDrafts[line.id] || { receivedQuantity: String(pendingQty), actualWeightKg: String(line.expectedWeightKg), containerWeightKg: "0", weighingProofName: "", cashProofName: "", note: "" };
+        const draft = incomingDrafts[line.id] || { receivedQuantity: String(pendingQty), actualWeightKg: "", containerWeightKg: "0", weighingProofName: "", cashProofName: "", note: "" };
         const receipt = receiptByOrderId.get(line.id);
         const netWeight = receipt ? receipt.netWeightKg : Math.max(Number(draft.actualWeightKg || 0) - Number(draft.containerWeightKg || 0), 0);
         const lineNeedsCashProof = line.deliveryMode === "Dealer Delivery" && line.paymentMode === "Cash" && line.cashTiming === "At Delivery";
@@ -876,15 +876,15 @@ export function WarehouseOperationsViewV2({
             <div><span className="small-label">Ordered</span><strong>{line.quantityOrdered}</strong></div>
             <div><span className="small-label">Pending</span><strong>{pendingQty}</strong></div>
             <div><span className="small-label">Expected</span><strong>{line.expectedWeightKg.toFixed(2)} kg</strong></div>
-            <div><span className="small-label">Net</span><strong>{netWeight.toFixed(2)} kg</strong></div>
+            <div><span className="small-label">Net</span><strong>{receipt?.actualWeightKg||Number(draft.actualWeightKg)>0?netWeight.toFixed(2)+" kg":"Not weighed"}</strong></div>
             <div><span className="small-label">Flag</span><strong>{receipt?.flagged ? "Yes" : "No"}</strong></div>
           </div>
           {canManageWarehouseChecks && !received && pendingQty > 0 ? <div className="form-grid top-gap">
             <label>Receive qty<input type="number" step="any" value={draft.receivedQuantity} onChange={(e) => setIncomingDrafts((current) => ({ ...current, [line.id]: { ...draft, receivedQuantity: e.target.value } }))} /></label>
             <label>Actual pack MRP<input type="number" min="0.01" step="0.01" value={draft.actualMrp??String(snapshot.products.find(p=>p.sku===line.productSku)?.mrp||'')} onChange={e=>setIncomingDrafts(c=>({...c,[line.id]:{...draft,actualMrp:e.target.value}}))}/></label>
-            <label>Cumulative gross weight<input type="number" step="any" value={draft.actualWeightKg} onChange={(e) => setIncomingDrafts((current) => ({ ...current, [line.id]: { ...draft, actualWeightKg: e.target.value } }))} /></label>
-            <label>Container weight<input type="number" step="any" value={draft.containerWeightKg} onChange={(e) => setIncomingDrafts((current) => ({ ...current, [line.id]: { ...draft, containerWeightKg: e.target.value } }))} /></label>
-            <label>Weighing photo<input type="file" accept="image/*" onChange={(e) => void uploadWeighingProof(line.id, e.target.files?.[0] || null, "incoming")} /></label>
+            <label>Cumulative gross weight (optional)<input type="number" step="any" value={draft.actualWeightKg} onChange={(e) => setIncomingDrafts((current) => ({ ...current, [line.id]: { ...draft, actualWeightKg: e.target.value } }))} /></label>
+            <label>Container weight (optional)<input type="number" step="any" value={draft.containerWeightKg} onChange={(e) => setIncomingDrafts((current) => ({ ...current, [line.id]: { ...draft, containerWeightKg: e.target.value } }))} /></label>
+            <label>Weighing photo (optional)<input type="file" accept="image/*" onChange={(e) => void uploadWeighingProof(line.id, e.target.files?.[0] || null, "incoming")} /></label>
             <label className="wide-field">Proof name<input value={draft.weighingProofName} onChange={(e) => setIncomingDrafts((current) => ({ ...current, [line.id]: { ...draft, weighingProofName: e.target.value } }))} /></label>
             {lineNeedsCashProof ? <>
               <label>Cash photo<input type="file" accept="image/*,.pdf" onChange={(e) => void uploadIncomingCashProof(line.id, e.target.files?.[0] || null)} /></label>
@@ -904,7 +904,7 @@ export function WarehouseOperationsViewV2({
           let vendorCashProofName = "";
           for (const line of pendingLines.filter((line) => checkedLineIds.includes(line.id))) {
             const pendingQty = Math.max(line.quantityOrdered - line.quantityReceived, 0);
-            const draft = incomingDrafts[line.id] || { receivedQuantity: String(pendingQty), actualWeightKg: String(line.expectedWeightKg), containerWeightKg: "0", weighingProofName: "", cashProofName: "", note: "" };
+            const draft = incomingDrafts[line.id] || { receivedQuantity: String(pendingQty), actualWeightKg: "", containerWeightKg: "0", weighingProofName: "", cashProofName: "", note: "" };
             const receivedQuantity = Number(draft.receivedQuantity || 0);
             const needsCashProof = line.deliveryMode === "Dealer Delivery" && line.paymentMode === "Cash" && line.cashTiming === "At Delivery";
             if (needsCashProof && !draft.cashProofName) {
@@ -993,7 +993,7 @@ export function WarehouseOperationsViewV2({
             <div><span className="small-label">Bill difference</span><strong>{billDifference.toFixed(2)}</strong></div>
           </div>
           <div className="form-grid top-gap">
-            <label>Total stock weight photo<input type="file" accept="image/*" onChange={async (e) => { const file = e.target.files?.[0]; if (!file) return; const uploaded = await onUploadProof(file); if (uploaded && typeof uploaded === "object" && "fileName" in uploaded) setReceiveSummaryDrafts((current) => ({ ...current, [group.id]: { proofName: String((uploaded as { fileName: string }).fileName) } })); }} /></label>
+            <label>Total stock weight photo (optional)<input type="file" accept="image/*" onChange={async (e) => { const file = e.target.files?.[0]; if (!file) return; const uploaded = await onUploadProof(file); if (uploaded && typeof uploaded === "object" && "fileName" in uploaded) setReceiveSummaryDrafts((current) => ({ ...current, [group.id]: { proofName: String((uploaded as { fileName: string }).fileName) } })); }} /></label>
             <label>Proof name<input value={summaryDraft.proofName} onChange={(e) => setReceiveSummaryDrafts((current) => ({ ...current, [group.id]: { proofName: e.target.value } }))} /></label>
           </div>
         </article> : null}
@@ -1165,8 +1165,8 @@ export function WarehouseOperationsViewV2({
             </article>)}
           </div>
         </article></details>
-        <label>Container weight<input type="number" step="any" value={draft.containerWeightKg} onChange={(e) => setOutgoingDrafts((current) => ({ ...current, [group.id]: { ...draft, containerWeightKg: e.target.value } }))} /></label>
-        <label>Weighing photo<input type="file" accept="image/*" onChange={(e) => void uploadWeighingProof(group.id, e.target.files?.[0] || null, "outgoing")} /></label>
+        <label>Container weight (optional)<input type="number" step="any" value={draft.containerWeightKg} onChange={(e) => setOutgoingDrafts((current) => ({ ...current, [group.id]: { ...draft, containerWeightKg: e.target.value } }))} /></label>
+        <label>Weighing photo (optional)<input type="file" accept="image/*" onChange={(e) => void uploadWeighingProof(group.id, e.target.files?.[0] || null, "outgoing")} /></label>
         <label>Proof name<input value={draft.weighingProofName} onChange={(e) => setOutgoingDrafts((current) => ({ ...current, [group.id]: { ...draft, weighingProofName: e.target.value } }))} /></label>
         {canManageDeliveryTagging && !isSelfCollection ? <label>Out delivery<select value={draft.assignedTo} onChange={(e) => setOutgoingDrafts((current) => ({ ...current, [group.id]: { ...draft, assignedTo: e.target.value } }))}>{outboundDeliveryUsers.map((user) => <option key={user.id} value={user.username}>{user.fullName || user.username}</option>)}</select></label> : null}
         <div className="payment-card-actions wide-field bconnect-form-actions">
@@ -1208,7 +1208,7 @@ export function WarehouseOperationsViewV2({
             <div><span className="small-label">Pending amount</span><strong>{paymentPending.toFixed(2)}</strong></div>
           </div>
           <div className="form-grid top-gap">
-            <label>Total stock weight photo<input type="file" accept="image/*" onChange={async (e) => { const file = e.target.files?.[0]; if (!file) return; const uploaded = await onUploadProof(file); if (uploaded && typeof uploaded === "object" && "fileName" in uploaded) setSendSummaryDrafts((current) => ({ ...current, [group.id]: { proofName: String((uploaded as { fileName: string }).fileName) } })); }} /></label>
+            <label>Total stock weight photo (optional)<input type="file" accept="image/*" onChange={async (e) => { const file = e.target.files?.[0]; if (!file) return; const uploaded = await onUploadProof(file); if (uploaded && typeof uploaded === "object" && "fileName" in uploaded) setSendSummaryDrafts((current) => ({ ...current, [group.id]: { proofName: String((uploaded as { fileName: string }).fileName) } })); }} /></label>
             <label>Proof name<input value={summaryDraft.proofName} onChange={(e) => setSendSummaryDrafts((current) => ({ ...current, [group.id]: { proofName: e.target.value } }))} /></label>
           </div>
           <div className="stack-list top-gap">

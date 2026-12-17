@@ -1610,7 +1610,7 @@ const packingManualWeightPending = new Map<string, { cartId: string; expectedKg:
 const packingChangePending = new Map<string, { cartId: string; sku: string; lineId?: string }>();
 const dcoBuildSessions = new Map<string, string[]>();
 const dcoHandoverSelections = new Map<string, { taskId: string; username: string; token: string }>();
-const receiptSessions = new Map<string, { cartId: string; purchaseOrderId: string; sku: string; warehouseId: string; remainingQty: number; stage: "photo" | "quantity" | "weight"; quantity?: number }>();
+const receiptSessions = new Map<string, { cartId: string; purchaseOrderId: string; sku: string; warehouseId: string; remainingQty: number; proof?:string }>();
 const collectionConfirmations = new Map<string, string>();
 
 function collectionRemaining(stop: DeliveryRouteStop) {
@@ -1848,8 +1848,8 @@ async function handleStaffWhatsAppRoutine(message: JsonObject, from: string, use
     const media = (message[messageType] as JsonObject | undefined)?.id || (message[messageType] as JsonObject | undefined)?.media_id;
     staffProofs.set(from, `WhatsApp ${messageType} ${text(media) || new Date().toISOString()}`);
     const receipt = receiptSessions.get(from);
-    if (receipt && messageType === "image" && receipt.stage === "photo") {
-      receipt.stage = "quantity";
+    if (receipt && messageType === "image") {
+      receipt.proof = staffProofs.get(from);
       await sendText(from, `Weight photo saved for ${receipt.sku}. Received quantity type karein (maximum ${receipt.remainingQty}).`, "WarehouseIN", receipt.cartId);
       return true;
     }
@@ -2017,7 +2017,7 @@ async function handleStaffWhatsAppRoutine(message: JsonObject, from: string, use
     }, 0));
     packingPhotoPending.set(from, { cartId, expectedKg, toleranceKg });
     const testOrder = lines.every((line) => line.productSku.startsWith("WA-TEST-"));
-    await sendButtons(from, `*SO ${shortId(cartId)}*\n${lines[0].shopName}\n${lines.map((line) => `${line.productSku} x ${line.quantity}`).join("\n")}\n\nExpected weight: ${expectedKg.toFixed(3)} kg.\n${testOrder ? "Test order: Enter weight se manually kg daalein, ya weight photo bhejein." : "Packed maal ki weight photo bhejein."} Weight verify hone ke baad Packed button aayega.`, [...(testOrder ? [{ id: `wa-so:weight:${encodeURIComponent(cartId)}`, title: "Enter weight" }] : []), { id: `wa-so:recheck:${encodeURIComponent(cartId)}`, title: "Recheck" }], "WarehouseSO", cartId);
+    await sendButtons(from, `*SO ${shortId(cartId)}*\n${lines[0].shopName}\n${lines.map((line) => `${line.productSku} x ${line.quantity}`).join("\n")}\n\nExpected weight: ${expectedKg.toFixed(3)} kg.\n${testOrder ? "Test order: Enter weight se manually kg daalein, ya weight photo bhejein." : "Chahein to packed maal ki weight photo bhejein."} Weight aur photo optional hain.`, [{ id: `wa-so:packed:${encodeURIComponent(cartId)}`, title:"Packed" }, ...(testOrder ? [{ id: `wa-so:weight:${encodeURIComponent(cartId)}`, title: "Enter weight" }] : []), { id: `wa-so:recheck:${encodeURIComponent(cartId)}`, title: "Recheck" }], "WarehouseSO", cartId);
     return true;
   }
   if (action.startsWith("wa-so:amend:")) {
@@ -2076,19 +2076,12 @@ async function handleStaffWhatsAppRoutine(message: JsonObject, from: string, use
   }
   if (action.startsWith("wa-so:packed:")) {
     if (!staffHasRole(user, ["Admin", "Warehouse Manager"])) { await sendText(from, "Warehouse access required hai."); return true; }
-    const cartId = decodeURIComponent(action.slice("wa-so:packed:".length)); const proof = staffProofs.get(from);
-    if (packingWeightCheckEnabled) {
-      if (!proof || packingPhotoProofs.get(from) !== cartId) { await sendText(from, "Isi SO ke packed maal ke saath fresh weight photo bhejein, phir Packed dabayein."); return true; }
-      if (proof.startsWith("Manual test weight")) {
-        const snapshot = await getSnapshot(user);
-        const lines = snapshot.salesOrders.filter((order) => (order.cartId || order.id) === cartId);
-        if (!lines.length || !lines.every((line) => line.status === "Booked" && line.productSku.startsWith("WA-TEST-"))) { await sendText(from, "Photo-free weight sirf test products ke liye hai. SO dobara select karein."); return true; }
-      }
-      const weightResult = packingWeightResults.get(from);
-      if (!weightResult || weightResult.cartId !== cartId) { await sendText(from, "Scale photo ke baad actual weight kg type karein. Weight verification complete hone par hi Packed hoga."); return true; }
-      if (weightResult?.cartId === cartId && !weightResult.withinTolerance) { await sendText(from, `Recorded weight ${weightResult.weightKg.toFixed(3)} kg is outside tolerance for the expected ${weightResult.expectedKg.toFixed(3)} kg. Select Recheck to record findings or request an authorised weight override.`); return true; }
-    }
-    try {
+    const cartId = decodeURIComponent(action.slice("wa-so:packed:".length));
+    const reading=packingWeightResults.get(from);
+     if(packingWeightCheckEnabled&&reading?.cartId===cartId&&!reading.withinTolerance){
+       await sendText(from,"Recorded weight is outside tolerance. Select Recheck to review the difference.");return true;
+     }
+     try {
       await createSalesDockets({ linkedOrderIds: [cartId] }, user);
     } catch (error) {
       await sendText(from, `SO ${shortId(cartId)} Packed nahi hua: ${error instanceof Error ? error.message : "Please retry from the SO list."}`, "WarehouseSO", cartId);
@@ -2124,8 +2117,9 @@ async function handleStaffWhatsAppRoutine(message: JsonObject, from: string, use
     const order = snapshot.purchaseOrders.find((item) => (item.cartId || item.id) === cartId && item.productSku === sku && !["Received", "Closed", "Cancelled"].includes(item.status));
     if (!order) { await sendText(from, "PO product active nahi hai. IN type karke fresh list dekhein."); return true; }
     const remainingQty = order.quantityOrdered - order.quantityReceived;
-    receiptSessions.set(from, { cartId, purchaseOrderId: order.id, sku: order.productSku, warehouseId: order.warehouseId, remainingQty, stage: "photo" });
-    await sendText(from, `*${order.productSku}*\nOrdered: ${order.quantityOrdered}\nAlready received: ${order.quantityReceived}\nPending: ${remainingQty}\n\nAb weighing scale ke saath clear weight photo bhejein.`, "WarehouseIN", cartId);
+    staffProofs.delete(from);
+    receiptSessions.set(from, { cartId, purchaseOrderId: order.id, sku: order.productSku, warehouseId: order.warehouseId, remainingQty });
+    await sendText(from, `*${order.productSku}*\nOrdered: ${order.quantityOrdered}\nAlready received: ${order.quantityReceived}\nPending: ${remainingQty}\n\nReceived quantity bhejein. Weight aur photo optional hain. Qty ke baad kg bhi likh sakte hain (example: 10 8.45).`, "WarehouseIN", cartId);
     return true;
   }
   if (action.startsWith("wa-in:finish:")) {
@@ -2328,22 +2322,16 @@ async function handleStaffWhatsAppRoutine(message: JsonObject, from: string, use
   }
   const receiptSession = receiptSessions.get(from);
   if (warehouseUser && receiptSession) {
-    const value = numberValue(command);
-    if (receiptSession.stage === "quantity") {
-      if (!Number.isInteger(value) || value <= 0 || value > receiptSession.remainingQty) { await sendText(from, `Valid received quantity type karein: 1 se ${receiptSession.remainingQty} tak.`); return true; }
-      receiptSession.quantity = value; receiptSession.stage = "weight";
-      await sendText(from, `Received qty ${value} noted. Ab gross weight kg type karein (example: 8.45).`);
-      return true;
+    const fields=command.trim().split(/\s+/);
+    const qty=Number(fields[0]),kg=fields.length===1?0:Number(fields[1]);
+    if(fields.length>2||!Number.isInteger(qty)||qty<=0||qty>receiptSession.remainingQty||!Number.isFinite(kg)||kg<0){
+       await sendText(from,'Received quantity 1 se '+receiptSession.remainingQty+' tak bhejein. Weight optional hai.');return true;
     }
-    if (receiptSession.stage === "weight") {
-      if (value <= 0 || !receiptSession.quantity) { await sendText(from, "Valid gross weight kg type karein, example: 8.45."); return true; }
-      const proof = staffProofs.get(from); if (!proof) { await sendText(from, "Weight photo missing hai. Product dobara select karke photo bhejein."); receiptSessions.delete(from); return true; }
-      await createReceiptCheck({ purchaseOrderId: receiptSession.purchaseOrderId, warehouseId: receiptSession.warehouseId, receivedQuantity: receiptSession.quantity, actualWeightKg: value, weighingProofName: proof, note: `WhatsApp guided IN by ${user.fullName}`, confirmPartial: receiptSession.quantity < receiptSession.remainingQty }, user);
-      staffProofs.delete(from); const cartId = receiptSession.cartId; const sku = receiptSession.sku; receiptSessions.delete(from);
-      const fresh = await getSnapshot(user); const pendingLines = fresh.purchaseOrders.filter((item) => (item.cartId || item.id) === cartId && !["Received", "Closed", "Cancelled"].includes(item.status));
-      await sendButtons(from, `${sku}: ${receiptSession.quantity} received and stock recorded. ${pendingLines.length ? "Isi PO mein aur product receive karna hai?" : "PO inward complete hai."}`, pendingLines.length ? [{ id: `wa-in:po:${encodeURIComponent(cartId)}`, title: "Receive another" }, { id: `wa-in:finish:${encodeURIComponent(cartId)}`, title: "Finish inward" }] : [{ id: `wa-in:finish:${encodeURIComponent(cartId)}`, title: "Finish inward" }], "WarehouseIN", cartId);
-      return true;
-    }
+    await createReceiptCheck({purchaseOrderId:receiptSession.purchaseOrderId,warehouseId:receiptSession.warehouseId,receivedQuantity:qty,actualWeightKg:kg,weighingProofName:receiptSession.proof,note:'WhatsApp guided IN by '+user.fullName,confirmPartial:qty<receiptSession.remainingQty},user);
+    staffProofs.delete(from); const cartId = receiptSession.cartId; const sku = receiptSession.sku; receiptSessions.delete(from);
+    const fresh = await getSnapshot(user); const pendingLines = fresh.purchaseOrders.filter((item) => (item.cartId || item.id) === cartId && !["Received", "Closed", "Cancelled"].includes(item.status));
+    await sendButtons(from, `${sku}: ${qty} received and stock recorded. ${pendingLines.length ? "Isi PO mein aur product receive karna hai?" : "PO inward complete hai."}`, pendingLines.length ? [{ id: `wa-in:po:${encodeURIComponent(cartId)}`, title: "Receive another" }, { id: `wa-in:finish:${encodeURIComponent(cartId)}`, title: "Finish inward" }] : [{ id: `wa-in:finish:${encodeURIComponent(cartId)}`, title: "Finish inward" }], "WarehouseIN", cartId);
+    return true;
   }
   const manualPackingWeight = packingManualWeightPending.get(from);
   if (warehouseUser && manualPackingWeight) {
@@ -2362,7 +2350,7 @@ async function handleStaffWhatsAppRoutine(message: JsonObject, from: string, use
     return true;
   }
   if (warehouseUser && (normalized === "OUT" || normalized.startsWith("OUT ") || normalized.startsWith("READY "))) {
-    await sendText(from, packingWeightCheckEnabled ? "Warehouse outbound ka verified flow SO se chalta hai. SO type karke order select karein, weight photo bhejein, phir Packed/Change select karein." : "SO type karke order select karein aur Packed dabayein. Phir DCO banayein.", "WarehouseSO");
+    await sendText(from, packingWeightCheckEnabled ? "Warehouse outbound ka verified flow SO se chalta hai. SO type karke order select karein, Packed select karein. Weight photo optional hai." : "SO type karke order select karein aur Packed dabayein. Phir DCO banayein.", "WarehouseSO");
     return true;
   }
   if (warehouseUser && (normalized === "SO" || normalized.startsWith("SO "))) {
@@ -2374,20 +2362,21 @@ async function handleStaffWhatsAppRoutine(message: JsonObject, from: string, use
     }
     const rows = [...carts.entries()].slice(0, 10);
     if (!rows.length) await sendText(from, "Koi pending-packing SO nahi mila. Packed SO se DCO banane ke liye DCO type karein.");
-    else await sendGraphMessage(from, { type: "interactive", interactive: { type: "list", body: { text: packingWeightCheckEnabled ? "Sales order select karein. Weight photo, Packed ya Change next aayega." : "Sales order select karein, phir Packed dabayein." }, action: { button: "View SO", sections: [{ title: "Dispatch-ready SO", rows: rows.map(([key, lines]) => ({ id: `wa-so:order:${encodeURIComponent(key)}`, title: `SO ${shortId(key)}`, description: compact(`${lines[0].shopName} - ${lines.map((line) => `${line.productSku} x ${line.quantity}`).join(", ")}`, 72) })) }] } } }, "WarehouseSO");
+    else await sendGraphMessage(from, { type: "interactive", interactive: { type: "list", body: { text: packingWeightCheckEnabled ? "Sales order select karein. Packed select karein. Weight photo optional hai." : "Sales order select karein, phir Packed dabayein." }, action: { button: "View SO", sections: [{ title: "Dispatch-ready SO", rows: rows.map(([key, lines]) => ({ id: `wa-so:order:${encodeURIComponent(key)}`, title: `SO ${shortId(key)}`, description: compact(`${lines[0].shopName} - ${lines.map((line) => `${line.productSku} x ${line.quantity}`).join(", ")}`, 72) })) }] } } }, "WarehouseSO");
     return true;
   }
   if(warehouseUser && normalized.startsWith("RECHECK ")) {
     if (!packingWeightCheckEnabled) { await sendText(from, "Recheck abhi disabled hai. SO se Packed karein, phir DCO banayein."); return true; }
-    // Format: RECHECK <SO suffix> | <kg or BROKEN> | <reason> | SKU=quantity,SKU=quantity
+    // Format: RECHECK <SO suffix> | [kg or BROKEN] | <reason> | SKU=quantity,SKU=quantity
     const parts=command.split('|').map(part=>part.trim());
+    if(parts.length===3)parts.splice(1,0,'');
     const suffix=parts[0].slice(8).trim();
     const candidates=Array.from(new Set(snapshot.salesOrders.filter(item=>item.status==='Booked'&&matchSuffix(item.cartId||item.id,suffix)).map(item=>item.cartId||item.id)));
-    if(parts.length!==4||candidates.length!==1){await sendText(from,'Use RECHECK <SO reference> | <weight in kg or BROKEN> | <reason> | SKU=quantity,SKU=quantity. Include every product.');return true;}
+    if(parts.length!==4||candidates.length!==1){await sendText(from,'Use RECHECK <SO reference> | [optional kg or BROKEN] | <reason> | SKU=quantity,SKU=quantity. Include every product.');return true;}
     const review=await packingService.open(candidates[0],user,isWhatsAppAdminUser(user));
     const counts=new Map(parts[3].split(',').map(entry=>{const [sku,qty]=entry.trim().split('=');return [sku?.trim(),Number(qty)] as const;}));
     const damaged=/damage|broken goods/i.test(parts[2]);
-    const report={reason:parts[2],machineBroken:parts[1].toUpperCase()==='BROKEN',weight:parts[1].toUpperCase()==='BROKEN'?null:Number(parts[1]),lines:review.original_json.map((line:any)=>({id:line.id,quantity:counts.get(line.product_sku)??NaN,issue:Number(counts.get(line.product_sku))<Number(line.quantity)?(damaged?'Damaged':'Missing'):'None'}))};
+    const report={reason:parts[2],machineBroken:parts[1].toUpperCase()==='BROKEN',weight:!parts[1]||parts[1].toUpperCase()==='BROKEN'?null:Number(parts[1]),lines:review.original_json.map((line:any)=>({id:line.id,quantity:counts.get(line.product_sku)??NaN,issue:Number(counts.get(line.product_sku))<Number(line.quantity)?(damaged?'Damaged':'Missing'):'None'}))};
     await packingService.report(review.id,report,user,isWhatsAppAdminUser(user));
     await sendText(from,'Recheck recorded. The bill is unchanged until approvals and final confirmation are complete. Open the packing review register for the next action.','PackingReview',review.id);
     return true;
@@ -2416,7 +2405,6 @@ async function handleStaffWhatsAppRoutine(message: JsonObject, from: string, use
     const suffix = normalized.slice(6).trim();
     const order = snapshot.salesOrders.find((item) => ["Booked", "Ready for Dispatch"].includes(item.status) && matchSuffix(item.cartId || item.id, suffix));
     if (!order) { await sendText(from, "Sales order nahi mila. OUT type karke last digits check karein."); return true; }
-    if (packingWeightCheckEnabled && !staffProofs.get(from)) { await sendText(from, "Pehle packed weight/photo bhejein, phir READY command dobara type karein."); return true; }
     await createSalesDockets({ linkedOrderIds: [order.cartId || order.id] }, user);
     staffProofs.delete(from);
     await sendText(from, `Order ${shortId(order.cartId || order.id)} dispatch-ready hai. DCO ${shortId(order.cartId || order.id)} type karke bundle banayein.`, "SalesDocket", order.cartId || order.id);
@@ -2432,18 +2420,16 @@ async function handleStaffWhatsAppRoutine(message: JsonObject, from: string, use
     const rows = [...carts.entries()].slice(0, 10);
     if (!rows.length) await sendText(from, "Active PO nahi mila. IN <last 4 digits> try karein.");
     else if (!suffix) await sendGraphMessage(from, { type: "interactive", interactive: { type: "list", body: { text: "Active PO select karein. Phir received product select hoga." }, action: { button: "View PO", sections: [{ title: "Active purchase orders", rows: rows.map(([key, lines]) => ({ id: `wa-in:po:${encodeURIComponent(key)}`, title: `PO ${shortId(key)}`, description: compact(`${lines[0].supplierName} - ${lines.length} product(s)`, 72) })) }] } } }, "WarehouseIN");
-    else await sendText(from, ["*IN - active purchase orders*", ...rows.map(([key, lines]) => `${shortId(key)} | ${lines[0].supplierName} | ${lines.map((line) => `${line.productSku} ${line.quantityReceived}/${line.quantityOrdered}`).join(", ")}`), "Weight photo bhejein, phir RECEIVE <PO last6> <SKU> <qty> <gross weight kg> type karein."].join("\n"));
+    else await sendText(from, ["*IN - active purchase orders*", ...rows.map(([key, lines]) => `${shortId(key)} | ${lines[0].supplierName} | ${lines.map((line) => `${line.productSku} ${line.quantityReceived}/${line.quantityOrdered}`).join(", ")}`), "RECEIVE <PO last6> <SKU> <qty> [kg] type karein. Photo optional hai."].join("\n"));
     return true;
   }
   if (warehouseUser && normalized.startsWith("RECEIVE ")) {
     const parts = command.trim().split(/\s+/);
-    if (parts.length < 5) { await sendText(from, "Format: RECEIVE <PO last6> <SKU> <qty> <gross weight kg>"); return true; }
-    const [,, ...rest] = parts;
-    const suffix = parts[1]; const sku = parts[2]; const qty = numberValue(parts[3]); const weight = numberValue(parts[4]);
+    if (parts.length < 4 || parts.length > 5) { await sendText(from, "Format: RECEIVE <PO last6> <SKU> <qty> [kg]"); return true; }
+    const suffix = parts[1]; const sku = parts[2]; const qty = numberValue(parts[3]); const weight = parts.length===4?0:Number(parts[4]);
     const order = snapshot.purchaseOrders.find((item) => matchSuffix(item.cartId || item.id, suffix) && item.productSku.toUpperCase() === sku.toUpperCase());
-    if (!order || qty <= 0 || weight <= 0) { await sendText(from, "PO/SKU/quantity/weight check karein. IN command se active PO dekhein."); return true; }
+    if (!order || !Number.isFinite(qty) || qty <= 0 || !Number.isFinite(weight) || weight < 0) { await sendText(from, "PO/SKU/quantity/weight check karein. IN command se active PO dekhein."); return true; }
     const proof = staffProofs.get(from);
-    if (!proof) { await sendText(from, "Pehle weight photo bhejein, phir RECEIVE command type karein."); return true; }
     await createReceiptCheck({ purchaseOrderId: order.id, warehouseId: order.warehouseId, receivedQuantity: qty, actualWeightKg: weight, weighingProofName: proof, note: `WhatsApp IN by ${user.fullName}`, confirmPartial: qty < (order.quantityOrdered - order.quantityReceived) }, user);
     staffProofs.delete(from);
     await sendText(from, `${order.productSku}: ${qty} received and stock recorded at warehouse.`, "Receipt", order.id);
@@ -4760,7 +4746,7 @@ async function sendPackingRecheckInstructions(phone:string,review:any) {
     return;
   }
   const publicWeb=(process.env.PUBLIC_WEB_URL||'https://b2b-api-theta.vercel.app').replace(/\/$/,'');
-  await sendText(phone,`Packing recheck required\nSO: ${review.cart_id}\nRecount every item and recheck the scale.\nReply: RECHECK ${shortId(review.cart_id)} | <kg or BROKEN> | <reason, including missing or damaged goods> | ${review.original_json.map((line:any)=>`${line.product_sku}=${line.quantity}`).join(',')}\n\nOr open Packing rechecks in the warehouse workspace: ${publicWeb}\nA faulty-machine override needs WhatsApp Admin approval. Quantity changes require Sales review and retailer acceptance before finalization.`,'PackingReview',review.id);
+  await sendText(phone,`Packing recheck required\nSO: ${review.cart_id}\nRecount every item. Weight is optional.\nReply: RECHECK ${shortId(review.cart_id)} | [kg or BROKEN] | <reason, including missing or damaged goods> | ${review.original_json.map((line:any)=>`${line.product_sku}=${line.quantity}`).join(',')}\n\nOr open Packing rechecks in the warehouse workspace: ${publicWeb}\nA faulty-machine override needs WhatsApp Admin approval. Quantity changes require Sales review and retailer acceptance before finalization.`,'PackingReview',review.id);
 }
 
 let packingSweepRunning=false;

@@ -33,7 +33,12 @@ test('TXT and Excel read Indian dates, exact paise and separate debit and credit
     assert.equal(result[0].date, '2026-12-16');
   }
 });
-test('comma-separated statements retain quoted Indian amounts and reject malformed dates', async () => {
+test('explicit Qty is independent of bank amount',()=>{
+  const entries=readStatementTable([['Date','Narration','Amount','Qty'],['16/12/2026','Vendor','-25.60','4.5']]);
+  assert.equal(entries[0].quantity,4.5);
+  assert.equal(entries[0].paise,-2560);
+ });
+ test('comma-separated statements retain quoted Indian amounts and reject malformed dates', async () => {
   const buffer = Buffer.from(
     'Txn Date,Description,Withdrawal Amt.,Deposit Amt.\n17/12/2026,UPI-ABC,"1,25,000.25",\n',
   );
@@ -139,11 +144,11 @@ test(
           action: 'classify',
           id: saved.entries[0].id,
           revision: 3,
-          product: 'Tea',
+          product: 'Tea',quantity:'8',
           statutory: '',
         })
       ).json()) as any;
-      assert.equal(tagged.entries[0].product, 'Tea');
+      assert.equal(tagged.entries[0].product, 'Tea');assert.equal(tagged.entries[0].quantity,8);
       const moved = (await (
         await call({
           action: 'classify',

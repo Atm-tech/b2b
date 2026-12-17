@@ -10,7 +10,8 @@ function fixture(testProduct = true, packingWeightCheckEnabled = true, packingEr
   const replies: any[] = []; const packed: any[] = []; const amended: any[] = [];
   const snapshot = { salesOrders: [{id:"SO-1",cartId:"CART-1",status:"Booked",deliveryMode:"Delivery",productSku:sku,quantity:10,shopName:"Test Shop",paymentMode:"Cash",note:"Original order",rate:100,cdAmount:50,todAmount:20,gstRate:5,taxMode:"Exclusive"}], products:[{sku,defaultWeightKg:0.1,toleranceKg:0,tolerancePercent:0}], deliveryTasks:[],deliveryDockets:[] as any[],counterparties:[] };
   const maps = Object.fromEntries(["staffProofs", "deliveryProofPending", "cashCollectionPending", "paymentProofPending", "packingPhotoPending", "packingWeightResults", "packingPhotoProofs", "packingManualWeightPending", "packingChangePending", "dcoBuildSessions", "dcoHandoverSelections", "receiptSessions", "collectionConfirmations"].map((key) => [key, new Map()]));
-  const deps = {...maps, packingWeightCheckEnabled, handleDeliveryExceptionMessage:async()=>false, deliveryExceptionService:{list:async()=>({cases:[]})}, packingService:{open:async()=>({id:"CASE",cart_id:"CART-1",original_json:[]})},isWhatsAppAdminUser:()=>false,sendPackingRecheckInstructions:async()=>{replies.push({body:"Recheck required",buttons:[]});}, unpackedWhatsAppSalesOrders, text: (v: unknown) => String(v ?? ""), numberValue: (v: unknown) => Number(v), staffHasRole: () => true, shortId: (s: string) => s,
+  const receipts:any[]=[];
+  const deps = {...maps,createReceiptCheck:async (body:any)=>receipts.push(body), packingWeightCheckEnabled, handleDeliveryExceptionMessage:async()=>false, deliveryExceptionService:{list:async()=>({cases:[]})}, packingService:{open:async()=>({id:"CASE",cart_id:"CART-1",original_json:[]})},isWhatsAppAdminUser:()=>false,sendPackingRecheckInstructions:async()=>{replies.push({body:"Recheck required",buttons:[]});}, unpackedWhatsAppSalesOrders, text: (v: unknown) => String(v ?? ""), numberValue: (v: unknown) => Number(v), staffHasRole: () => true, shortId: (s: string) => s,
     getSnapshot: async () => snapshot,
     updateSalesOrderGroup: async (cartId: string, payload: any, _user: any, warehouseQuantityAmend: boolean) => { if(packingError)throw new Error(packingError); amended.push({cartId,payload,warehouseQuantityAmend}); snapshot.salesOrders[0].quantity=payload.lines[0].quantity; return snapshot; },
     compact: (v: string, n: number) => v.slice(0,n),
@@ -21,7 +22,7 @@ function fixture(testProduct = true, packingWeightCheckEnabled = true, packingEr
   };
   const run = new Function(...Object.keys(deps), `${code};return handleStaffWhatsAppRoutine;`)(...Object.values(deps));
   const user={id:1,roles:["Warehouse Manager"],fullName:"Warehouse"};
-  return { action:(id:string)=>run({type:"interactive",interactive:{button_reply:{id}}},"phone",user), weight:(body:string)=>run({type:"text",text:{body}},"phone",user),replies,packed,amended,snapshot };
+  return { receipts,action:(id:string)=>run({type:"interactive",interactive:{button_reply:{id}}},"phone",user), weight:(body:string)=>run({type:"text",text:{body}},"phone",user),replies,packed,amended,snapshot };
 }
 test("weight checks disabled lets test and normal orders pack directly", async () => {
   for (const testProduct of [true, false]) {
@@ -83,10 +84,9 @@ test("packing hold is reported to WhatsApp without confirming packing", async ()
   await f.action("wa-so:order:CART-1"); await f.action("wa-so:packed:CART-1");
   assert.equal(f.packed.length,0); assert.match(f.replies.at(-1).body,/Packed nahi hua: Packing recheck is unresolved/);
 });
-test("test packing shows Packed only after manual weight and creates real dockets", async () => {
+test("test packing still accepts optional manual weight and creates real dockets", async () => {
   const f=fixture(); await f.action("wa-so:order:CART-1");
-  assert.deepEqual(f.replies.at(-1).buttons.map((b:any)=>b.title),["Enter weight","Recheck"]);
-  await f.action("wa-so:packed:CART-1"); assert.equal(f.packed.length,0);
+  assert.deepEqual(f.replies.at(-1).buttons.map((b:any)=>b.title),["Packed","Enter weight","Recheck"]);
   await f.action("wa-so:weight:CART-1");
   await f.weight("NaN"); assert.equal(f.packed.length,0);
   await f.weight("1"); assert.equal(f.replies.at(-1).buttons[0].title,"Packed");
@@ -99,7 +99,22 @@ test("out of tolerance weight does not expose Packed", async () => {
 });
 test("normal products cannot use photo-free test weight", async () => {
   const f=fixture(false); await f.action("wa-so:order:CART-1");
-  assert.deepEqual(f.replies.at(-1).buttons.map((b:any)=>b.title),["Recheck"]);
+  assert.deepEqual(f.replies.at(-1).buttons.map((b:any)=>b.title),["Packed","Recheck"]);
   await f.action("wa-so:weight:CART-1"); assert.match(f.replies.at(-1).body,/test order dobara/);
-  await f.action("wa-so:packed:CART-1"); assert.equal(f.packed.length,0);
+  await f.action("wa-so:packed:CART-1"); assert.equal(f.packed.length,1);
 });
+
+ test('warehouse can receive quantity alone or record optional gross kg',async()=>{
+  for(const [input,kg] of [['4',0],['4 2.5',2.5]] as const){
+   const f=fixture(false);
+   Object.assign(f.snapshot,{purchaseOrders:[{id:'PO-1',productSku:'SKU',warehouseId:'WH',quantityOrdered:6,quantityReceived:0,status:'Ordered'}]});
+   await f.action('wa-in:line:PO-1:SKU');
+   await f.weight('7');
+   assert.equal(f.receipts.length,0);
+   await f.weight(input);
+   assert.equal(f.receipts.length,1);
+   assert.equal(f.receipts[0].receivedQuantity,4);
+   assert.equal(f.receipts[0].actualWeightKg,kg);
+   assert.equal(f.receipts[0].confirmPartial,true);
+  }
+ });
