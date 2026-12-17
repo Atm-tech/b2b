@@ -1,3 +1,4 @@
+import { parseStatement } from './owner-statement.js';
 import express from 'express';
 import multer from 'multer';
 import * as X from 'xlsx';
@@ -18,6 +19,7 @@ type Line = {
   qty?: number;
 };
 type Pack = {
+  bills: Record<string, Bill[]>;
   master: Record<string, string[]>;
   ledger: Record<string, Line>;
   reports: Record<string, Line>;
@@ -28,6 +30,7 @@ type Pack = {
   asOf: string;
 };
 const empty = (): Pack => ({
+  bills: {},
   master: {},
   ledger: {},
   reports: {},
@@ -71,6 +74,98 @@ function hint(s: string) {
   if (/^(GROCERY|GROCERIES|PACKING)/.test(n)) return 'Groceries';
   if (n.startsWith('GARMENT')) return 'GARMENT';
   return ['FMCG', 'HOUSEHOLD', 'FOOTMART', 'W-WEAR', 'RAIN'].find((x) => n.startsWith(norm(x)));
+}
+const fy = (d: string) => Number(d.slice(0, 4)) - (d.slice(5, 7) < '04' ? 1 : 0);
+const channelNames = ['Best Price card', 'Market 2', 'Market 4'];
+type Bill = { name: string; vertical: string; ref: string; due: string; value: number };
+export async function parseFeed(
+  files: { originalname: string; buffer: Buffer }[],
+  asOf: string,
+  source: string,
+) {
+  if (!source || source === 'Daily reports')
+    return parseDaily(
+      files.map((f) => f.buffer),
+      asOf,
+    );
+  if (!asOf || date(asOf) !== asOf || files.length !== 1)
+    throw new Invalid('Choose one file and a reporting date.');
+  const p = empty();
+  p.asOf = asOf;
+  let skipped = 0;
+  if (source === 'Open bills') {
+    const book = X.read(files[0].buffer, { type: 'buffer', raw: true, sheetRows: 50002 });
+    const [h, ...rows] = X.utils.sheet_to_json<any[]>(book.Sheets[book.SheetNames[0]], {
+      header: 1,
+      defval: null,
+      blankrows: false,
+    });
+    if (h?.map(norm).join(',') !== 'PARTY,VERTICAL,BILLNO,DUEDATE,OUTSTANDING' || rows.length > 50000)
+      throw new Invalid('Use the open bills template, up to 50,000 rows.');
+    const bills: Bill[] = [],
+      seen = new Set<string>();
+    for (const [i, row] of rows.entries()) {
+      const [name, v, ref] = row.map(clean),
+        due = date(row[3]),
+        value = money(row[4]);
+      if (excluded.test(name + ' ' + v)) {
+        skipped++;
+        continue;
+      }
+      const id = JSON.stringify([norm(name), norm(vertical(v)), ref]);
+      if (!norm(name) || !ref || !due || !clean(row[4]) || value < 0 || seen.has(id))
+        throw new Invalid('Invalid or duplicate open bill on row ' + (i + 2));
+      seen.add(id);
+      if (value) bills.push({ name, vertical: vertical(v), ref, due, value });
+    }
+    if (!seen.size) throw new Invalid('Include at least one bill. Use zero for a settled balance.');
+    p.bills[asOf] = bills;
+  } else {
+    if (!channelNames.includes(source)) throw new Invalid('Unknown payment feed.');
+    const card = source === channelNames[0];
+    let rows;
+    try {
+      // Market teams can also export the standard accounting ledger.
+      const excel = !card && /\.xlsx?$/i.test(files[0].originalname);
+      const book = excel ? X.read(files[0].buffer, { type: 'buffer', sheets: 0, sheetRows: 2 }) : undefined;
+      if (book && norm(book.Sheets[book.SheetNames[0]].A1?.v) === 'LEDGER') {
+        const batch = parseDaily([files[0].buffer], asOf);
+        const lines = Object.values(batch.p.ledger);
+        rows = lines
+          .filter((r) => r.kind === 'CASH')
+          .map((r) => ({ date: r.date, reference: r.ref, narration: r.name, paise: -r.value }));
+        skipped += batch.skipped + lines.length - rows.length;
+      } else rows = await parseStatement(files[0]);
+    } catch (e) {
+      throw new Invalid(e instanceof Error ? e.message : 'Unreadable statement.');
+    }
+    const occurrences = new Map<string, number>();
+    for (const row of rows) {
+      if (
+        row.date > asOf ||
+        excluded.test(row.narration) ||
+        (card && !/BESTPRICE/.test(norm(row.narration)))
+      ) {
+        skipped++;
+        continue;
+      }
+      const name = card ? 'BEST PRICE' : row.narration.trim();
+      const digest = hash(JSON.stringify([row.date, norm(row.narration), row.paise]));
+      const n = (occurrences.get(digest) || 0) + 1;
+      occurrences.set(digest, n);
+      const ref = row.reference || 'auto-' + digest.slice(0, 16) + '-' + n;
+      const id = source + '|' + fy(row.date) + '|' + ref;
+      if (p.ledger[id]) throw new Invalid('Repeated transaction reference. Supply distinct references.');
+      p.ledger[id] = { kind: source, date: row.date, ref, name, value: -row.paise };
+    }
+    if (!Object.keys(p.ledger).length)
+      throw new Invalid(
+        card
+          ? 'No Best Price transactions found through this date.'
+          : 'No cash entries found through this date.',
+      );
+  }
+  return { p, sources: [source], skipped };
 }
 export function parseDaily(files: Buffer[], asOf: string) {
   const p = empty(),
@@ -153,12 +248,12 @@ export function parseDaily(files: Buffer[], asOf: string) {
             ? money(r[7]) * (norm(r[6]) === 'DR' ? 1 : -1)
             : money(r[ch ? 4 : 5]) - money(r[ch ? 5 : 6]);
           const c = cheque(r[ch ? 3 : 4]);
-          const span = (p.coverage[account] ??= [d, d]);
+          const span = (p.coverage[year + ' / ' + account] ??= [d, d]);
           if (d < span[0]) span[0] = d;
           if (d > span[1]) span[1] = d;
           // No account balances, descriptions or raw bank records enter storage.
           for (const token of [d, ...(c ? ['#' + c] : [])]) {
-            const k = key(account, v, token);
+            const k = year + ' / ' + key(account, v, token);
             (p.bank[k] ??= []).push(d + hash(account + ':' + d + ':' + v + ':' + c));
           }
           continue;
@@ -187,7 +282,7 @@ export function parseDaily(files: Buffer[], asOf: string) {
         if (!ref && !name && !d) continue;
         if (!ref || !d || !name || (ledger && !clean(r[7]) && !clean(r[8]))) bad();
         if (d < start || d >= end) continue;
-        const id = kind + '|' + ref;
+        const id = year + '|' + kind + '|' + ref;
         if ((book && excluded.test(clean(r[4]))) || excluded.test(name)) {
           p.excluded[id] = true;
           skipped++;
@@ -261,11 +356,12 @@ export function project(p: Pack) {
       candidate = '';
     if (l.kind === 'PAY' && l.date <= p.asOf) {
       const account = r?.account || '',
-        span = p.coverage[account],
+        prefix = fy(l.date) + ' / ',
+        span = p.coverage[prefix + account],
         brs = l.brs || r?.brs,
         ref = r?.cheque || l.cheque;
       const matches = (t: string) =>
-        (p.bank[key(account, l.value, t)] || []).filter((x) => x.slice(0, 10) <= p.asOf);
+        (p.bank[prefix + key(account, l.value, t)] || []).filter((x) => x.slice(0, 10) <= p.asOf);
       const candidates = ref ? matches('#' + ref) : brs ? matches(brs) : [];
       if (!span) bank = 'No bank data';
       else if ((l.cheque && r?.cheque && l.cheque !== r.cheque) || (l.brs && r?.brs && l.brs !== r.brs))
@@ -315,6 +411,15 @@ export function project(p: Pack) {
       bank: candidate && used.get(candidate)! > 1 ? 'Ambiguous' : e.bank,
     })),
     extra,
+    bills: Object.fromEntries(
+      Object.entries(p.bills || {}).map(([day, bills]) => [
+        day,
+        bills.map((b) => {
+          const list = p.master[norm(b.name)] || [];
+          return { ...b, vertical: b.vertical || (list.length === 1 ? list[0] : 'Needs review') };
+        }),
+      ]),
+    ),
     asOf: p.asOf,
     parties: Object.keys(p.master).length,
     coverage: p.coverage,
@@ -332,10 +437,30 @@ export async function daily(db: Db, owner: number, batch?: ReturnType<typeof par
   const pack: Pack = row?.pack || empty(),
     history = row?.history || [];
   let revision = row?.revision || 0;
+  // Upgrade legacy fiscal keys in memory. Only persist with a confirmed upload.
+  if (!pack.bills) {
+    pack.bills = {};
+    const prefix = fy(pack.asOf);
+    for (const field of ['reports', 'ledger', 'excluded', 'coverage', 'bank'] as const) {
+      const map: Record<string, unknown> = pack[field];
+      for (const id of Object.keys(map)) {
+        map[prefix + (['coverage', 'bank'].includes(field) ? ' / ' : '|') + id] = map[id];
+        delete map[id];
+      }
+    }
+  }
   if (!batch) return { ...project(pack), revision, history };
   const { p, sources, skipped } = batch;
-  if (pack.asOf && p.asOf < pack.asOf)
-    throw new Invalid('Use the current reporting date or later. Filter earlier dates in Party.');
+  const feed = channelNames.includes(sources[0]) || sources[0] === 'Open bills';
+  if (
+    !feed &&
+    pack.asOf &&
+    p.asOf < pack.asOf &&
+    (fy(p.asOf) === fy(pack.asOf) || sources.includes('Parties'))
+  )
+    throw new Invalid(
+      'For a past financial year upload the ledger or reports separately, without the party directory. For this year keep the latest reporting date.',
+    );
   let added = 0,
     updated = 0;
   // Bank sheets are complete snapshots per account. Remove stale match keys.
@@ -345,17 +470,33 @@ export async function daily(db: Db, owner: number, batch?: ReturnType<typeof par
       updated++;
     }
   }
-  for (const field of ['ledger', 'reports', 'sales', 'master', 'excluded', 'bank', 'coverage'] as const) {
+  for (const field of [
+    'ledger',
+    'reports',
+    'sales',
+    'master',
+    'excluded',
+    'bank',
+    'coverage',
+    'bills',
+  ] as const) {
     const target: Record<string, any> = pack[field];
     for (const [k, v] of Object.entries(p[field])) {
-      if (same(target[k], v)) continue;
+      if (
+        field === 'bills'
+          ? JSON.stringify(target[k], ['name', 'ref', 'vertical', 'due', 'value']) ===
+            JSON.stringify(v, ['name', 'ref', 'vertical', 'due', 'value'])
+          : same(target[k], v)
+      )
+        continue;
       if (k in target) updated++;
       else added++;
       target[k] = v;
     }
   }
-  const changed = !!(added || updated || pack.asOf !== p.asOf);
-  pack.asOf = p.asOf;
+  const advance = !feed && p.asOf > pack.asOf;
+  const changed = !!(added || updated || advance);
+  if (advance || !pack.asOf) pack.asOf = p.asOf;
   const token = hash(revision + JSON.stringify(batch));
   const info = { sources, added, updated, skipped, asOf: p.asOf, at: new Date().toISOString() };
   if (confirm) {
@@ -373,16 +514,13 @@ export function createDailyRouter(deps: { transaction: <T>(run: (db: Db) => Prom
   const router = express.Router();
   const upload = multer({
     storage: multer.memoryStorage(),
-    limits: { files: 8, fileSize: 12 * 1024 * 1024, fields: 2 },
+    limits: { files: 8, fileSize: 12 * 1024 * 1024, fields: 3 },
   }).array('files', 8);
   const handle: express.RequestHandler = async (req, res, next) => {
     try {
       const batch =
         req.method === 'POST'
-          ? parseDaily(
-              (req.files as Express.Multer.File[]).map((f) => f.buffer),
-              req.body.asOf,
-            )
+          ? await parseFeed(req.files as Express.Multer.File[], req.body.asOf, req.body.source)
           : undefined;
       res.json(await deps.transaction((db) => daily(db, res.locals.owner, batch, req.body?.confirm)));
     } catch (e) {

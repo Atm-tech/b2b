@@ -37,7 +37,7 @@ test('ANA opens private ledger and drills from vertical to party, including the 
     root = createRoot(document.getElementById('root'));
     let reads = 0;
     m.api.get = async (path, config) => {
-      if(path==='/ana-ledger/daily')return {data:{asOf:'2026-12-15',parties:1,coverage:{},sales:{},history:[],extra:[],entries:[
+      if(path==='/ana-ledger/daily')return {data:{asOf:'2026-12-15',parties:1,coverage:{},sales:{},history:[],extra:[],bills:{'2026-12-15':[{name:'Sample',vertical:'Groceries',due:'2026-09-15',ref:'B1',value:55000}]},entries:[
         {name:'Sample',kind:'PAY',status:'POSTED',value:12345,date:'2026-12-14',vertical:'Groceries',ref:'VP1',check:'Matched',bank:'Cheque match'},
         {name:'Sample',kind:'PAY',status:'UNPOSTED',value:20000,date:'2026-12-15',vertical:'Groceries',ref:'VP2',check:'Amount',bank:'Unmatched'}
       ]}};
@@ -99,10 +99,21 @@ test('ANA opens private ledger and drills from vertical to party, including the 
     await menu('Party');
     assert.match(document.querySelector('.ol-metrics').textContent,/123\.45/);
     await click('Data');
+    await click('Quarter');
+    assert.match(document.body.textContent,/2026.*27 Q3/);
+    await click('Vertical');
+    await click('90+ days');
+    assert.match(document.body.textContent,/91 days/);
+    await click('180+ days');
+    assert.doesNotMatch(document.body.textContent,/91 days/);
     await click('Groceries');
     assert.match(document.body.textContent,/Sample/);
     await click('Daily upload');
     assert.match(document.body.textContent,/Preview changes/);
+    await click('Market 2');
+    assert.match(document.body.textContent,/cash ledger/);
+    await click('Best Price card');
+    assert.match(document.body.textContent,/Best Price are imported/);
     await click('\u2190 Payment Tracker');
     await menu('Statements');
     assert.ok(document.querySelector('.pv-ring'));

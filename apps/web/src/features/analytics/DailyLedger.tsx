@@ -26,6 +26,7 @@ type Summary = {
   skipped: number;
 };
 type Data = {
+  bills?: Record<string, Bill[]>;
   entries: Line[];
   extra: Pick<Line, 'ref' | 'date' | 'kind' | 'value' | 'name'>[];
   parties: number;
@@ -44,6 +45,121 @@ const options = (values: (string | undefined)[]) =>
 const today = () => new Date(Date.now() + 19800000).toISOString().slice(0, 10);
 const path = '/ana-ledger/daily';
 const posted = (r: Line) => r.kind === 'PAY' && r.status === 'POSTED' && r.vertical !== 'Unlisted';
+const feeds = ['Best Price card', 'Market 2', 'Market 4'];
+type Bill = { name: string; vertical: string; ref: string; due: string; value: number };
+const fy = (date: string) => Number(date.slice(0, 4)) - (date.slice(5, 7) < '04' ? 1 : 0);
+const fiscal = (y: number) => 'FY ' + y + '–' + String(y + 1).slice(-2);
+function period(date: string, unit: string) {
+  const year = fy(date);
+  if (unit === 'Financial year') return fiscal(year);
+  if (unit === 'Quarter')
+    return fiscal(year) + ' Q' + (Math.floor(((Number(date.slice(5, 7)) + 8) % 12) / 3) + 1);
+  return date.slice(0, 7);
+}
+function Ageing({
+  bills,
+  through,
+  vertical,
+  party,
+  search,
+}: {
+  bills: Record<string, Bill[]>;
+  through: string;
+  vertical: string;
+  party: string;
+  search: string;
+}) {
+  const [minimum, days] = useState(1);
+  const asOf = Object.keys(bills)
+    .filter((x) => x <= through)
+    .sort()
+    .pop();
+  const rows = asOf
+    ? bills[asOf]
+        .filter(
+          (b) =>
+            (!vertical || vertical === b.vertical) &&
+            (!party || party === b.name) &&
+            (!search || (b.name + ' ' + b.ref).toLowerCase().includes(search.toLowerCase())),
+        )
+        .map((b) => ({ ...b, age: Math.round((Date.parse(asOf) - Date.parse(b.due)) / 86400000) }))
+        .filter((b) => b.age >= minimum)
+        .sort((a, b) => b.age - a.age || b.value - a.value)
+    : [];
+  const groups = new Map<
+    string,
+    { name: string; vertical: string; value: number; age: number; items: typeof rows }
+  >();
+  for (const r of rows) {
+    const k = JSON.stringify([r.name, r.vertical]),
+      g = groups.get(k) || { name: r.name, vertical: r.vertical, value: 0, age: r.age, items: [] };
+    g.value += r.value;
+    g.items.push(r);
+    groups.set(k, g);
+  }
+  return (
+    <article>
+      <div className="ol-head">
+        <h2>Overdue by party & vertical</h2>
+        <nav className="ol-tabs">
+          {[1, 30, 60, 90, 180].map((n) => (
+            <button key={n} aria-pressed={minimum === n} onClick={() => days(n)}>
+              {n}+ days
+            </button>
+          ))}
+        </nav>
+      </div>
+      {!asOf ? (
+        <p>
+          No open bills snapshot through {through}. Use Daily upload → Open bills to show outstanding amounts
+          and days past due.
+        </p>
+      ) : (
+        <>
+          <p>
+            As of {asOf} · {money(rows.reduce((s, r) => s + r.value, 0))} overdue · {rows.length} bills.
+            Includes earlier periods still open at this snapshot. Party and vertical filters apply.
+          </p>
+          <div className="ol-scroll">
+            <PaginatedTable
+              rows={[...groups.values()]}
+              resetKey={JSON.stringify([minimum, asOf, vertical, party, search])}
+              renderRow={(r) => (
+                <tr key={JSON.stringify([r.name, r.vertical])}>
+                  <td>
+                    <details>
+                      <summary>
+                        {r.name} ({r.items.length})
+                      </summary>
+                      {r.items.map((b) => (
+                        <p key={b.ref}>
+                          {b.ref} · due {b.due} · {money(b.value)}
+                        </p>
+                      ))}
+                    </details>
+                  </td>
+                  <td>{r.vertical}</td>
+                  <td>{r.age} days</td>
+                  <td>{money(r.value)}</td>
+                </tr>
+              )}
+            >
+              <thead>
+                <tr>
+                  <th>Party / Bills</th>
+                  <th>Vertical</th>
+                  <th>Oldest overdue</th>
+                  <th>Outstanding</th>
+                </tr>
+              </thead>
+              <tbody />
+            </PaginatedTable>
+          </div>
+        </>
+      )}
+    </article>
+  );
+}
 export default function DailyLedger({
   token,
   upload,
@@ -53,6 +169,9 @@ export default function DailyLedger({
   upload: boolean;
   go: (p: 'Party' | 'Daily upload' | 'Payment Tracker' | 'Statements') => void;
 }) {
+  const [source, channel] = useState('Daily reports');
+  const regular = source === 'Daily reports',
+    billsMode = source === 'Open bills';
   const [data, set] = useState<Data>(),
     [preview, show] = useState<Data>(),
     [files, choose] = useState<File[]>([]),
@@ -77,6 +196,7 @@ export default function DailyLedger({
       const form = new FormData();
       files.forEach((file) => form.append('files', file));
       form.append('asOf', day);
+      form.append('source', source);
       if (action === 'save' && preview?.preview) form.append('confirm', preview.preview.token);
       const result: Data = (
         action === 'load' ? await api.get(path, config) : await api.post(path, form, config)
@@ -102,7 +222,17 @@ export default function DailyLedger({
   }, [token]);
   const d = preview || data;
   const all = d?.entries || [],
-    current = all.filter((e) => e.date <= d!.asOf);
+    current = all.filter((e) => e.date <= d!.asOf || feeds.includes(e.kind));
+  const last = [d?.asOf || '', ...Object.keys(d?.bills || {}), ...current.map((e) => e.date)].reduce(
+    (a, b) => (a > b ? a : b),
+    '',
+  );
+  const snapshot = Object.keys(d?.bills || {})
+    .filter((x) => x <= (to || last))
+    .sort()
+    .pop();
+  const open = snapshot ? d?.bills?.[snapshot] || [] : [];
+
   const checks = current.filter((e) => e.check && e.check !== 'Matched');
   const paid = current.filter(posted);
   const header = (
@@ -111,7 +241,7 @@ export default function DailyLedger({
         <div>
           <small>ANA / Payment Tracker</small>
           <h1>{upload ? 'Daily upload' : 'Party ledger'}</h1>
-          <p>{d?.asOf ? 'Through ' + d.asOf + ' · ' + d.parties + ' parties' : 'Awaiting reports'}</p>
+          <p>{d?.asOf ? 'Ledger through ' + d.asOf + ' · ' + d.parties + ' parties' : 'Awaiting reports'}</p>
         </div>
         <nav className="ol-tabs">
           <button onClick={() => go('Payment Tracker')}>← Payment Tracker</button>
@@ -129,23 +259,72 @@ export default function DailyLedger({
       <section className="owner-ledger">
         {header}
         <article>
-          <h2>Import Excel reports</h2>
-          <p>
-            Upload the daily ledger alone or include the party list, cash bank book, GRC, sales, invoices and
-            bank workbook. Use one export per source. Petty cash and expense heads are skipped.
-          </p>
-          <p>
-            Only the financial year containing your reporting date is imported. Matching references update
-            existing entries. Missing rows stay on file. Use complete bank exports. Packing is grouped under
-            Groceries.
-          </p>
+          <h2>Import payment reports</h2>
+          <nav className="ol-tabs">
+            {['Daily reports', ...feeds, 'Open bills'].map((s) => (
+              <button
+                key={s}
+                disabled={busy}
+                aria-pressed={source === s}
+                onClick={() => {
+                  channel(s);
+                  show(undefined);
+                  choose([]);
+                  say('');
+                }}
+              >
+                {s}
+              </button>
+            ))}
+          </nav>
+          {regular ? (
+            <>
+              <p>
+                Upload the daily ledger alone or include the party list, cash bank book, GRC, sales, invoices
+                and bank workbook. Use one export per source. Petty cash and expense heads are skipped.
+              </p>
+              <p>
+                Only the financial year containing your reporting date is imported. Matching references update
+                existing entries. Missing rows stay on file. Use complete bank exports. Packing is grouped
+                under Groceries. Choose March 31 of a previous financial year to backfill that year's reports
+                separately.
+              </p>
+            </>
+          ) : billsMode ? (
+            <p>
+              Upload a complete open supplier bills list as of the selected date. It replaces any list for
+              that same day. Enter remaining amounts after payments and returns. Use YYYY-MM-DD dates.{' '}
+              <a
+                download="open-bills.csv"
+                href="data:text/csv,Party%2CVertical%2CBill%20No%2CDue%20Date%2COutstanding%0A"
+              >
+                Download CSV template
+              </a>
+            </p>
+          ) : (
+            <>
+              <p>
+                {source === feeds[0]
+                  ? 'Only descriptions containing Best Price are imported. Exclude card repayments.'
+                  : 'Use the cash ledger for this market only. Standard Excel ledger exports use CASH rows from the selected financial year. Enter the supplier name in Party. Exclude expenses and petty cash.'}{' '}
+                Use Date, Party or Narration, Reference, Debit (paid), Credit (refund). Use distinct
+                transaction references whenever possible. Without references, identical entries are counted by
+                occurrence within the file.
+              </p>
+              <a
+                download="payment-feed.csv"
+                href="data:text/csv,Date%2CParty%2CReference%2CDebit%2CCredit%0A"
+              >
+                Download CSV template
+              </a>
+            </>
+          )}
           <div className="ol-fields">
             <label>
               Report through
               <input
                 type="date"
                 max={today()}
-                min={data?.asOf}
                 value={day}
                 disabled={busy}
                 onChange={(e) => {
@@ -155,12 +334,12 @@ export default function DailyLedger({
               />
             </label>
             <label>
-              Excel files
+              {regular ? 'Excel reports' : billsMode ? 'Excel or CSV' : 'Excel, CSV, TXT or text PDF'}
               <input
-                key={data?.revision}
+                key={source + data?.revision}
                 type="file"
-                multiple
-                accept=".xlsx,.xls"
+                multiple={regular}
+                accept={regular ? '.xlsx,.xls' : billsMode ? '.xlsx,.xls,.csv' : '.xlsx,.xls,.csv,.pdf,.txt'}
                 disabled={busy}
                 onChange={(e) => {
                   choose(Array.from(e.target.files || []));
@@ -190,6 +369,20 @@ export default function DailyLedger({
               {all.length - current.length} later entries · {money(sum(paid.filter((e) => e.value > 0)))}{' '}
               posted out to listed parties
             </p>
+            {!regular && (
+              <p>
+                {billsMode
+                  ? 'Open bills on ' +
+                    day +
+                    ' · ' +
+                    money((preview.bills?.[day] || []).reduce((s, b) => s + b.value, 0))
+                  : source +
+                    ' after import · paid ' +
+                    money(sum(current.filter((e) => e.kind === source && e.value > 0))) +
+                    ' · refunds ' +
+                    money(-sum(current.filter((e) => e.kind === source && e.value < 0)))}
+              </p>
+            )}
             {preview.preview.changed ? (
               <button disabled={busy} className="ol-action" onClick={() => request('save')}>
                 Save to ANA
@@ -211,17 +404,19 @@ export default function DailyLedger({
       </section>
     );
   if (!d?.asOf) return <section className="owner-ledger">{header}</section>;
-  const inRange = (x: string) => x >= from && x <= (to || d.asOf);
+  const inRange = (x: string) => x >= from && x <= (to || last);
   const range = current.filter((e) => inRange(e.date));
   const qty = kind === 'GRC units';
   const filtered = range.filter(
     (e) =>
       (kind === 'All entries' ||
-        (kind === 'Posted PAY'
-          ? posted(e)
-          : kind === 'Unposted'
-            ? e.status === 'UNPOSTED'
-            : e.kind === (qty ? 'GRC' : kind))) &&
+        (kind === 'Bank matched'
+          ? e.kind === 'PAY' && e.bank.endsWith('match')
+          : kind === 'Posted PAY'
+            ? posted(e)
+            : kind === 'Unposted'
+              ? e.status === 'UNPOSTED'
+              : e.kind === (qty ? 'GRC' : kind))) &&
       (!vertical || e.vertical === vertical) &&
       (!party || e.name === party) &&
       (!bank || e.bank === bank) &&
@@ -235,7 +430,7 @@ export default function DailyLedger({
   let positive = 0,
     negative = 0;
   for (const r of filtered) {
-    const k = group === 'Party' ? r.name : r.vertical,
+    const k = group === 'Party' ? r.name : group === 'Vertical' ? r.vertical : period(r.date, group),
       row = groups.get(k) || { key: k, title: k, paid: 0, received: 0, count: 0 };
     const v = qty ? r.qty || 0 : r.value;
     if (v > 0) {
@@ -248,10 +443,17 @@ export default function DailyLedger({
     row.count++;
     groups.set(k, row);
   }
-  const rows = [...groups.values()].sort((a, b) => b.paid + b.received - a.paid - a.received);
+  const chronological = !['Party', 'Vertical'].includes(group);
+  const rows = [...groups.values()].sort((a, b) =>
+    chronological ? a.key.localeCompare(b.key) : b.paid + b.received - a.paid - a.received,
+  );
   const fmt = qty ? (n: number) => n.toLocaleString('en-IN', { maximumFractionDigits: 5 }) + ' units' : money;
   const labels =
-    kind === 'Posted PAY' || kind === 'PAY' || kind === 'Unposted'
+    feeds.includes(kind) ||
+    kind === 'Bank matched' ||
+    kind === 'Posted PAY' ||
+    kind === 'PAY' ||
+    kind === 'Unposted'
       ? ['Paid out', 'Received']
       : ['Positive', 'Negative'];
   function reset() {
@@ -265,7 +467,33 @@ export default function DailyLedger({
     start('');
     end('');
   }
+  const dates = [
+    ...new Set([...current.map((r) => r.date), ...Object.keys(d.bills || {}), ...Object.keys(d.sales)]),
+  ].sort();
+  const periods = (unit: string) => [...new Set(dates.map((x) => period(x, unit)))];
+  function choosePeriod(unit: string, k: string) {
+    if (!k) {
+      start('');
+      end('');
+      return;
+    }
+    const year = Number(k.slice(3, 7));
+    const month =
+      unit === 'Month'
+        ? Number(k.slice(5, 7)) - 1
+        : 3 + (unit === 'Quarter' ? (Number(k.slice(-1)) - 1) * 3 : 0);
+    const y = unit === 'Month' ? Number(k.slice(0, 4)) : year;
+    const iso = (m: number, day: number) => new Date(Date.UTC(y, m, day)).toISOString().slice(0, 10);
+    start(iso(month, 1));
+    const stop = iso(month + (unit === 'Month' ? 1 : unit === 'Quarter' ? 3 : 12), 0);
+    end(stop > last ? last : stop);
+  }
   const drill = (k: string) => {
+    if (chronological) {
+      choosePeriod(group, k);
+      by('Vertical');
+      return;
+    }
     if (group === 'Vertical') {
       scope(k);
       by('Party');
@@ -302,6 +530,8 @@ export default function DailyLedger({
             >
               {[
                 'Posted PAY',
+                'Bank matched',
+                ...feeds,
                 'PAY',
                 'Unposted',
                 'CASH',
@@ -316,13 +546,25 @@ export default function DailyLedger({
               ))}
             </select>
           </label>
+          {['Financial year', 'Quarter', 'Month'].map((unit) => (
+            <label key={unit}>
+              {unit}
+              <select value="choose" onChange={(e) => choosePeriod(unit, e.target.value)}>
+                <option value="choose" disabled>
+                  Choose period
+                </option>
+                <option value="">All dates</option>
+                {options(periods(unit))}
+              </select>
+            </label>
+          ))}
           <label>
             From
-            <input type="date" value={from} max={d.asOf} onChange={(e) => start(e.target.value)} />
+            <input type="date" value={from} max={last} onChange={(e) => start(e.target.value)} />
           </label>
           <label>
             Through
-            <input type="date" max={d.asOf} value={to || d.asOf} onChange={(e) => end(e.target.value)} />
+            <input type="date" max={last} value={to || last} onChange={(e) => end(e.target.value)} />
           </label>
           <label>
             Vertical
@@ -334,14 +576,16 @@ export default function DailyLedger({
               }}
             >
               <option value="">All verticals</option>
-              {options(current.map((r) => r.vertical))}
+              {options([...current, ...open].map((r) => r.vertical))}
             </select>
           </label>
           <label>
             Party
             <select value={party} onChange={(e) => select(e.target.value)}>
               <option value="">All parties</option>
-              {options(current.filter((e) => !vertical || vertical === e.vertical).map((r) => r.name))}
+              {options(
+                [...current, ...open].filter((e) => !vertical || vertical === e.vertical).map((r) => r.name),
+              )}
             </select>
           </label>
           <label>
@@ -373,9 +617,11 @@ export default function DailyLedger({
           )}
           Posted PAY includes listed parties with posted book vouchers. PAY also includes unlisted and
           unposted rows. Bank evidence is separate. Needs review means the vertical is uncertain. GRC units
-          come from receipt reports.
+          come from receipt reports. Bank matched uses unique PAY evidence. Market and card feeds are shown
+          separately to avoid counting the same ledger payment twice.
         </p>
       </article>
+      <Ageing bills={d.bills || {}} through={to || last} vertical={vertical} party={party} search={search} />
       <div className="ol-metrics">
         {[
           ...(kind === 'All entries'
@@ -396,7 +642,7 @@ export default function DailyLedger({
       <article>
         <div className="ol-head">
           {[
-            ['Vertical', 'Party'],
+            ['Vertical', 'Party', 'Financial year', 'Quarter', 'Month'],
             ['Dials', 'Graph', 'Data'],
           ].map((a, i) => (
             <nav className="ol-tabs" key={i}>
