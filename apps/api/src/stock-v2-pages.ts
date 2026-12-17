@@ -48,7 +48,7 @@ export function applyStockV2Page(source:StockV2,action:string,b:any,u:AppUser):S
   else{if(r.status!=='Approved')throw Error('Only an SM-approved return may be inspected.');r.warehouseNote=String(b.note||'').slice(0,2000);
    if(action==='return-discrepancy'){if(!r.warehouseNote.trim())throw Error('Explain the inspection mismatch.');r.status='Discrepancy';}
    else{if(b.inspected!==true||!Array.isArray(b.lines))throw Error('Confirm the physical quantities and condition.');const totals=new Map<string,number>();for(const l of r.lines)totals.set(l.lineId,(totals.get(l.lineId)||0)+l.quantity);if(b.lines.length!==totals.size||new Set(b.lines.map((l:any)=>l.linkedOrderLineId)).size!==b.lines.length||b.lines.some((l:any)=>!totals.has(l.linkedOrderLineId)||!Number.isFinite(Number(l.quantity))||Math.abs(Number(l.quantity)-totals.get(l.linkedOrderLineId)!)>1e-8))throw Error('Checked quantities must match the approved return. Flag a mismatch if they differ.');
-    r.status='Received';r.receivedAt=now;for(const line of r.lines){if(line.quantity>returnable(s,line.movementId,r.id)+1e-8)throw Error('Return balance changed. Refresh and review.');s=applyStockV2(s,'return',{movementId:line.movementId,quantity:line.quantity},u.id);s.movements.at(-1)!.condition=r.category;}
+    r.status='Received';r.receivedAt=now;for(const line of r.lines){if(line.quantity>returnable(s,line.movementId,r.id)+1e-8)throw Error('Return balance changed. Refresh and review.');s=applyStockV2(s,'return',{movementId:line.movementId,quantity:line.quantity,condition:r.category},u.id);}
    }
   }
  }else if(action==='party-advance'){

@@ -117,3 +117,17 @@ test('SM bulk decisions are atomic, retain individual audit entries and require 
  assert.throws(()=>approve([b,c]),/no longer pending/);
  assert.equal(state.stockRequests[1].status,'Pending');
 });
+
+test('only normal sales returns replenish available stock',()=>{
+ let s=order(fixture(10));
+ const o=s.orders[0];
+ s=post(s,'dispatch',{orderId:o.id,reference:'D',lines:[{lineId:o.lines[0].id,quantity:10}]});
+ const movementId=s.movements.at(-1)!.id;
+ s=post(s,'bill',{orderId:o.id,reference:'B',movementIds:[movementId]});
+ for(const condition of ['Damage','Expired','Normal']){
+  s=post(s,'return',{movementId,quantity:2,condition});
+  assert.equal(s.movements.at(-1)!.condition,condition);
+  assert.equal(stockOnHand(s,o.lines[0].variantId),condition==='Normal'?2:0);
+ }
+ assert.throws(()=>post(s,'return',{movementId,quantity:1,condition:'Unknown'}),/valid sales return condition/);
+});

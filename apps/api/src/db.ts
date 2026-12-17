@@ -16,7 +16,7 @@ import {initializeWorkflowChannels,assertWorkflowContext,workflowContext} from "
 import {initializeCollectionOperations,assignCollection,assertCollectionActor} from "./collection-operations.js";
 import {initializeSystemErrorLog} from "./system-error-log.js";
 import { initializeReturnTransfers } from "./sales-return-transfers.js";
-import { validateLinkedSalesReturn } from "./sales-return-validation.js";
+import { salesReturnStock, validateLinkedSalesReturn } from "./sales-return-validation.js";
 import { validateSpecialPrice } from "./sales-special-prices.js";
 import { initializeSalesControls, lockSalesStock, salesAvailable, salesHeldByProduct, prepareHeldCheckout, finishHeldCheckout } from "./sales-controls.js";
 import { isManagedSalesAccount, isStockControlledSalesAccount, isSalesTeamManager } from "@aapoorti-b2b/domain";
@@ -2804,18 +2804,20 @@ export async function createSalesReturn(payload: {
         ],
         client
       );
+      const stock = salesReturnStock(line.reason, line.quantity);
       await query(
         `INSERT INTO inventory_lots (
-          lot_id, source_order_id, source_type, warehouse_id, product_sku, quantity_available, quantity_reserved, quantity_blocked, status, created_at
-        ) VALUES ($1, $2, 'Sales Return', $3, $4, $5, 0, $6, $7, $8)`,
+          lot_id, source_order_id, source_type, warehouse_id, product_sku, quantity_available, quantity_reserved, quantity_blocked, status, return_condition, created_at
+        ) VALUES ($1, $2, 'Sales Return', $3, $4, $5, 0, $6, $7, $8, $9)`,
         [
           makeId("LOT"),
           payload.linkedOrderId || returnGroupId,
           payload.warehouseId,
           productSku,
-          (line.reason === "Damage" || line.reason === "Expired") ? 0 : line.quantity,
-          (line.reason === "Damage" || line.reason === "Expired") ? line.quantity : 0,
-          (line.reason === "Damage" || line.reason === "Expired") ? "Blocked" : "Available",
+          stock.available,
+          stock.blocked,
+          stock.status,
+          stock.condition,
           now()
         ],
         client

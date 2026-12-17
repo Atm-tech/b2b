@@ -410,6 +410,7 @@ export type ReceiptCheck = {
 };
 
 export type ReturnReason =
+  | "Normal"
   | "Expired"
   | "Rate Difference"
   | "Damage"

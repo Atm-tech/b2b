@@ -146,7 +146,13 @@ export function applyStockV2(source:StockV2,action:string,b:any,actor:number):St
   if(!s.bills.some(b=>b.movementIds.includes(original.id)))throw Error('Bill the original movement before posting its return / credit.');
   const q=num(b.quantity,'return quantity'),kind=sales?'Sales return':'Purchase return';const returned=s.movements.filter(m=>m.kind===kind&&m.reference===original.id).reduce((n,m)=>n+Math.abs(m.quantity),0);const claimed=s.shortages.filter(c=>c.movementId===original.id&&c.status!=='Rejected').reduce((n,c)=>n+c.quantity,0);if(q+returned+claimed>Math.abs(original.quantity)+1e-8)throw Error('Return exceeds original quantity after shortages.');
   if(!sales&&q>stockOnHand(s,original.variantId)-reservedStock(s,original.variantId)+1e-8)throw Error('Purchase return would consume reserved stock or make stock negative.');
-  movement(kind,original.variantId,sales?q:-q,original.rate,original.id,o,o.lines.find(l=>l.id===original.lineId));ref=original.id;
+  const returnedStock=movement(kind,original.variantId,sales?q:-q,original.rate,original.id,o,o.lines.find(l=>l.id===original.lineId));
+  if(sales){
+   const condition=b.condition===undefined?'Normal':b.condition;
+   if(!['Normal','Damage','Expired'].includes(condition))throw Error('Choose a valid sales return condition.');
+   returnedStock.condition=condition;
+  }
+  ref=original.id;
  } else throw Error('Unknown New version operation.');
  s.audit.push({at:now,actor,action,id:ref});return s;
 }

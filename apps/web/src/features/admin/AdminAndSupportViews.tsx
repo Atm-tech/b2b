@@ -1,3 +1,4 @@
+import { ReturnConditionButtons } from "../sales/ReturnConditionButtons";
 import { ProductRows, productCells, reportRows } from "../../app/productRows";
 import { PurchaseOrderRemarks } from "../purchases/PurchaseOrderRemarks";
 import {OrderStaffVisuals,InventoryStaffVisuals} from '../analytics/StaffVisuals';
@@ -141,7 +142,7 @@ export function ReturnsWorkspace({
       productSku: product.sku,
       quantity: "0",
       rate: "0",
-      reason: "Rate Difference",
+      reason: side === "Sales" ? "Normal" : "Rate Difference",
       photoName: ""
     }]);
   }
@@ -164,7 +165,7 @@ export function ReturnsWorkspace({
       productSku: source.productSku,
       quantity: side === "Purchase" ? String(Math.max((source as PurchaseOrder).quantityReceived || 0, 0)) : String((source as SalesOrder).quantity),
       rate: String(source.rate),
-      reason: "Rate Difference",
+      reason: side === "Sales" ? "Normal" : "Rate Difference",
       photoName: ""
     }]);
   }
@@ -223,7 +224,17 @@ export function ReturnsWorkspace({
                 <label>Product<select value={line.productSku} onChange={(e) => setLines((current) => current.map((item) => item.clientKey === line.clientKey ? { ...item, productSku: e.target.value } : item))} disabled={mode === "Adhoc"}>{renderProductOptions(lineProductOptions(line))}</select></label>
                 <label>Qty<input type="number" step="any" min="0" value={line.quantity} onChange={(e) => setLines((current) => current.map((item) => item.clientKey === line.clientKey ? { ...item, quantity: e.target.value } : item))} /></label>
                 <label>Rate<input type="number" step="any" min="0" value={line.rate} onChange={(e) => setLines((current) => current.map((item) => item.clientKey === line.clientKey ? { ...item, rate: e.target.value } : item))} /></label>
-                <label>Reason<select value={line.reason} onChange={(e) => setLines((current) => current.map((item) => item.clientKey === line.clientKey ? { ...item, reason: e.target.value as PurchaseReturn["reason"] } : item))}>{returnReasons.map((reason) => <option key={reason} value={reason}>{reason}</option>)}</select></label>
+                {side === "Sales" ? <div className="wide-field">
+                  <strong>Stock condition</strong>
+                  <ReturnConditionButtons
+                    value={line.reason === "Damage" || line.reason === "Expired" ? line.reason : "Normal"}
+                    onChange={reason => setLines(current => current.map(item => item.clientKey === line.clientKey ? { ...item, reason } : item))}
+                  />
+                  <small aria-live="polite">{line.reason === "Damage" || line.reason === "Expired"
+                    ? `${line.reason} stock will be blocked from sale.`
+                    : "Returned quantity will be available for sale."}</small>
+                </div> : null}
+                {side === "Sales" && (line.reason === "Damage" || line.reason === "Expired") ? null : <label>Reason<select value={line.reason} onChange={(e) => setLines((current) => current.map((item) => item.clientKey === line.clientKey ? { ...item, reason: e.target.value as PurchaseReturn["reason"] } : item))}>{side === "Sales" && <option value="Normal">Normal</option>}{returnReasons.filter(reason => side === "Purchase" || reason !== "Damage" && reason !== "Expired").map((reason) => <option key={reason} value={reason}>{reason}</option>)}</select></label>}
                 <label>Photo<input type="file" accept="image/*" onChange={(e) => void uploadLinePhoto(line.clientKey, e.target.files?.[0] || null)} /></label>
                 <button className="ghost-button" type="button" onClick={() => setLines((current) => current.filter((item) => item.clientKey !== line.clientKey))}>Remove</button>
               </div>
