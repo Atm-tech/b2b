@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api } from '../../app/shared';
 import { PaginatedTable } from '../../components/PaginatedTable';
 import { PaymentVisuals } from './PaymentVisuals';
@@ -26,7 +26,9 @@ type Summary = {
   updated: number;
   skipped: number;
 };
+import { BankHelper, type Review } from './BankHelper';
 type Data = {
+  bankReview?: Review[];
   bills?: Record<string, Bill[]>;
   entries: Line[];
   extra: Pick<Line, 'ref' | 'date' | 'kind' | 'value' | 'name'>[];
@@ -542,6 +544,26 @@ export default function DailyLedger({
   return (
     <section className="owner-ledger">
       {header}
+      <BankHelper
+        rows={(d.bankReview || []).filter((r) => inRange(r.date))}
+        busy={busy}
+        save={async (id, proof, note, undo) => {
+          wait(true);
+          try {
+            const result = await api.post(
+              path + '/bank-review',
+              { id, proof, note, undo, revision: d.revision },
+              { headers: { authorization: 'Bearer ' + token } },
+            );
+            set(result.data);
+            return true;
+          } catch {
+            return false;
+          } finally {
+            wait(false);
+          }
+        }}
+      />
       <article>
         <div className="ol-head">
           <h2>Explore the ledger</h2>
@@ -648,8 +670,8 @@ export default function DailyLedger({
           )}
           Posted PAY includes listed parties with posted book vouchers. PAY also includes unlisted and
           unposted rows. Bank evidence is separate. Needs review means the vertical is uncertain. GRC units
-          come from receipt reports. Bank matched uses unique PAY evidence. Market and card feeds are shown
-          separately to avoid counting the same ledger payment twice.
+          come from receipt reports. Bank matched includes automatic and owner-approved matches. Market and
+          card feeds are shown separately to avoid counting the same ledger payment twice.
         </p>
       </article>
       {(kind === 'Market ledger' || markets.includes(kind)) && (

@@ -20,6 +20,9 @@ type Line = {
   qty?: number;
 };
 type Pack = {
+  hints?: Record<string, Evidence>;
+  decisions?: Record<string, Decision>;
+  audit?: { id: string; at: string; decision: Decision; undo: boolean }[];
   bills: Record<string, Bill[]>;
   master: Record<string, string[]>;
   ledger: Record<string, Line>;
@@ -306,7 +309,23 @@ export function parseDaily(files: Buffer[], asOf: string) {
           const span = (p.coverage[year + ' / ' + account] ??= [d, d]);
           if (d < span[0]) span[0] = d;
           if (d > span[1]) span[1] = d;
-          // No account balances, descriptions or raw bank records enter storage.
+          // Keep masked payment hints only. Raw narrations, bank balances and full identifiers stay out of storage.
+          if (v > 0) {
+            const txn = d + hash(account + ':' + d + ':' + v + ':' + c);
+            const desc = clean(r[ic ? 5 : ch ? 2 : 3]);
+            const rail = desc.match(/NEFT|RTGS|IMPS|UPI|CTS/i)?.[0]?.toUpperCase() || 'Bank';
+            const label = desc
+              .split('/')
+              .filter((x) => /[a-z]{3}/i.test(x) && !/[0-9]{4}/.test(x))
+              .slice(-2)
+              .join(' / ')
+              .replace(/\d+/g, '*')
+              .replace(/\s+/g, ' ')
+              .trim()
+              .slice(-72);
+            const tail = (c || desc.match(/[A-Z]*\d{8,}/i)?.[0] || '').slice(-4);
+            (p.hints ??= {})[txn] = { label, rail, tail, fingerprint: hash(desc) };
+          }
           for (const token of [d, ...(c ? ['#' + c] : [])]) {
             const k = year + ' / ' + key(account, v, token);
             (p.bank[k] ??= []).push(d + hash(account + ':' + d + ':' + v + ':' + c));
@@ -382,6 +401,150 @@ export function parseDaily(files: Buffer[], asOf: string) {
 
 const same = (a: any, b: any) =>
   JSON.stringify(a, Object.keys(a || {}).sort()) === JSON.stringify(b, Object.keys(b || {}).sort());
+type Evidence = { label: string; fingerprint: string; rail: string; tail: string };
+type Decision = { id: string; proof: string; note: string; at: string; label: string; name: string };
+type Voucher = {
+  kind: string;
+  date: string;
+  ref: string;
+  value: number;
+  name: string;
+  vertical: string;
+  status?: string;
+  bank: string;
+  candidate: string;
+  check: string;
+};
+function bankReview(p: Pack, rows: Voucher[]) {
+  const reserved = new Set(rows.map((e) => e.candidate).filter(Boolean));
+  const taken = new Set<string>();
+  const known = new Map<string, Set<string>>();
+  const queue = rows.flatMap((e) => {
+    if (
+      e.kind !== 'PAY' ||
+      e.status !== 'POSTED' ||
+      e.vertical === 'Unlisted' ||
+      e.value <= 0 ||
+      e.date > p.asOf ||
+      e.bank.endsWith('match')
+    )
+      return [];
+    const y = fy(e.date),
+      id = y + '|PAY|' + e.ref,
+      l = p.ledger[id],
+      r = p.reports[id],
+      account = r?.account || '',
+      prefix = y + ' / ';
+    const saved = p.decisions?.[id];
+    const choices = [];
+    // All searches are account, direction and amount specific. Never auto-settle on date or name.
+    for (let delta = -7; delta <= 7; delta++) {
+      const day = new Date(Date.parse(e.date) + delta * 86400000).toISOString().slice(0, 10);
+      if (day > p.asOf) continue;
+      const matches = p.bank[prefix + key(account, e.value, day)] || [];
+      for (const txn of new Set(matches)) {
+        const info = p.hints?.[txn];
+        if (!info || reserved.has(txn) || matches.indexOf(txn) !== matches.lastIndexOf(txn)) continue;
+        const proof = hash(
+          JSON.stringify([
+            id,
+            e.name,
+            e.value,
+            e.date,
+            r?.name,
+            r?.value,
+            r?.date,
+            l.cheque,
+            r?.cheque,
+            l.brs,
+            r?.brs,
+            txn,
+            info.fingerprint,
+          ]),
+        );
+        choices.push({ txn, proof, day, delta, label: info.label, rail: info.rail, tail: info.tail });
+      }
+    }
+    const chosen = choices.find((c) => c.proof === saved?.proof);
+    if (chosen && !taken.has(chosen.txn)) {
+      taken.add(chosen.txn);
+      e.bank = 'Owner match';
+      const label = norm(chosen.label);
+      if (label.length >= 5) {
+        if (!known.has(label)) known.set(label, new Set());
+        known.get(label)!.add(norm(e.name));
+      }
+    }
+    return [
+      {
+        id,
+        name: e.name,
+        ref: e.ref,
+        date: e.date,
+        vertical: e.vertical,
+        account,
+        amount: e.value,
+        reason: e.bank,
+        check: e.check,
+        cheque: l.cheque,
+        bookRef: r?.cheque,
+        brs: l.brs || r?.brs,
+        through: p.coverage[prefix + account]?.[1],
+        choices,
+        saved,
+      },
+    ];
+  });
+  return queue.map(({ choices, saved, ...row }) => {
+    const candidates = choices
+      .filter((c) => !taken.has(c.txn) || c.proof === saved?.proof)
+      .map(({ txn, ...c }) => {
+        const names = known.get(norm(c.label));
+        const alias = names?.size === 1 && names.has(norm(row.name));
+        const name = norm(row.name);
+        return {
+          ...c,
+          signal: alias
+            ? 'Previously approved name'
+            : name.length >= 5 && norm(c.label).includes(name)
+              ? 'Party text found'
+              : 'Verify beneficiary',
+        };
+      })
+      .sort((a, b) => Math.abs(a.delta) - Math.abs(b.delta));
+    return { ...row, candidates, saved, stale: !!saved && row.reason !== 'Owner match' };
+  });
+}
+export async function decide(db: Db, owner: number, body: any) {
+  await db.query('SELECT pg_advisory_xact_lock(7162,$1::int)', [owner]);
+  const row = (await db.query('SELECT * FROM ana_daily_packs WHERE owner_id=$1', [owner])).rows[0];
+  if (!row || body?.revision !== row.revision)
+    throw new Invalid('Data changed. Reload the dashboard before reviewing.');
+  const pack: Pack = row.pack;
+  const item = project(pack).bankReview.find((x) => x.id === body.id);
+  if (!item) throw new Invalid('Voucher unavailable. Refresh before reviewing.');
+  const decisions = (pack.decisions ??= {});
+  const at = new Date().toISOString();
+  if (body.undo === true) {
+    if (!item.saved) throw new Invalid('No approval to undo.');
+    delete decisions[item.id];
+  } else {
+    const option = item.candidates.find((x) => x.proof === body.proof);
+    const note = clean(body.note);
+    if (!option || item.saved || note.length < 4 || note.length > 160)
+      throw new Invalid('Choose an available bank entry and record how you verified the beneficiary.');
+    decisions[item.id] = { id: item.id, at, note, proof: option.proof, label: option.label, name: item.name };
+  }
+  (pack.audit ??= []).push({
+    at,
+    id: item.id,
+    decision: item.saved || decisions[item.id],
+    undo: body.undo === true,
+  });
+  await db.query('UPDATE ana_daily_packs SET pack=$2,revision=revision+1 WHERE owner_id=$1', [owner, pack]);
+  return { ...project(pack), revision: row.revision + 1, history: row.history };
+}
+
 export function project(p: Pack) {
   const used = new Map<string, number>();
   const entries = Object.entries(p.ledger).flatMap(([id, l]) => {
@@ -482,11 +645,11 @@ export function project(p: Pack) {
   const extra = Object.entries(p.reports)
     .filter(([id, r]) => !p.excluded[id] && !p.ledger[id] && r.date <= p.asOf)
     .map(([, r]) => ({ date: r.date, name: r.name, ref: r.ref, kind: r.kind, value: r.value }));
+  for (const e of entries) if (e.candidate && used.get(e.candidate)! > 1) e.bank = 'Ambiguous';
+  const review = bankReview(p, entries);
   return {
-    entries: entries.map(({ candidate, ...e }) => ({
-      ...e,
-      bank: candidate && used.get(candidate)! > 1 ? 'Ambiguous' : e.bank,
-    })),
+    bankReview: review,
+    entries: entries.map(({ candidate, ...e }) => e),
     extra,
     bills: Object.fromEntries(
       Object.entries(p.bills || {}).map(([day, bills]) => [
@@ -572,6 +735,31 @@ export async function daily(db: Db, owner: number, batch?: ReturnType<typeof par
       target[k] = v;
     }
   }
+  if (Object.keys(p.coverage).length) {
+    const active = new Set<string>();
+    for (const line of Object.values(pack.ledger)) {
+      if (line.kind !== 'PAY' || line.value <= 0) continue;
+      const year = fy(line.date);
+      const account = pack.reports[year + '|PAY|' + line.ref]?.account;
+      if (!account) continue;
+      for (let delta = -7; delta <= 7; delta++) {
+        const day = new Date(Date.parse(line.date) + delta * 86400000).toISOString().slice(0, 10);
+        for (const txn of pack.bank[year + ' / ' + key(account, line.value, day)] || []) active.add(txn);
+      }
+    }
+    const hints = (pack.hints ??= {});
+    for (const id of Object.keys(hints))
+      if (!active.has(id)) {
+        delete hints[id];
+        updated++;
+      }
+    for (const [id, v] of Object.entries(p.hints || {})) {
+      if (!active.has(id) || same(hints[id], v)) continue;
+      if (hints[id]) updated++;
+      else added++;
+      hints[id] = v;
+    }
+  }
   const advance = !feed && p.asOf > pack.asOf;
   const changed = !!(added || updated || advance);
   if (advance || !pack.asOf) pack.asOf = p.asOf;
@@ -606,6 +794,14 @@ export function createDailyRouter(deps: { transaction: <T>(run: (db: Db) => Prom
       else next(e);
     }
   };
+  router.post('/bank-review', express.json({ limit: '4kb' }), async (req, res, next) => {
+    try {
+      res.json(await deps.transaction((db) => decide(db, res.locals.owner, req.body)));
+    } catch (e) {
+      if (e instanceof Invalid) res.status(400).json({ message: e.message });
+      else next(e);
+    }
+  });
   router.get('/', handle);
   router.post(
     '/',
