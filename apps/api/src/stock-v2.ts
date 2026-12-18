@@ -2,9 +2,9 @@ import {allocateFifo,type FifoAllocation} from './stock-v2-fifo.js';
 import type {ReturnHandover,StockOffer} from './stock-v2-pages.js';
 import type {StockWorkClaim} from './stock-v2-work.js';
 import { randomUUID } from 'node:crypto';
-import {stockRateReference,type DeliveryTask,type DeliveryDocket,type DeliveryConsignment,type NoteRecord} from '@aapoorti-b2b/domain';
+import {articleCodes,commonBarcode,validateAdditionalBarcodes,stockRateReference,type DeliveryTask,type DeliveryDocket,type DeliveryConsignment,type NoteRecord} from '@aapoorti-b2b/domain';
 
-export type Variant = { details?:Record<string,string>;id:string; barcode:string; mrp:number; name:string; purchaseRate:number; sellingRate:number };
+export type Variant = { details?:Record<string,string>;id:string; additionalBarcodes?:string[]; barcode:string; mrp:number; name:string; purchaseRate:number; sellingRate:number };
 export type OrderLine = { details?:Record<string,string>;id:string; variantId:string; quantity:number; rate:number; gstRate:number; fulfilled:number; cancelled:number };
 export type Order = { details?:Record<string,string>;id:string; side:'Purchase'|'Sales'; party:string; collectorUsername?:string;procurementRequestId?:string; createdBy:number; lines:OrderLine[]; createdAt:string };
 export type Movement = { allocations?:FifoAllocation[]; condition?:'Normal'|'Expired'|'Damage';id:string; kind:'Opening'|'Receipt'|'Dispatch'|'Sales return'|'Purchase return'; variantId:string; quantity:number; orderId?:string; lineId?:string; rate:number; gstRate:number; reference:string; createdAt:string; actor:number };
@@ -39,13 +39,13 @@ export function applyStockV2(source:StockV2,action:string,b:any,actor:number):St
  if(action==='catalog-import') {
   const reference=text(b.reference,'import reference');uniqueReference(`catalog:${reference.toLowerCase()}`);
   if(!Array.isArray(b.lines)||!b.lines.length||b.lines.length>5000)throw Error('Import must contain 1–5,000 article variants.');
-  const keys=new Set(s.variants.map(v=>JSON.stringify([v.barcode,v.mrp])));
-  for(const row of b.lines){const barcode=text(row.barcode,'barcode'),mrp=money(num(row.mrp,'MRP'));const key=JSON.stringify([barcode,mrp]);if(keys.has(key))throw Error('This Barcode + MRP already exists.');keys.add(key);s.variants.push({id:id('VAR'),barcode,mrp,name:text(row.name,'article name'),purchaseRate:num(row.purchaseRate,'purchase rate',true),sellingRate:money(num(row.sellingRate??stockRateReference(num(row.purchaseRate,'purchase rate',true)),'selling rate',true))});}
+  const keys=new Set(s.variants.flatMap(v=>articleCodes(v).map(code=>JSON.stringify([code,v.mrp]))));
+  for(const row of b.lines){const barcode=text(row.barcode,'barcode'),mrp=money(num(row.mrp,'MRP'));const additionalBarcodes=validateAdditionalBarcodes(barcode,row.additionalBarcodes);for(const code of [barcode,...additionalBarcodes]){const key=JSON.stringify([code,mrp]);if(keys.has(key))throw Error('This Barcode + MRP already exists.');keys.add(key);}s.variants.push({id:id('VAR'),barcode,...(additionalBarcodes.length?{additionalBarcodes}:{}),mrp,name:text(row.name,'article name'),purchaseRate:num(row.purchaseRate,'purchase rate',true),sellingRate:money(num(row.sellingRate??stockRateReference(num(row.purchaseRate,'purchase rate',true)),'selling rate',true))});}
   s.audit.push({at:now,actor,action,id:reference});return s;
  } else if(action==='variant') {
   const barcode=text(b.barcode,'barcode'),mrp=money(num(b.mrp,'MRP'));
-  if(s.variants.some(v=>v.barcode===barcode&&v.mrp===mrp))throw Error('This Barcode + MRP already exists.');
-  ref=id('VAR');s.variants.push({id:ref,barcode,mrp,name:text(b.name,'article name'),purchaseRate:num(b.purchaseRate,'purchase rate',true),sellingRate:money(num(b.sellingRate??stockRateReference(num(b.purchaseRate,'purchase rate',true)),'selling rate',true))});
+  const additionalBarcodes=validateAdditionalBarcodes(barcode,b.additionalBarcodes);if(s.variants.some(v=>v.mrp===mrp&&commonBarcode(v,{barcode,additionalBarcodes})))throw Error('This Barcode + MRP already exists.');
+  ref=id('VAR');s.variants.push({id:ref,barcode,...(additionalBarcodes.length?{additionalBarcodes}:{}),mrp,name:text(b.name,'article name'),purchaseRate:num(b.purchaseRate,'purchase rate',true),sellingRate:money(num(b.sellingRate??stockRateReference(num(b.purchaseRate,'purchase rate',true)),'selling rate',true))});
  } else if(action==='opening') {
   if(s.opening||s.movements.length||s.orders.length)throw Error('Opening stock can only be posted once, before any orders or movements.');
   const cutoff=text(b.cutoff,'stock cutoff date and time');if(!Number.isFinite(Date.parse(cutoff)))throw Error('Invalid cutoff.');
@@ -117,7 +117,7 @@ export function applyStockV2(source:StockV2,action:string,b:any,actor:number):St
   if(!Array.isArray(b.lines)||!b.lines.length)throw Error('Enter actual quantities.');
   const seen=new Set<string>();const posted:Movement[]=[];
   for(const r of b.lines){const l=o.lines.find(l=>l.id===r.lineId);if(!l||seen.has(l.id))throw Error('Unknown or duplicate order line.');seen.add(l.id);const q=num(r.quantity,'actual quantity');if(q>l.quantity-l.fulfilled-l.cancelled+1e-8)throw Error('Actual quantity exceeds pending order quantity.');
-   let v=variant(l.variantId);if(!dispatch&&r.mrp!==undefined&&money(num(r.mrp,'MRP'))!==v.mrp){const mrp=money(num(r.mrp,'MRP'));let target=s.variants.find(t=>t.barcode===v.barcode&&t.mrp===mrp);if(!target){target={...v,id:id('VAR'),mrp};s.variants.push(target);}v=target;}
+   let v=variant(l.variantId);if(!dispatch&&r.mrp!==undefined&&money(num(r.mrp,'MRP'))!==v.mrp){const mrp=money(num(r.mrp,'MRP'));const targets=s.variants.filter(t=>t.mrp===mrp&&commonBarcode(t,v));if(targets.length>1)throw Error('Conflicting barcode variants for this MRP.');let target=targets[0];if(!target){target={...v,id:id('VAR'),mrp};s.variants.push(target);}v=target;}
    const rate=dispatch?l.rate:num(r.rate,'actual purchase rate',true);
    if(dispatch&&q>stockOnHand(s,v.id)+1e-8)throw Error('Insufficient physical stock. Dispatch blocked.');
    if(!dispatch)v.purchaseRate=rate;

@@ -1,3 +1,4 @@
+export * from "./product-barcodes.js";
 export * from "./staff-design.js";
 
 export function canUseBulkProcess(user: { username: string }) {
@@ -54,6 +55,7 @@ export type ProductMaster = {
   category6?: string;
   siteName?: string;
   barcode?: string;
+  additionalBarcodes?: string[];
   supplierName?: string;
   hsnCode?: string;
   articleName?: string;

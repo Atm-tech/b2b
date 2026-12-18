@@ -1,6 +1,6 @@
 import type {SpecialPrice} from '../sales/SpecialPricesManager';
 import type {DeliveryTask,DeliveryDocket,DeliveryConsignment,NoteRecord} from '@aapoorti-b2b/domain';
-export type Variant={details?:Record<string,string>;id:string;barcode:string;mrp:number;name:string;purchaseRate:number;sellingRate:number;suggestedRate?:number;spreadAmount?:number;spreadPercent?:number|null};
+export type Variant={details?:Record<string,string>;id:string;additionalBarcodes?:string[];barcode:string;mrp:number;name:string;purchaseRate:number;sellingRate:number;suggestedRate?:number;spreadAmount?:number;spreadPercent?:number|null};
 export type Line={details?:Record<string,string>;id:string;variantId:string;quantity:number;rate:number;gstRate:number;fulfilled:number;cancelled:number};
 export type Order={details?:Record<string,string>;id:string;side:'Sales'|'Purchase';party:string;collectorUsername?:string;procurementRequestId?:string;lines:Line[];createdBy:number;createdAt:string};
 export type Movement={actor?:number;allocations?:{sourceMovementId:string;quantity:number;unitCost?:number;receiptReference:string;receivedAt:string}[];condition?:'Normal'|'Expired'|'Damage';id:string;kind:string;variantId:string;quantity:number;rate:number;gstRate:number;reference:string;orderId?:string;lineId?:string;createdAt:string};

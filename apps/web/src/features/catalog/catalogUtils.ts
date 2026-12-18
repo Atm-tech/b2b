@@ -185,10 +185,10 @@ export function catalogSearchScore(product:AppSnapshot['products'][number],query
  const normalized=catalogArticleAlias(query).toLowerCase();if(!normalized)return 0;
  const name=catalogArticleAlias(product.name||'').toLowerCase(),sku=(product.sku||'').toLowerCase(),barcode=(product.barcode||'').toLowerCase();
  if(name===normalized||name.replace(/\s/g,'')===normalized.replace(/\s/g,''))return 1000;
- if(sku===query.trim().toLowerCase()||barcode===query.trim().toLowerCase())return 950;
+ if(sku===query.trim().toLowerCase()||barcode===query.trim().toLowerCase()||product.additionalBarcodes?.some(code=>code.toLowerCase()===query.trim().toLowerCase()))return 950;
  if(name.startsWith(normalized))return 900;
  if(name.includes(normalized))return 700;
- const identity=[name,sku,barcode,catalogArticleAlias(product.shortName||''),catalogArticleAlias(product.articleName||''),catalogArticleAlias(product.itemName||''),product.size||'',String(product.mrp||'')].join(' ').toLowerCase();
+ const identity=[name,sku,barcode,...(product.additionalBarcodes||[]),catalogArticleAlias(product.shortName||''),catalogArticleAlias(product.articleName||''),catalogArticleAlias(product.itemName||''),product.size||'',String(product.mrp||'')].join(' ').toLowerCase();
  const metadata=[product.brand,product.division,product.department,product.section,product.category,product.subCategory].filter(Boolean).join(' ').toLowerCase();
  const tokens=normalized.split(/\s+/).filter(Boolean);
  if(tokens.every(token=>identity.includes(token)))return 500+tokens.length*25;

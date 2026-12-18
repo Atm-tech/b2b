@@ -405,7 +405,7 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
       if (transcript) {
         setSearch(transcript);
         setSuggestionOpen(true);
-        const matchedProduct = products.find((product) => [product.name, product.brand, product.shortName, product.barcode].join(" ").toLowerCase().includes(transcript.toLowerCase()));
+        const matchedProduct = products.find((product) => [product.name, product.brand, product.shortName, product.barcode, ...(product.additionalBarcodes||[])].join(" ").toLowerCase().includes(transcript.toLowerCase()));
         if (matchedProduct) {
           setActiveDivision(productCategoryLabel(matchedProduct));
           setActiveDepartment(matchedProduct.department || "");

@@ -252,7 +252,8 @@ export function ReturnsWorkspace({
   );
 }
 
-export type ProductFormState = { sku: string; name: string; brand: string; division: string; department: string; section: string; category: string; subCategory: string; unit: string; rsp: string; mrp: string; isSeasonal: boolean; offerLabel: string; offerPrice: string; defaultGstRate: GstRateInput; defaultTaxMode: TaxModeInput; defaultWeightKg: string; toleranceKg: string; tolerancePercent: string; allowedWarehouseIds: string[] };
+import {BarcodeFields} from '../../components/BarcodeFields';
+export type ProductFormState = { barcode?:string; additionalBarcodes?:string[]; sku: string; name: string; brand: string; division: string; department: string; section: string; category: string; subCategory: string; unit: string; rsp: string; mrp: string; isSeasonal: boolean; offerLabel: string; offerPrice: string; defaultGstRate: GstRateInput; defaultTaxMode: TaxModeInput; defaultWeightKg: string; toleranceKg: string; tolerancePercent: string; allowedWarehouseIds: string[] };
 
 const standardSubCategoryOptions = ["Stationary", "Stationery", "OTC Item", "Dairy & Fresh", "Insecticide"];
 export const nonBrandedStaplesWeightOptions = [
@@ -1390,6 +1391,7 @@ export function StandaloneExcelMaker() {
 }
 
 export function ProductAdminView({
+  lockPrimary = false,
   snapshot,
   productForm,
   setProductForm,
@@ -1403,6 +1405,7 @@ export function ProductAdminView({
   onBulkUpload
 }: {
   snapshot: AppSnapshot;
+  lockPrimary?:boolean;
   productForm: ProductFormState;
   setProductForm: React.Dispatch<React.SetStateAction<ProductFormState>>;
   bulkCsv: string;
@@ -1417,7 +1420,7 @@ export function ProductAdminView({
   const emptyForm: ProductFormState = { sku: "", name: "", brand: "", division: "", department: "", section: "", category: "", subCategory: "", unit: "", rsp: "0", mrp: "0", isSeasonal: false, offerLabel: "", offerPrice: "", defaultGstRate: "0", defaultTaxMode: "Exclusive", defaultWeightKg: "0", toleranceKg: "0", tolerancePercent: "1", allowedWarehouseIds: prioritizeWarehouseIds(snapshot.warehouses.map((warehouse) => warehouse.id)) };
   const [selectedSku, setSelectedSku] = useState("");
   const [skuSearch, setSkuSearch] = useState("");
-  const filteredProductOptions = snapshot.products.filter((product) => `${product.sku} ${product.name} ${product.division} ${product.department} ${product.section}`.toLowerCase().includes(skuSearch.trim().toLowerCase()));
+  const filteredProductOptions = snapshot.products.filter((product) => `${product.sku} ${product.name} ${product.barcode||''} ${(product.additionalBarcodes||[]).join(' ')} ${product.division} ${product.department} ${product.section}`.toLowerCase().includes(skuSearch.trim().toLowerCase()));
   const divisionOptions = uniqueProductFieldOptions(snapshot.products, "division");
   const departmentOptions = uniqueProductFieldOptions(snapshot.products, "department");
   const sectionOptions = uniqueProductFieldOptions(snapshot.products, "section");
@@ -1428,6 +1431,8 @@ export function ProductAdminView({
   function toPayload(form: ProductFormState) {
     return {
       ...form,
+      barcode:form.barcode?.trim()||'',
+      additionalBarcodes:(form.additionalBarcodes||[]).map(code=>code.trim()).filter(Boolean),
       defaultGstRate: form.defaultGstRate,
       defaultTaxMode: form.defaultTaxMode,
       defaultWeightKg: Number(form.defaultWeightKg),
@@ -1460,6 +1465,8 @@ export function ProductAdminView({
     if (!product) return;
     setProductForm(normalizeStaplesWeightSelection({
       sku: product.sku,
+      barcode:product.barcode||'',
+      additionalBarcodes:product.additionalBarcodes||[],
       name: product.name,
       brand: product.brand || "",
       division: product.division,
@@ -1486,9 +1493,10 @@ export function ProductAdminView({
     <TwoCol
       left={<Panel title="Product Master" eyebrow="Create / modify / delete">
         <form className="form-grid" onSubmit={(event) => { event.preventDefault(); selectedSku ? onUpdate(selectedSku, toPayload(productForm)) : onCreate(toPayload(productForm)); }}>
-          <label>Search SKU / Product<input value={skuSearch} placeholder="Type SKU or product name" onChange={(event) => setSkuSearch(event.target.value)} /></label>
+          <label>Search SKU / Product<input value={skuSearch} placeholder="SKU, barcode or product name" onChange={(event) => setSkuSearch(event.target.value)} /></label>
           <label>Select SKU<select value={selectedSku} onChange={(event) => loadProduct(event.target.value)}>{renderProductOptions(filteredProductOptions)}</select></label>
           <label>SKU<input value={productForm.sku} readOnly={Boolean(selectedSku)} onChange={(event) => updateProductForm((current) => ({ ...current, sku: event.target.value }))} /></label>
+          <BarcodeFields primary={productForm.barcode} extra={productForm.additionalBarcodes} locked={lockPrimary&&!!selectedSku} onChange={(barcode,additionalBarcodes)=>updateProductForm(current=>({...current,barcode,additionalBarcodes}))}/>
           <label>Name<input value={productForm.name} onChange={(event) => updateProductForm((current) => ({ ...current, name: event.target.value }))} /></label>
           <label>Brand<input value={productForm.brand} onChange={(event) => updateProductForm((current) => ({ ...current, brand: event.target.value }))} /></label>
           <label>Division<input list="product-division-options" value={productForm.division} placeholder="Type or select saved division" onChange={(event) => updateProductForm((current) => ({ ...current, division: event.target.value }))} /></label>

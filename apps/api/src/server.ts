@@ -461,6 +461,8 @@ app.post("/products", async (req, res) => wrap(res, async () => {
     {
       sku: requiredString(req.body?.sku, "SKU"),
       name: requiredString(req.body?.name, "Product name"),
+      barcode: req.body?.barcode === undefined ? undefined : optionalString(req.body.barcode) || "",
+      additionalBarcodes: req.body?.additionalBarcodes,
       division: requiredString(req.body?.division, "Division"),
       department: requiredString(req.body?.department, "Department"),
       section: requiredString(req.body?.section, "Section"),
@@ -491,6 +493,8 @@ app.patch("/products/:sku", async (req, res) => wrap(res, async () => {
     req.params.sku,
     {
       name: requiredString(req.body?.name, "Product name"),
+      barcode: req.body?.barcode === undefined ? undefined : optionalString(req.body.barcode) || "",
+      additionalBarcodes: req.body?.additionalBarcodes,
       division: requiredString(req.body?.division, "Division"),
       department: requiredString(req.body?.department, "Department"),
       section: requiredString(req.body?.section, "Section"),

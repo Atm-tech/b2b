@@ -8,7 +8,7 @@ export function filterStock(snapshot:AppSnapshot,filters:StockFilters):StockRow[
   if(filters.warehouse&&stock.warehouseId!==filters.warehouse)continue;
   const product=products.get(stock.productSku),brand=product?.brand?.trim()||'';
   if(filters.brand&&(filters.brand==='__unbranded__'?Boolean(brand):brand.toLocaleLowerCase()!==filters.brand))continue;
-  const text=[stock.productSku,stock.productName,product?.name,brand,product?.barcode].join(' ').toLocaleLowerCase();if(!tokens.every(token=>text.includes(token)))continue;
+  const text=[stock.productSku,stock.productName,product?.name,brand,product?.barcode,...(product?.additionalBarcodes||[])].join(' ').toLocaleLowerCase();if(!tokens.every(token=>text.includes(token)))continue;
   const key=filters.combined?stock.productSku:JSON.stringify([stock.warehouseId,stock.productSku]);
   const row=result.get(key)||{sku:stock.productSku,name:product?.name||stock.productName,brand,unit:product?.unit||'Not set',warehouses:[],available:0,reserved:0,blocked:0,barcode:product?.barcode||''};
   if(!row.warehouses.some(item=>item.id===stock.warehouseId))row.warehouses.push({id:stock.warehouseId,name:stock.warehouseName});

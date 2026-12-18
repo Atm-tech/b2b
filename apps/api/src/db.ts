@@ -1,7 +1,8 @@
 import {initializeWarehousePicking,assertWarehousePickingReady} from './warehouse-picking.js';
 import {reconcileCatalogTaxonomy} from './catalog-taxonomy.js';
 import {operationTimestamp} from './operation-date.js';
-import {resolveMrpProduct,initializeBarcodeMrp,syncCatalogPricing} from './barcode-mrp.js';
+import {validateAdditionalBarcodes} from '@aapoorti-b2b/domain';
+import {assertAvailableCodes,resolveMrpProduct,initializeBarcodeMrp,syncCatalogPricing} from './barcode-mrp.js';
 import {initializeOwnerLedger} from './owner-ledger.js';
 import {initializeAnalystAccount} from './analyst-access.js';
 import {initializeStaffRoster,matchesStaffPassword} from './staff-roster.js';
@@ -738,6 +739,7 @@ async function mapProducts(client?: DbClient): Promise<ProductMaster[]> {
     category6: stringValue(row.category_6),
     siteName: stringValue(row.site_name),
     barcode: stringValue(row.barcode),
+    additionalBarcodes: Array.isArray(row.additional_barcodes) ? row.additional_barcodes : [],
     supplierName: stringValue(row.supplier_name),
     hsnCode: stringValue(row.hsn_code),
     articleName: stringValue(row.article_name),
@@ -2016,15 +2018,21 @@ async function upsertProduct(payload: Omit<ProductMaster, "createdBy" | "created
   const defaultWeightKg = payload.defaultWeightKg > 0
     ? payload.defaultWeightKg
     : inferProductWeightKg(productWeightSearchText(payload));
-  await query(
+  await withTransaction(async client=>{
+  await client.query('SELECT pg_advisory_xact_lock(48291018)');
+  const existing=(await client.query('SELECT barcode,additional_barcodes FROM products WHERE sku=$1 FOR UPDATE',[payload.sku.trim()])).rows[0];
+  const barcode=(payload.barcode??existing?.barcode??'').trim();
+  const extra=validateAdditionalBarcodes(barcode,payload.additionalBarcodes===undefined?existing?.additional_barcodes:payload.additionalBarcodes);
+  await assertAvailableCodes(client,payload.sku.trim(),[barcode,...extra].filter(Boolean),payload.mrp??0);
+  await client.query(
     `INSERT INTO products (
       sku, name, division, department, section_name, category, sub_category, unit, default_gst_rate, default_tax_mode, default_weight_kg, tolerance_kg, tolerance_percent,
       allowed_warehouse_ids_json, slabs_json, remarks, category_6, site_name, barcode, supplier_name, hsn_code,
-      article_name, item_name, brand, short_name, size, rsp, mrp, is_seasonal, offer_label, offer_price, created_by, created_at
+      article_name, item_name, brand, short_name, size, rsp, mrp, is_seasonal, offer_label, offer_price, created_by, created_at, additional_barcodes
     ) VALUES (
       $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13,
       $14::jsonb, $15::jsonb, $16, $17, $18, $19, $20, $21,
-      $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33
+      $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34::text[]
     )
     ON CONFLICT (sku) DO UPDATE SET
       name = EXCLUDED.name,
@@ -2045,6 +2053,7 @@ async function upsertProduct(payload: Omit<ProductMaster, "createdBy" | "created
       category_6 = EXCLUDED.category_6,
       site_name = EXCLUDED.site_name,
       barcode = EXCLUDED.barcode,
+      additional_barcodes = EXCLUDED.additional_barcodes,
       supplier_name = EXCLUDED.supplier_name,
       hsn_code = EXCLUDED.hsn_code,
       article_name = EXCLUDED.article_name,
@@ -2077,7 +2086,7 @@ async function upsertProduct(payload: Omit<ProductMaster, "createdBy" | "created
       payload.remarks?.trim() || "",
       payload.category6?.trim() || "",
       payload.siteName?.trim() || "",
-      payload.barcode?.trim() || "",
+      barcode,
       payload.supplierName?.trim() || "",
       payload.hsnCode?.trim() || "",
       payload.articleName?.trim() || "",
@@ -2091,9 +2100,10 @@ async function upsertProduct(payload: Omit<ProductMaster, "createdBy" | "created
       payload.offerLabel?.trim() || "",
       payload.offerPrice ?? null,
       currentUser.username,
-      payload.createdAt || now()
+      payload.createdAt || now(), extra
     ]
   );
+  });
 }
 
 async function getDefaultWarehouseIds() {
