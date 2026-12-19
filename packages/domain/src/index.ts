@@ -120,6 +120,12 @@ export function productWeightSearchText(product: Pick<ProductMaster, "name" | "s
 
 export type CounterpartyType = "Supplier" | "Shop";
 
+export function canEditCounterparty(roles:readonly UserRole[],type:CounterpartyType){
+  return roles.includes('Admin') || roles.includes('Accounts') ||
+    (type==='Supplier' && roles.includes('Purchaser')) ||
+    (type==='Shop' && roles.includes('Sales'));
+}
+
 export type Counterparty = {
   id: string;
   type: CounterpartyType;

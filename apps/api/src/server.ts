@@ -597,8 +597,8 @@ app.post("/counterparties", async (req, res) => wrap(res, async () => {
 }));
 
 app.patch("/counterparties/:id", async (req, res) => wrap(res, async () => {
-  await requireRole(req, ["Admin", "Accounts", "Purchaser", "Sales"]);
-  return updateCounterparty(req.params.id, {
+  const actor = await requireRole(req, ["Admin", "Accounts", "Purchaser", "Sales"]);
+  return updateCounterparty(req.params.id, actor, {
     name: requiredString(req.body?.name, "Name"),
     gstNumber: requiredString(req.body?.gstNumber, "GST number"),
     bankName: requiredString(req.body?.bankName, "Bank name"),
@@ -608,9 +608,9 @@ app.patch("/counterparties/:id", async (req, res) => wrap(res, async () => {
     address: requiredString(req.body?.address, "Address"),
     city: requiredString(req.body?.city, "City"),
     contactPerson: requiredString(req.body?.contactPerson, "Contact person"),
-    allowLaterCollection: Boolean(req.body?.allowLaterCollection),
-    allowPartialCollection: Boolean(req.body?.allowPartialCollection),
-    allowChequeCollection: Boolean(req.body?.allowChequeCollection),
+    allowLaterCollection: req.body?.allowLaterCollection === undefined ? undefined : Boolean(req.body.allowLaterCollection),
+    allowPartialCollection: req.body?.allowPartialCollection === undefined ? undefined : Boolean(req.body.allowPartialCollection),
+    allowChequeCollection: req.body?.allowChequeCollection === undefined ? undefined : Boolean(req.body.allowChequeCollection),
     collectionTolerance: optionalNumber(req.body?.collectionTolerance)
   });
 }));

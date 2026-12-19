@@ -1558,7 +1558,7 @@ function App() {
 
   return (
     <AnaOwnerHome key={currentUser.id} enabled={isDataAnalyst && currentUser.username.toLowerCase()==='ana'} token={sessionToken} logout={()=>void doLogout()}>
-    <VersionWorkspace key={currentUser.id} onLogout={()=>void doLogout()} user={currentUser} token={sessionToken} busy={loading} snapshot={snapshot}>
+    <VersionWorkspace onParties={counterparties=>setSnapshot(s=>s?{...s,counterparties}:s)} key={currentUser.id} onLogout={()=>void doLogout()} user={currentUser} token={sessionToken} busy={loading} snapshot={snapshot}>
     <main className={`${effectiveSimpleMode ? "app-shell simple-shell" : "app-shell"}${isWhatsAppWorkspaceUser ? " whatsapp-admin-app" : ""}${isOperationsHomeUser?" operations-app":""}`}>
       <header className="app-topbar" ref={observeTopbarHeight}>
         <div className="app-topbar-copy">

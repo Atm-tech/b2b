@@ -1,7 +1,7 @@
 import {initializeWarehousePicking,assertWarehousePickingReady} from './warehouse-picking.js';
 import {reconcileCatalogTaxonomy} from './catalog-taxonomy.js';
 import {operationTimestamp} from './operation-date.js';
-import {validateAdditionalBarcodes} from '@aapoorti-b2b/domain';
+import {canEditCounterparty,validateAdditionalBarcodes} from '@aapoorti-b2b/domain';
 import {assertAvailableCodes,resolveMrpProduct,initializeBarcodeMrp,syncCatalogPricing} from './barcode-mrp.js';
 import {initializeOwnerLedger} from './owner-ledger.js';
 import {initializeAnalystAccount} from './analyst-access.js';
@@ -4100,7 +4100,7 @@ export async function getVoiceTrainingAudio(id: string) {
   );
 }
 
-export async function updateCounterparty(counterpartyId: string, payload: {
+export async function updateCounterparty(counterpartyId: string, actor:CurrentUser, payload: {
   name: string;
   gstNumber: string;
   bankName: string;
@@ -4119,7 +4119,8 @@ export async function updateCounterparty(counterpartyId: string, payload: {
 }) {
   await ready;
   const existing = await one<Record<string, unknown>>("SELECT * FROM counterparties WHERE id = $1", [counterpartyId]);
-  if (!existing) throw new Error("Party not found.");
+  if (!existing || existing.channel_scope === "WhatsApp") throw new Error("Party not found.");
+  if(!canEditCounterparty(actor.roles,existing.type as CounterpartyType)) throw new Error("Your role cannot edit this party type.");
   const name = payload.name.trim();
   const gstNumber = payload.gstNumber.trim();
   const bankName = payload.bankName.trim();
@@ -4129,10 +4130,10 @@ export async function updateCounterparty(counterpartyId: string, payload: {
   await ensureCounterpartyUnique(stringValue(existing.type) as CounterpartyType, name, gstNumber, bankAccountNumber, counterpartyId);
     await query(
       `UPDATE counterparties
-       SET name = $1, gst_number = $2, bank_name = $3, bank_account_number = $4, ifsc_code = $5, mobile_number = $6, address = $7, city = $8, delivery_address = $9, delivery_city = $10, contact_person = $11,
-           allow_later_collection = $12, allow_partial_collection = $13, allow_cheque_collection = $14, collection_tolerance = $15
+       SET name = $1, gst_number = $2, bank_name = $3, bank_account_number = $4, ifsc_code = $5, mobile_number = $6, address = $7, city = $8, delivery_address = COALESCE($9,delivery_address), delivery_city = COALESCE($10,delivery_city), contact_person = $11,
+           allow_later_collection = COALESCE($12,allow_later_collection), allow_partial_collection = COALESCE($13,allow_partial_collection), allow_cheque_collection = COALESCE($14,allow_cheque_collection), collection_tolerance = COALESCE($15,collection_tolerance)
        WHERE id = $16`,
-      [name, gstNumber, bankName, bankAccountNumber, ifscCode, payload.mobileNumber.trim(), payload.address.trim(), payload.city.trim(), payload.deliveryAddress?.trim() || "", payload.deliveryCity?.trim() || "", payload.contactPerson.trim(), Boolean(payload.allowLaterCollection), Boolean(payload.allowPartialCollection), Boolean(payload.allowChequeCollection), payload.collectionTolerance === undefined ? Math.max(0, numberValue(existing.collection_tolerance)) : Math.max(0, Number(payload.collectionTolerance)), counterpartyId]
+      [name, gstNumber, bankName, bankAccountNumber, ifscCode, payload.mobileNumber.trim(), payload.address.trim(), payload.city.trim(), payload.deliveryAddress?.trim() ?? null, payload.deliveryCity?.trim() ?? null, payload.contactPerson.trim(), payload.allowLaterCollection ?? null, payload.allowPartialCollection ?? null, payload.allowChequeCollection ?? null, payload.collectionTolerance === undefined ? null : Math.max(0, Number(payload.collectionTolerance)), counterpartyId]
     );
   return getSnapshot();
 }

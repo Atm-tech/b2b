@@ -532,7 +532,7 @@ export function AnalystSalesView({ snapshot, orders, onLoadDateRange, visual=fal
   );
 }
 
-export function PartyVitalsList({ snapshot, parties, type }: { snapshot: AppSnapshot; parties: Counterparty[]; type: "Supplier" | "Shop" }) {
+export function PartyVitalsList({ snapshot, parties, type, actions }: { actions?:(id:string)=>React.ReactNode; snapshot: AppSnapshot; parties: Counterparty[]; type: "Supplier" | "Shop" }) {
   const [openId, setOpenId] = useState("");
   const purchaseGroups = groupPurchaseOrders(snapshot.purchaseOrders);
   const salesGroups = groupSalesOrders(snapshot.salesOrders);
@@ -588,6 +588,7 @@ export function PartyVitalsList({ snapshot, parties, type }: { snapshot: AppSnap
               <span className="status-pill">{open ? "Close" : "Open"}</span>
             </div>
           </button>
+          {actions?.(item.id)}
           {open ? <div className="payment-meta-grid top-gap">
             <div><span className="small-label">Contact</span><strong>{item.contact}</strong></div>
             <div><span className="small-label">GST</span><strong>{item.gst}</strong></div>
