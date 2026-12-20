@@ -6,13 +6,43 @@ import {articleCodes,commonBarcode,validateAdditionalBarcodes,stockRateReference
 
 export type Variant = { details?:Record<string,string>;id:string; additionalBarcodes?:string[]; barcode:string; mrp:number; name:string; purchaseRate:number; sellingRate:number };
 export type OrderLine = { details?:Record<string,string>;id:string; variantId:string; quantity:number; rate:number; gstRate:number; fulfilled:number; cancelled:number };
-export type Order = { details?:Record<string,string>;id:string; side:'Purchase'|'Sales'; party:string; collectorUsername?:string;procurementRequestId?:string; createdBy:number; lines:OrderLine[]; createdAt:string };
+export type Order = { orderNumber?:string; details?:Record<string,string>;id:string; side:'Purchase'|'Sales'; party:string; collectorUsername?:string;procurementRequestId?:string; createdBy:number; lines:OrderLine[]; createdAt:string };
 export type Movement = { allocations?:FifoAllocation[]; condition?:'Normal'|'Expired'|'Damage';id:string; kind:'Opening'|'Receipt'|'Dispatch'|'Sales return'|'Purchase return'; variantId:string; quantity:number; orderId?:string; lineId?:string; rate:number; gstRate:number; reference:string; createdAt:string; actor:number };
 export type Bill = { id:string; side:'Purchase'|'Sales'; orderId:string; movementIds:string[]; amount:number; reference:string; createdAt:string };
 export type Payment = { details?:Record<string,string>;createdBy?:number;id:string; orderId:string; amount:number; kind:'Payment'|'Refund';status:'Submitted'|'Verified'|'Rejected'; reference:string; createdAt:string;reviewNote?:string };
 export type Shortage={id:string;movementId:string;orderId:string;quantity:number;reason:string;status:'Reported'|'Approved'|'Rejected';createdBy:number;decidedBy?:number;note?:string};
 export type StockRequest={urgentAt?:string;reminderCount?:number;id:string;cartId:string;cartLineId:string;variantId:string;requestedTotal:number;availableAtRequest:number;shortageQuantity:number;status:'Pending'|'Approved'|'Rejected'|'Cancelled'|'Used';createdBy:number;createdAt:string;decidedBy?:number;decisionAt?:string;note?:string;orderId?:string};
 export type StockV2 = { notes?:NoteRecord[];specialPrices?:StockOffer[];dockets?:DeliveryDocket[];consignments?:DeliveryConsignment[];deliveryTasks?:DeliveryTask[];returnHandovers?:ReturnHandover[];workClaims?:StockWorkClaim[];stockRequests:StockRequest[];variants:Variant[]; orders:Order[]; movements:Movement[]; bills:Bill[]; payments:Payment[];shortages:Shortage[]; imports:string[]; opening?:{cutoff:string; basis:string;sourceFile?:string;sourceSha256?:string;sourceQuantity?:number;sourceRows?:number}; audit:{at:string; actor:number; action:string; id:string}[] };
+const orderDate = new Intl.DateTimeFormat('en-US', {
+ timeZone: 'Asia/Kolkata', day: '2-digit', month: '2-digit', year: 'numeric'
+});
+const monthNames = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
+
+function datedOrderNumber(order: Order, serial: number) {
+ const date = order.details?.operationDate;
+ const businessDate = date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? new Date(date) : undefined;
+ const valid = businessDate && Number.isFinite(businessDate.getTime()) && businessDate.toISOString().slice(0,10) === date;
+ const [month,day,year] = orderDate.format(valid ? businessDate : new Date(order.createdAt)).split('/');
+ const start = Number(year) - (Number(month) < 4 ? 1 : 0);
+ const fy = String(start).slice(-2) + '-' + String(start + 1).slice(-2);
+ const prefix = order.side === 'Sales' ? 'SO' : 'PO';
+ return prefix + '-' + String(serial).padStart(3,'0') + '-' + day + monthNames[Number(month)-1] + '-' + fy;
+}
+
+// Allocate before role filtering. Keep the original serial when upgrading short references.
+export function assignOrderNumbers(orders: Order[]) {
+ const last = { Purchase: 0, Sales: 0 };
+ const missing: Order[] = [];
+ for (const o of orders) {
+  const match = /^(?:PO|SO)-(\d+)(-\d{2}[A-Z]{3}-\d{2}-\d{2})?$/.exec(o.orderNumber || '');
+  if (!match) { missing.push(o); continue; }
+  const serial = Number(match[1]);
+  last[o.side] = Math.max(last[o.side], serial);
+  if (!match[2]) o.orderNumber = datedOrderNumber(o, serial);
+ }
+ missing.sort((a,b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+ for (const o of missing) o.orderNumber = datedOrderNumber(o, ++last[o.side]);
+}
 export const emptyStockV2 = ():StockV2 => ({stockRequests:[],variants:[],orders:[],movements:[],bills:[],payments:[],shortages:[],imports:[],audit:[]});
 export const money = (n:number) => Math.round((n+Number.EPSILON)*100)/100;
 export const movementValue=(m:Movement)=>money(Math.abs(m.quantity)*m.rate*(1+(m.gstRate||0)/100));

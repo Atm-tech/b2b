@@ -1922,7 +1922,7 @@ export function DeliveryJobsView({
 
   function taskDraft(task: DeliveryTask) {
     const saved=drafts[task.id];
-    if(saved)return {...saved,routeStops:saved.routeStops.map(stop=>{const live=task.routeStops.find(s=>s.orderId===stop.orderId);return (stop.deliveryExceptionId||live?.deliveryExceptionId)&&live?live:stop;})};
+    if(saved&&!(task.id===task.consignmentId&&saved.status!==task.status))return {...saved,routeStops:saved.routeStops.map(stop=>{const live=task.routeStops.find(s=>s.orderId===stop.orderId);return (stop.deliveryExceptionId||live?.deliveryExceptionId)&&live?live:stop;})};
     return {
       routeHint: task.routeHint || "",
       weightProofName: task.weightProofName || "",
@@ -1945,7 +1945,7 @@ export function DeliveryJobsView({
 
   function updateStopDraft(taskId: string, task: DeliveryTask, orderId: string, updates: Partial<DeliveryTask["routeStops"][number]>) {
     setDrafts((current) => {
-      const draft = current[taskId] || taskDraft(task);
+      const draft = task.id===task.consignmentId&&current[taskId]?.status!==task.status?taskDraft(task):current[taskId] || taskDraft(task);
       const routeStops = draft.routeStops.map((stop) => stop.orderId === orderId ? { ...stop, ...updates } : stop);
       return {
         ...current,
@@ -1960,7 +1960,7 @@ export function DeliveryJobsView({
 
   function moveStopToFront(taskId: string, task: DeliveryTask, orderId: string) {
     setDrafts((current) => {
-      const draft = current[taskId] || taskDraft(task);
+      const draft = task.id===task.consignmentId&&current[taskId]?.status!==task.status?taskDraft(task):current[taskId] || taskDraft(task);
       const target = draft.routeStops.find((stop) => stop.orderId === orderId);
       if (!target) return current;
       const remaining = draft.routeStops.filter((stop) => stop.orderId !== orderId);
@@ -2041,7 +2041,7 @@ export function DeliveryJobsView({
       {isDeliveryTaskPending(task)?<PendingAge since={taskSince(task)} now={now}/>:null}
       <div className="payment-update-head">
         <div>
-          <strong>{task.side === "Sales" && task.consignmentId ? task.consignmentId : task.id}</strong>
+          <strong>{task.id===task.consignmentId?'Bundle '+task.id.replace(/^DCO2-/,'').slice(0,8).toUpperCase():task.side === "Sales" && task.consignmentId ? task.consignmentId : task.id}</strong>
           <p>{task.side === "Sales" ? `${draft.routeStops.length} customer stop(s) | ${task.mode}` : `${task.side} | ${task.linkedOrderIds.join(", ")} | ${task.mode}`}</p>
         </div>
         <span className="status-pill status-pending">{taskProgressStatus(task, draft)}</span>
@@ -2119,7 +2119,8 @@ export function DeliveryJobsView({
             }}>Reached warehouse</button>
           </div>
         </article> : null}
-        {warehouseReached && !allPicked && nextStop && !nextStop.reached ? <article className="list-card top-gap">
+        {task.id===task.consignmentId&&draft.status==='Picked'&&warehouseReached&&<p>Waiting for warehouse handover.</p>}
+        {warehouseReached && (task.id!==task.consignmentId||draft.status==='Handed Over') && !allPicked && nextStop && !nextStop.reached ? <article className="list-card top-gap">
           <strong>{task.side === "Sales" ? "Select customer stop" : "Select vendor to visit"}</strong>
           <div className="stack-list top-gap">
             {draft.routeStops.filter((stop) => !stop.picked).map((stop, index) => <article className="list-card" key={`${task.id}-route-${stop.orderId}`}>
@@ -2203,7 +2204,7 @@ export function DeliveryJobsView({
         </article> : null}
         {!allPicked && task.side === "Sales" && nextStop && !nextStop.deliveryExceptionId && nextStop.checked && !nextStop.delivered ? <article className="list-card top-gap">
           <strong>Delivery proof</strong>
-          <p>Mark goods delivered first. Collection opens automatically after delivery.</p>
+          <p>{task.id===task.consignmentId&&!nextStop.paymentRequired?'Upload proof to finish this stop.':'Mark goods delivered first. Collection opens automatically after delivery.'}</p>
           <div className="form-grid top-gap">
             <label className="wide-field">Delivery photo<input type="file" accept="image/*" onChange={async (e) => {
               const file = e.target.files?.[0];
@@ -2212,7 +2213,7 @@ export function DeliveryJobsView({
               if (uploaded && typeof uploaded === "object" && "fileName" in uploaded) updateStopDraft(task.id, task, nextStop.orderId, { deliveryProofName: String((uploaded as { fileName: string }).fileName) });
             }} /></label>
           </div>
-          <div className="payment-card-actions top-gap"><button className="primary-button" type="button" disabled={!nextStop.deliveryProofName} onClick={() => updateStopDraft(task.id, task, nextStop.orderId, { delivered: true })}>Delivered - open collection</button></div>
+          <div className="payment-card-actions top-gap"><button className="primary-button" type="button" disabled={!nextStop.deliveryProofName} onClick={() => updateStopDraft(task.id, task, nextStop.orderId, { delivered: true,...(task.id===task.consignmentId&&!nextStop.paymentRequired?{picked:true}:{}) })}>{task.id===task.consignmentId&&!nextStop.paymentRequired?'Mark delivered':'Delivered - open collection'}</button></div>
         </article> : null}
         {!allPicked && nextStop?.deliveryExceptionId ? <p className="helper-text">Use Delivery exceptions above to review the report and collect after seller approval. Returned goods remain assigned to you until warehouse receipt.</p> : null}
         {!allPicked && task.side === "Sales" && nextStop && !nextStop.deliveryExceptionId && nextStop.delivered && nextStop.collectionStatus !== "Collected" && nextStop.collectionStatus !== "Later" ? (() => {
@@ -2238,7 +2239,8 @@ export function DeliveryJobsView({
               {draftCollection.mode === "Cash" ? <div className="wide-field form-grid">{["500", "200", "100", "50", "20", "10", "coins"].map((denomination) => <label key={denomination}>{denomination === "coins" ? "Coins value" : `Rs ${denomination} notes`}<input type="number" min="0" value={draftCollection.denominations[denomination] || ""} onChange={(e) => updateCollectionDraft(task.id, nextStop.orderId, { denominations: { ...draftCollection.denominations, [denomination]: e.target.value } })} /></label>)}</div> : null}
             </div>
             <div className="payment-card-actions top-gap"><button className="primary-button" type="button" disabled={!canFinish} onClick={async () => {
-              await onCreatePayment({ side: "Sales", linkedOrderId: nextStop.orderId, amount, mode: draftCollection.mode, referenceNumber: draftCollection.reference || `${draftCollection.mode}-${nextStop.orderId}`, proofName: draftCollection.proofName || undefined, verificationStatus: "Submitted", verificationNote: `Collected by delivery agent from ${nextStop.supplierName}.` });
+              const savedPayment=await onCreatePayment({ side: "Sales", linkedOrderId: nextStop.orderId, amount, mode: draftCollection.mode, referenceNumber: draftCollection.reference || `${draftCollection.mode}-${nextStop.orderId}`, proofName: draftCollection.proofName || undefined, verificationStatus: "Submitted", verificationNote: `Collected by delivery agent from ${nextStop.supplierName}.` });
+              if(savedPayment===false)return;
               updateStopDraft(task.id, task, nextStop.orderId, { collectionStatus: "Collected", collectionMode: draftCollection.mode, collectionAmount: amount, collectionReference: draftCollection.reference, collectionProofName: draftCollection.proofName, cashDenominations: Object.fromEntries(Object.entries(draftCollection.denominations).map(([key, value]) => [key, Number(value || 0)])), paid: true, picked: true });
             }}>Save collection and next delivery</button></div>
           </article>;

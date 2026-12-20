@@ -16,9 +16,9 @@ test('PO booking, ready dockets and delivery assignment do not create physical s
 
 test('DCO handover fences stale status and updates the chosen agent without posting stock from a status change',()=>{let s=booked();const o=s.orders[0];s=applyStockV2Page(s,'delivery-task',{side:'Sales',linkedOrderIds:[o.id],assignedTo:'ravi'},warehouse);const id=s.deliveryTasks![0].id;assert.throws(()=>applyStockV2Page(s,'delivery-update',{taskId:id,expectedStatus:'Picked',status:'Handed Over',assignedTo:'shubham'},warehouse),/status changed/);assert.throws(()=>applyStockV2Page(s,'delivery-update',{taskId:id,expectedStatus:'Planned',status:'Handed Over',assignedTo:'shubham'},warehouse),/actual dispatch/);s=applyStockV2(s,'dispatch',{orderId:o.id,reference:'HANDOVER-DISPATCH',lines:[{lineId:o.lines[0].id,quantity:10}]},warehouse.id);const n=applyStockV2Page(s,'delivery-update',{taskId:id,expectedStatus:'Planned',status:'Handed Over',assignedTo:'shubham'},warehouse);assert.equal(n.deliveryTasks![0].assignedTo,'shubham');assert.equal(stockOnHand(n,n.variants[0].id),90);assert.equal(s.deliveryTasks![0].status,'Planned');});
 
-test('seller chooses at booking and SM can retag without changing delivery, payment or stock',()=>{
+test('self collection keeps booking assignment and SM can retag without changing delivery, payment or stock',()=>{
  const initial=fixture();
- const s=applyStockV2Page(initial,'order',{side:'Sales',party:'Customer',collectorUsername:'ravi',details:{paymentMode:'Cash',cashTiming:'At Delivery',deliveryMode:'Delivery'},lines:[{variantId:initial.variants[0].id,quantity:2,rate:80,gstRate:0}]},seller);
+ const s=applyStockV2Page(initial,'order',{side:'Sales',party:'Customer',collectorUsername:'ravi',details:{paymentMode:'Cash',cashTiming:'At Delivery',deliveryMode:'Self Collection'},lines:[{variantId:initial.variants[0].id,quantity:2,rate:80,gstRate:0}]},seller);
  const change={orderId:s.orders[0].id,collectorUsername:'rahul'};
  assert.equal(s.orders[0].collectorUsername,'ravi');
  assert.throws(()=>applyStockV2Page(s,'collector',change,seller),/SM/);
@@ -26,4 +26,40 @@ test('seller chooses at booking and SM can retag without changing delivery, paym
  const result=applyStockV2Page(s,'collector',change,sm);
  assert.deepEqual(result,{...s,orders:[{...s.orders[0],collectorUsername:'rahul'}],audit:result.audit});
  assert.equal(result.audit.at(-1)?.actor,sm.id);
+});
+
+test('picked SOs form one unassigned bundle, then a single Wishmaster trip and atomic handover',()=>{
+ let s=booked();
+ s=applyStockV2Page(s,'order',{side:'Sales',party:'Second',collectorUsername:'premature',details:{deliveryMode:'Delivery',paymentMode:'Cash',cashTiming:'At Delivery'},lines:[{variantId:s.variants[0].id,quantity:5,rate:80,gstRate:0}]},seller);
+ assert.equal(s.orders[1].collectorUsername,undefined);
+ const orderIds=s.orders.map(o=>o.id),warehouseId='W';
+ s=applyStockV2Page(s,'docket-create',{orderIds,warehouseId},warehouse);
+ const docketIds=s.dockets!.map(d=>d.id);
+ assert.throws(()=>applyStockV2Page(s,'consignment',{warehouseId,docketIds:[...docketIds,docketIds[0]]},warehouse),/once/);
+ s=applyStockV2Page(s,'consignment',{warehouseId,docketIds,assignedTo:'premature'},warehouse);
+ assert.equal(s.consignments![0].assignedTo,'');assert.equal(s.deliveryTasks?.length||0,0);
+ assert.throws(()=>applyStockV2Page(s,'consignment',{warehouseId,docketIds},warehouse),/bundled/);
+ const action={warehouseId,consignmentId:s.consignments![0].id,assignedTo:'rahul'};
+ assert.throws(()=>applyStockV2Page(s,'bundle-handover',action,warehouse),/assignment/);
+ s=applyStockV2Page(s,'bundle-tag',action,warehouse);
+ assert.equal(s.deliveryTasks!.length,1);
+ const trip=s.deliveryTasks![0];
+ assert.deepEqual(trip.linkedOrderIds,orderIds);assert.equal(trip.status,'Planned');
+ assert.throws(()=>applyStockV2Page(s,'dispatch',{orderId:orderIds[0]},warehouse),/whole bundle/);
+ assert.throws(()=>applyStockV2Page(s,'delivery-update',{taskId:trip.id,status:'Delivered'},warehouse),/handover/);
+ assert.equal(trip.assignedTo,'rahul');assert.equal(trip.routeStops[1].amountToPay,400);
+ assert.ok(s.orders.every(o=>o.collectorUsername==='rahul'));
+ assert.throws(()=>applyStockV2Page(s,'bundle-tag',action,warehouse),/assignment/);
+ assert.equal(stockOnHand(s,s.variants[0].id),100);
+ const low=structuredClone(s);low.movements[0].quantity=12;
+ assert.throws(()=>applyStockV2Page(low,'bundle-handover',action,warehouse),/Insufficient/);
+ assert.equal(low.orders[0].lines[0].fulfilled,0);
+ s=applyStockV2Page(s,'delivery-update',{taskId:trip.id,status:'Picked'},warehouse);
+ s=applyStockV2Page(s,'bundle-handover',action,warehouse);
+ assert.equal(stockOnHand(s,s.variants[0].id),85);
+ assert.equal(s.deliveryTasks![0].status,'Handed Over');
+ assert.ok(s.deliveryTasks![0].routeStops.every(t=>t.warehouseReached));
+ assert.throws(()=>applyStockV2Page(s,'bundle-handover',action,warehouse));
+ s=applyStockV2Page(s,'delivery-update',{taskId:trip.id,status:'Delivered'},warehouse);
+ assert.equal(s.consignments![0].status,'Delivered');
 });

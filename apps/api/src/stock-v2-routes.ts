@@ -4,7 +4,7 @@ import {applyStockV2Page,returnPending} from './stock-v2-pages.js';
 import {changeStockWork,assertStockWork,workOrderId,releaseCompletedStockWork} from './stock-v2-work.js';
 import express from 'express';
 import {isSalesTeamManager,stockRateReference,stockRateSpread,type AppUser} from '@aapoorti-b2b/domain';
-import { applyStockV2, emptyStockV2, stockOnHand, reservedStock, orderLedger, type StockV2 } from './stock-v2.js';
+import { assignOrderNumbers, applyStockV2, emptyStockV2, stockOnHand, reservedStock, orderLedger, type StockV2 } from './stock-v2.js';
 
 type Db={query:(sql:string,params?:any[])=>Promise<{rows:any[]}>};
 type Deps={push?:(userId:number,title:string,body:string,url:string)=>Promise<void>;getUser:(token:string)=>Promise<AppUser|null>;transaction:<T>(run:(db:Db)=>Promise<T>)=>Promise<T>};
@@ -18,6 +18,7 @@ const rights:Record<string,string[]>={
  'purchase-return':['Admin','Purchaser','Warehouse Manager','Accounts'],
  'workspace-note':['Admin','Sales','Purchaser','Accounts','Warehouse Manager','Delivery','Out Delivery','In Delivery','Collection Agent'],
  'variant-update':['Admin','Accounts','Purchaser'],'variant-delete':['Admin'],'special-price':['Sales'],'special-price-stop':['Sales'],
+ 'bundle-tag':['Admin','Warehouse Manager','Delivery Manager'],'bundle-handover':['Admin','Warehouse Manager'],
  'order-ready':['Admin','Warehouse Manager'],'docket-create':['Admin','Warehouse Manager'],'consignment':['Admin','Warehouse Manager','Delivery Manager'],'delivery-merge':['Admin','Delivery Manager'],
  'party-advance':['Admin','Accounts'],'delivery-task':['Admin','Accounts','Warehouse Manager','Delivery Manager'],'delivery-update':['Admin','Warehouse Manager','Delivery Manager','Delivery','In Delivery','Out Delivery','Collection Agent'],'order-note':['Admin','Sales','Collection Agent'],
  'order-update':['Admin','Sales','Purchaser'],'collector':['Admin','Sales'],'return-request':['Admin','Sales','Out Delivery','Collection Agent'],'return-decision':['Sales'],'return-receive':['Admin','Warehouse Manager'],'return-discrepancy':['Admin','Warehouse Manager'],'payment-update':['Admin','Accounts','Collection Agent','Sales','Purchaser'],
@@ -31,6 +32,7 @@ const roles=(u:AppUser)=>new Set([u.role,...u.roles||[]]);
 const has=(u:AppUser,list:string[])=>list.some(r=>roles(u).has(r as any));
 function canWarehouse(u:AppUser,id:string){return has(u,['Admin','Accounts','Data Analyst'])||!u.warehouseIds?.length||u.warehouseIds.includes(id);}
 async function visibleState(s:StockV2,u:AppUser,db:Db){
+ assignOrderNumbers(s.orders);
  const full=has(u,['Admin','Accounts','Data Analyst','Warehouse Manager','Delivery Manager','In Delivery','Out Delivery']);
  const orders=full?s.orders:s.orders.filter(o=>o.createdBy===u.id||(o.side==='Sales'&&(isSalesTeamManager(u)||(has(u,['Collection Agent'])&&o.collectorUsername===u.username.toLowerCase()))));
  const ids=new Set(orders.map(o=>o.id));
@@ -74,6 +76,9 @@ export function createStockV2Router(deps:Deps){
    if(action==='workspace-note'&&!has(u,['Admin','Accounts','Warehouse Manager'])){const order=s.orders.find(o=>o.id===payload.entityId||o.lines.some(l=>l.id===payload.entityId));if(order&&order.createdBy!==u.id&&order.collectorUsername!==u.username)throw Error('Choose your own or assigned order.');}
    if(action==='special-price'&&payload.targetIds?.length){const team=(await db.query("SELECT id FROM users WHERE active=TRUE AND (role='Sales' OR roles_json ? 'Sales')")).rows;if(payload.targetIds.some((id:number)=>!team.some(r=>Number(r.id)===id)))throw Error('Choose active salespeople.');}
    if(action==='party-advance'&&!(await db.query("SELECT id FROM counterparties WHERE id=$1 AND type='Supplier'",[payload.supplierId])).rows.length)throw Error('Choose an existing supplier.');
+   if(['docket-create','consignment','bundle-tag','bundle-handover'].includes(action))payload.warehouseId=w;
+   if(action==='bundle-tag'&&!(await db.query("SELECT id FROM users WHERE active=TRUE AND lower(username)=$1 AND (role=ANY($2) OR roles_json ?| $2) AND (role='Collection Agent' OR roles_json ? 'Collection Agent')",[String(payload.assignedTo||'').trim().toLowerCase(),['Delivery','Out Delivery']])).rows.length)throw Error('Select an active outbound Wishmaster.');
+   if(action==='delivery-task'&&payload.side==='Sales'&&(!payload.mode||payload.mode==='Delivery'))throw Error('Create a bundle and tag a Wishmaster from Dispatch.');
    if(action==='delivery-task'&&!(await db.query("SELECT id FROM users WHERE active=TRUE AND lower(username)=$1 AND (role=ANY($2) OR roles_json ?| $2)",[String(payload.assignedTo||'').trim().toLowerCase(),['Delivery','In Delivery','Out Delivery','Collection Agent','Warehouse Manager','Delivery Manager']])).rows.length)throw Error('Choose active delivery or warehouse staff.');
    if(action==='delivery-update'&&!has(u,['Admin','Warehouse Manager','Delivery Manager'])){const task=s.deliveryTasks?.find(t=>t.id===payload.taskId);if(!task||task.assignedTo!==u.username)throw Error('This delivery task is not assigned to you.');}
    if(action==='payment'){payload.status=has(u,['Admin','Accounts'])?'Verified':'Submitted';if(payload.kind==='Refund'&&!has(u,['Admin','Accounts']))throw Error('Accounts must record refunds.');if(has(u,['Collection Agent'])&&!has(u,['Admin','Accounts'])){const o=s.orders.find(o=>o.id===payload.orderId);if(!o||o.side!=='Sales'||o.collectorUsername!==u.username.toLowerCase())throw Error('This collection is not assigned to you.');}}
@@ -85,6 +90,7 @@ export function createStockV2Router(deps:Deps){
    if(action==='order-ready')await assertWarehousePickingReady(db,String(payload.orderId||''),u);
    if(action==='docket-create')for(const id of payload.orderIds||[])await assertWarehousePickingReady(db,String(id),u);
    const next=action.startsWith('work-')?changeStockWork(s,action,payload,u):applyStockV2Page(s,action,payload,u);
+   assignOrderNumbers(next.orders);
    if(job)releaseCompletedStockWork(next,action,job);
    if(action==='stock-request'&&payload.resendRequestId&&deps.push){
     const managers=await db.query(`SELECT id,username,role,roles_json AS roles,warehouse_ids_json AS "warehouseIds" FROM users WHERE active=TRUE AND lower(username)='sm'`);

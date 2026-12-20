@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {validateAdditionalBarcodes,commonBarcode,isSalesTeamManager,type AppUser,type DeliveryTask} from '@aapoorti-b2b/domain';
-import {applyStockV2,money,type StockV2,type Order} from './stock-v2.js';
+import {applyStockV2,orderLedger,money,type StockV2,type Order} from './stock-v2.js';
 export type StockOffer={id:string;productSku:string;productName:string;title:string;specialRate:number;targetIds:number[];expiresAt:string;active:boolean;createdAt:string;publisher:string};
 export type ReturnHandover={id:string;orderId:string;category:'Normal'|'Expired'|'Damage';status:'Pending SM'|'Approved'|'Rejected'|'Received'|'Discrepancy';ownerId:number;ownerName:string;createdAt:string;note:string;decisionNote?:string;warehouseNote?:string;receivedAt?:string;lines:{lineId:string;movementId:string;variantId:string;quantity:number;rate:number}[]};
 const optional=(b:any,keys:string[])=>Object.fromEntries(keys.filter(k=>b?.[k]!==undefined).map(k=>{const value=String(b[k]);if(value.length>2000)throw Error(k+' is too long.');return [k,value];}));
@@ -9,6 +9,10 @@ export function returnable(s:StockV2,movementId:string,excluding?:string){const 
 export function applyStockV2Page(source:StockV2,action:string,b:any,u:AppUser):StockV2{
  const now=new Date().toISOString();let s=structuredClone(source);s.returnHandovers||=[];
  const findOrder=(id:string)=>{const o=s.orders.find(o=>o.id===id);if(!o)throw Error('Order not found in New version.');return o;};
+ if(['dispatch','order-update','cancel'].includes(action)){
+  const order=s.orders.find(o=>o.id===b.orderId);
+  if(order?.side==='Sales'&&s.dockets?.some(d=>d.status!=='Delivered'&&order.lines.some(l=>l.id===d.salesOrderId)&&s.deliveryTasks?.some(t=>t.id===d.consignmentId&&t.consignmentId===d.consignmentId)))throw Error('This SO is assigned. Confirm the whole bundle at handover.');
+ }
  if(action==='workspace-note'){if(typeof b.note!=='string'||!b.note.trim()||b.note.length>2000||!['Purchase Order','Receipt','Sales Order','Payment','Delivery','Inventory','Party'].includes(b.entityType)||!['Restricted','Operational','Management'].includes(b.visibility))throw Error('Choose a valid entity, visibility and note.');const linked=s.orders.find(o=>o.id===b.entityId||o.lines.some(l=>l.id===b.entityId));if(['Sales Order','Purchase Order'].includes(b.entityType)&&!linked)throw Error('Choose a New-version order.');s.notes||=[];s.notes.push({id:randomUUID(),entityType:b.entityType,entityId:String(b.entityId).slice(0,300),note:b.note,visibility:b.visibility,createdBy:u.fullName,createdAt:now});return s;}
  if(action==='variant'||action==='catalog-import'){s=applyStockV2(s,action,b,u.id);if(action==='variant')s.variants.at(-1)!.details=optional(b,['brand','division','department','section','category','subCategory','unit','defaultWeightKg','defaultGstRate','defaultTaxMode','isSeasonal','offerLabel','offerPrice','toleranceKg','tolerancePercent']);return s;}
  if(action==='variant-update'||action==='variant-delete'){const v=s.variants.find(v=>v.id===b.variantId);if(!v)throw Error('Article not found.');if(action==='variant-delete'){if(s.movements.some(m=>m.variantId===v.id)||s.orders.some(o=>o.lines.some(l=>l.variantId===v.id)))throw Error('An article with stock history cannot be deleted.');s.variants=s.variants.filter(x=>x.id!==v.id);}else{const additionalBarcodes=validateAdditionalBarcodes(v.barcode,b.additionalBarcodes===undefined?v.additionalBarcodes:b.additionalBarcodes);if(s.variants.some(x=>x.id!==v.id&&x.mrp===Number(b.mrp??v.mrp)&&commonBarcode(x,{barcode:v.barcode,additionalBarcodes})))throw Error('This Barcode + MRP already exists.');if(b.additionalBarcodes!==undefined)v.additionalBarcodes=additionalBarcodes;if(b.mrp!==undefined&&Number(b.mrp)!==v.mrp){const mrp=Number(b.mrp);if(!Number.isFinite(mrp)||mrp<=0||s.variants.some(x=>x.id!==v.id&&x.barcode===v.barcode&&x.mrp===mrp))throw Error('Choose a unique positive barcode/MRP variant.');if(s.movements.some(m=>m.variantId===v.id)||s.orders.some(o=>o.lines.some(l=>l.variantId===v.id)))throw Error('This MRP variant has stock history. Add the new MRP as a separate variant.');v.mrp=mrp;}if(b.name!==undefined)v.name=String(b.name).trim().slice(0,300);if(b.sellingRate!==undefined){const rate=Number(b.sellingRate);if(!Number.isFinite(rate)||rate<0)throw Error('Enter a valid selling rate.');v.sellingRate=rate;}v.details={...v.details,...optional(b,['brand','division','department','section','category','subCategory','unit','defaultWeightKg','defaultGstRate','defaultTaxMode','isSeasonal','offerLabel','offerPrice','toleranceKg','tolerancePercent'])};}return s;}
@@ -16,6 +20,7 @@ export function applyStockV2Page(source:StockV2,action:string,b:any,u:AppUser):S
  if(action==='payment-review'&&b.referenceNumber){const p=s.payments.find(p=>p.id===b.paymentId);if(p){if(s.payments.some(other=>other.id!==p.id&&other.reference===String(b.referenceNumber).slice(0,300)))throw Error('This payment reference is already recorded.');p.reference=String(b.referenceNumber).slice(0,300);p.details={...p.details,...optional(b,['proofName'])};}}
  if(action==='payment'){s=applyStockV2(s,action,b,u.id);const p=s.payments.at(-1)!;p.createdBy=u.id;p.details=optional(b,['mode','cashTiming','proofName','verificationNote','voucherNumber','utrNumber']);return s;}
  if(action==='order'){
+  if(b.side==='Sales'&&b.details?.deliveryMode!=='Self Collection')b={...b,collectorUsername:undefined};
   for(const line of b.lines||[])if(line.specialPriceId){const offer=s.specialPrices?.find(o=>o.id===line.specialPriceId&&o.active&&Date.parse(o.expiresAt)>Date.now()&&o.productSku===line.variantId&&(!o.targetIds.length||o.targetIds.includes(u.id)));if(!offer||Math.abs(Number(line.rate)-offer.specialRate)>0.00001)throw Error('The special price changed or does not apply to this cart. Refresh it.');}
   s=applyStockV2(s,action,b,u.id);const o=s.orders.at(-1)!;o.details=optional(b.details,['partyId','billingType','paymentMode','cashTiming','deliveryMode','note','operationDate','locationAddress','locationCity']);
   o.lines.forEach((l,i)=>{l.details=optional(b.lines[i].details,['rate','cdTodRate','cdAmount','todAmount','taxMode','mrp']);});
@@ -25,12 +30,13 @@ export function applyStockV2Page(source:StockV2,action:string,b:any,u:AppUser):S
  if(action==='order-update'){
   const o=findOrder(b.orderId);if(s.movements.some(m=>m.orderId===o.id)||s.bills.some(b=>b.orderId===o.id))throw Error('This SO/PO has already moved stock. Only its pending balance can be cancelled.');
   if(b.status==='Cancelled'){for(const l of o.lines)l.cancelled=l.quantity;}
-  else{const input={...b,side:o.side,party:o.party,collectorUsername:o.collectorUsername};s.orders=s.orders.filter(x=>x.id!==o.id);const replacement=applyStockV2(s,'order',input,o.createdBy);const next=replacement.orders.at(-1)!;next.id=o.id;if(replacement.audit.length)replacement.audit[replacement.audit.length-1].id=o.id;next.createdAt=o.createdAt;next.createdBy=o.createdBy;next.details={...o.details,...optional(b,['paymentMode','cashTiming','deliveryMode','note'])};next.lines.forEach((l,i)=>{const original=o.lines.find(x=>x.id===b.lines[i].id);if(original)l.id=original.id;l.details=optional(b.lines[i].details,['rate','cdTodRate','cdAmount','todAmount','taxMode','mrp']);});s=replacement;}
+  else{const input={...b,side:o.side,party:o.party,collectorUsername:o.collectorUsername};s.orders=s.orders.filter(x=>x.id!==o.id);const replacement=applyStockV2(s,'order',input,o.createdBy);const next=replacement.orders.at(-1)!;next.id=o.id;next.orderNumber=o.orderNumber;if(replacement.audit.length)replacement.audit[replacement.audit.length-1].id=o.id;next.createdAt=o.createdAt;next.createdBy=o.createdBy;next.details={...o.details,...optional(b,['paymentMode','cashTiming','deliveryMode','note'])};next.lines.forEach((l,i)=>{const original=o.lines.find(x=>x.id===b.lines[i].id);if(original)l.id=original.id;l.details=optional(b.lines[i].details,['rate','cdTodRate','cdAmount','todAmount','taxMode','mrp']);});s=replacement;}
  }else if(action==='order-note'){const o=findOrder(b.orderId);o.details={...o.details,note:((o.details?.note||'')+'\n'+String(b.note||'')).trim().slice(-2000)};
  }else if(action==='collector'){
   if(!isSalesTeamManager(u)&&![u.role,...u.roles].includes('Admin'))throw Error('Ask SM to change the delivery and collection tag.');
   const o=findOrder(b.orderId),collector=String(b.collectorUsername||'').trim().toLowerCase();
   if(o.side!=='Sales'||!collector)throw Error('Choose a sales order and an active collector.');
+  if(o.details?.deliveryMode!=='Self Collection'&&!o.collectorUsername)throw Error('Tag the Wishmaster on the bundle first.');
   o.collectorUsername=collector;
  }else if(action==='purchase-return'){
   const o=findOrder(b.orderId);if(o.side!=='Purchase'||!Array.isArray(b.lines)||!b.lines.length)throw Error('Choose the original PO and returned items.');for(const line of b.lines){const original=o.lines.find(l=>l.id===line.linkedOrderLineId||!line.linkedOrderLineId&&l.variantId===line.productSku);let pending=Number(line.quantity);if(!original||!Number.isFinite(pending)||pending<=0)throw Error('Choose an original purchase line and positive quantity.');for(const m of s.movements.filter(m=>m.kind==='Receipt'&&m.lineId===original.id&&s.bills.some(b=>b.movementIds.includes(m.id)))){const returned=s.movements.filter(r=>r.kind==='Purchase return'&&r.reference===m.id).reduce((n,r)=>n+Math.abs(r.quantity),0);const q=Math.min(pending,Math.abs(m.quantity)-returned);if(q>0){s=applyStockV2(s,'return',{movementId:m.id,quantity:q},u.id);pending-=q;}if(pending<=1e-8)break;}if(pending>1e-8)throw Error('Return exceeds the confirmed, billed receipt balance.');}
@@ -57,14 +63,85 @@ export function applyStockV2Page(source:StockV2,action:string,b:any,u:AppUser):S
   const o=findOrder(b.orderId);o.details={...o.details,warehouseStatus:'Ready for Dispatch'};
  }else if(action==='docket-create'){
   if(!Array.isArray(b.orderIds)||!b.orderIds.length)throw Error('Choose sales orders.');s.dockets||=[];for(const id of b.orderIds){const o=findOrder(id);if(o.side!=='Sales')throw Error('Choose sales orders.');o.details={...o.details,warehouseStatus:'Ready for Dispatch'};for(const l of o.lines){if(l.quantity<=l.fulfilled+l.cancelled||s.dockets.some(d=>d.salesOrderId===l.id&&!['Delivered'].includes(d.status)))continue;s.dockets.push({id:'DCK2-'+randomUUID(),salesOrderId:l.id,shopId:o.details?.partyId||'',shopName:o.party,productSku:l.variantId,warehouseId:String(b.warehouseId||''),quantity:l.quantity-l.fulfilled-l.cancelled,weightKg:0,containerWeightKg:0,status:'Ready',createdAt:now});}}
- }else if(action==='consignment'){
-  if(!Array.isArray(b.docketIds)||!b.docketIds.length||!b.assignedTo)throw Error('Choose ready dockets and delivery staff.');s.consignments||=[];const dockets=b.docketIds.map((id:string)=>{const d=s.dockets?.find(d=>d.id===id);if(!d||d.consignmentId||d.status==='Delivered')throw Error('This docket was already assigned.');return d;});const id='DCO2-'+randomUUID();for(const d of dockets){d.consignmentId=id;d.status='Tagged';}s.consignments.push({id,docketIds:b.docketIds,warehouseId:String(b.warehouseId),assignedTo:String(b.assignedTo),totalWeightKg:dockets.reduce((n:number,d:any)=>n+d.weightKg,0),status:'Ready',createdBy:u.fullName,createdAt:now});
+  s.workClaims=s.workClaims?.filter(c=>!b.orderIds.includes(c.orderId));
+ }else if(action==='consignment'||action==='bundle-tag'||action==='bundle-handover'){
+  const creating=action==='consignment';
+  const bundle=s.consignments?.find(c=>c.id===b.consignmentId);
+  if(!creating&&(!bundle||bundle.warehouseId!==b.warehouseId))throw Error('Choose a bundle in this warehouse.');
+  const ids:string[]=creating?b.docketIds:bundle!.docketIds;
+  if(!Array.isArray(ids)||!ids.length||new Set(ids).size!==ids.length)throw Error('Select picked SOs only once.');
+  const picks=ids.map(id=>{
+   const d=s.dockets?.find(x=>x.id===id);
+   if(!d||d.warehouseId!==b.warehouseId||(creating?(d.consignmentId||d.status!=='Ready'):d.consignmentId!==bundle!.id))throw Error('This SO is unavailable or already bundled.');
+   return d;
+  });
+  const orders=[...new Set(picks.map(d=>s.orders.find(o=>o.lines.some(l=>l.id===d.salesOrderId))))].map(o=>{
+   if(!o||o.side!=='Sales'||o.details?.deliveryMode==='Self Collection')throw Error('Select delivery SOs only.');
+   const lines=o.lines.filter(l=>l.quantity>l.cancelled+l.fulfilled);
+   const selected=picks.filter(d=>o.lines.some(l=>l.id===d.salesOrderId));
+   if(!lines.length||lines.length!==selected.length||lines.some(l=>!selected.some(d=>d.salesOrderId===l.id&&d.productSku===l.variantId&&Math.abs(d.quantity-(l.quantity-l.cancelled-l.fulfilled))<1e-8)))throw Error('Review the picked quantities for every SO before proceeding.');
+   return o;
+  });
+  const linked=orders.map(o=>o.id);
+  const tasks=s.deliveryTasks?.filter(t=>t.side==='Sales'&&t.mode==='Delivery'&&(t.consignmentId&&t.consignmentId===bundle?.id||t.linkedOrderIds.some(id=>linked.includes(id))))||[];
+  if(action!=='bundle-handover'&&tasks.length)throw Error('This bundle already has a delivery assignment.');
+  if(creating){
+   const id='DCO2-'+randomUUID();
+   for(const d of picks)d.consignmentId=id;
+   (s.consignments||=[]).push({id,docketIds:ids,warehouseId:b.warehouseId,assignedTo:'',totalWeightKg:picks.reduce((n,d)=>n+d.weightKg,0),status:'Ready',createdBy:u.fullName,createdAt:now});
+   s.audit.push({at:now,actor:u.id,action,id});return s;
+  }
+  if(action==='bundle-tag'){
+   const agent=String(b.assignedTo||'').trim().toLowerCase();
+   if(!agent||bundle!.status!=='Ready')throw Error('Select a Wishmaster for an unassigned bundle.');
+   const stops:DeliveryTask['routeStops']=orders.map(o=>{
+    const lines=o.lines.filter(l=>l.quantity>l.cancelled+l.fulfilled);
+    const ledger=orderLedger(s,o);
+    const due=money(Math.max(0,lines.reduce((n,l)=>n+(l.quantity-l.cancelled-l.fulfilled)*l.rate*(1+l.gstRate/100),0)-ledger.advance));
+    const collect=(o.details?.paymentMode||'Cash')==='Cash'&&o.details?.cashTiming==='At Delivery'&&due>0;
+    const customer=b.customers?.[o.id];
+    return {orderId:o.id,supplierId:o.details?.partyId,supplierName:o.party,warehouseId:b.warehouseId,warehouseName:b.warehouseId,
+     productSummary:lines.map(l=>(s.variants.find(v=>v.id===l.variantId)?.name||l.variantId)+' x '+(l.quantity-l.cancelled-l.fulfilled)).join(', '),
+     paymentMode:(o.details?.paymentMode||'Cash') as DeliveryTask['routeStops'][number]['paymentMode'],cashTiming:o.details?.cashTiming as DeliveryTask['routeStops'][number]['cashTiming'],
+     locationLabel:customer?.address||o.party,latitude:customer?.latitude,longitude:customer?.longitude,
+     amountToPay:collect?due:0,paymentRequired:collect,reached:false,checked:false,paid:due<=0,picked:false};
+   });
+   for(const order of orders)order.collectorUsername=agent;
+   bundle!.assignedTo=agent;bundle!.status='Pending Pickup';
+   for(const d of picks)d.status='Tagged';
+   const cash=stops.some(stop=>stop.paymentRequired);
+   (s.deliveryTasks||=[]).push({id:bundle!.id,consignmentId:bundle!.id,side:'Sales',mode:'Delivery',transportType:'Internal',assignedTo:agent,linkedOrderIds:linked,linkedOrderId:linked[0],from:b.warehouseId,to:orders.map(o=>o.party).join(', '),routeStops:stops,routeHint:stops.map(st=>st.locationLabel).join(' -> '),cashCollectionRequired:cash,cashHandoverMarked:false,paymentAction:cash?'Collect Payment':'None',status:'Planned',createdAt:now});
+  }else{
+   const task=tasks.find(t=>t.consignmentId===bundle!.id);
+   if(!task||tasks.length!==1||task.linkedOrderIds.length!==linked.length||!linked.every(id=>task.linkedOrderIds.includes(id))||!['Planned','Picked'].includes(task.status)||task.assignedTo!==b.assignedTo)throw Error('Review the current assignment before handover.');
+   for(const o of orders){
+    if(s.workClaims?.some(c=>c.orderId===o.id&&c.actorId!==u.id))throw Error('Another staff member is handling this SO.');
+    const lines=picks.filter(d=>o.lines.some(l=>l.id===d.salesOrderId)).map(d=>({lineId:d.salesOrderId,quantity:d.quantity}));
+    s=applyStockV2(s,'dispatch',{orderId:o.id,reference:bundle!.id+'/'+o.id,lines},u.id);
+   }
+   s.workClaims=s.workClaims?.filter(c=>!linked.includes(c.orderId));
+   const live=s.deliveryTasks!.find(t=>t.id===task.id)!;
+   live.status='Handed Over';live.lastActionAt=now;
+   live.routeStops.forEach(stop=>stop.warehouseReached=true);
+   s.consignments!.find(c=>c.id===bundle!.id)!.status='Out for Delivery';
+   for(const d of s.dockets!)if(d.consignmentId===bundle!.id)d.status='Out for Delivery';
+  }
+  s.audit.push({at:now,actor:u.id,action,id:bundle!.id});return s;
  }else if(action==='delivery-merge'){
-  const tasks=(b.taskIds||[]).map((id:string)=>s.deliveryTasks?.find(t=>t.id===id));if(tasks.length<2||tasks.some((t:any)=>!t||t.status!=='Planned'||t.assignedTo!==tasks[0].assignedTo||t.side!==tasks[0].side))throw Error('Only planned jobs for the same staff member and side can be combined.');const combined={...tasks[0],id:'TASK2-'+randomUUID(),linkedOrderIds:[...new Set<string>(tasks.flatMap((t:any)=>t.linkedOrderIds))],routeStops:tasks.flatMap((t:any)=>t.routeStops),createdAt:now};combined.linkedOrderId=combined.linkedOrderIds[0];for(const t of tasks){t.status='Handed Over';t.routeHint=(t.routeHint||'')+' / Merged into '+combined.id;}s.deliveryTasks!.push(combined);
+  const tasks=(b.taskIds||[]).map((id:string)=>s.deliveryTasks?.find(t=>t.id===id));if(tasks.length<2||tasks.some((t:any)=>!t||t.id===t.consignmentId||t.status!=='Planned'||t.assignedTo!==tasks[0].assignedTo||t.side!==tasks[0].side))throw Error('Only planned jobs for the same staff member and side can be combined.');const combined={...tasks[0],id:'TASK2-'+randomUUID(),linkedOrderIds:[...new Set<string>(tasks.flatMap((t:any)=>t.linkedOrderIds))],routeStops:tasks.flatMap((t:any)=>t.routeStops),createdAt:now};combined.linkedOrderId=combined.linkedOrderIds[0];for(const t of tasks){t.status='Handed Over';t.routeHint=(t.routeHint||'')+' / Merged into '+combined.id;}s.deliveryTasks!.push(combined);
  }else if(action==='delivery-task'){
   if(!['Sales','Purchase'].includes(b.side)||typeof b.assignedTo!=='string'||!b.assignedTo.trim())throw Error('Choose the order side and assigned staff member.');const linked=Array.isArray(b.linkedOrderIds)&&b.linkedOrderIds.length?b.linkedOrderIds:[b.linkedOrderId].filter(Boolean);if(!linked.length||linked.some((id:string)=>!s.orders.some(o=>o.id===id&&o.side===b.side)&&!s.payments.some(p=>p.id===id)))throw Error('Choose New-version orders or an advance payment for this task.');const task:DeliveryTask={consignmentId:b.consignmentId||undefined,id:'TASK2-'+randomUUID(),side:b.side,linkedOrderId:linked[0],linkedOrderIds:linked,mode:b.mode||'Delivery',transportType:b.transportType||'Internal',assignedTo:b.assignedTo.trim().toLowerCase(),from:String(b.from||''),to:String(b.to||''),routeHint:String(b.routeHint||''),routeStops:Array.isArray(b.routeStops)?b.routeStops:[],paymentAction:b.paymentAction||'None',cashCollectionRequired:Boolean(b.cashCollectionRequired),cashHandoverMarked:false,status:'Planned',createdAt:now};s.deliveryTasks||=[];s.deliveryTasks.push(task);
  }else if(action==='delivery-update'){
-  const task=s.deliveryTasks?.find(t=>t.id===b.taskId);if(!task)throw Error('Delivery task not found.');if(b.expectedStatus&&b.expectedStatus!==task.status)throw Error('DCO status changed. Refresh before handover.');if(b.expectedStatus&&b.status==='Handed Over'&&task.side==='Sales'&&s.orders.some(o=>[task.linkedOrderId,...task.linkedOrderIds||[]].includes(o.id)&&o.lines.some(l=>l.quantity>l.fulfilled+l.cancelled)))throw Error('Record actual dispatch for every bill in this DCO before handover.');if(!['Planned','Picked','Handed Over','Delivered'].includes(b.status))throw Error('Choose a valid delivery status.');if(b.assignedTo!==undefined&&String(b.assignedTo).trim().toLowerCase()!==task.assignedTo){if(![u.role,...u.roles||[]].some(r=>['Admin','Warehouse Manager','Delivery Manager'].includes(r)))throw Error('Only warehouse or delivery management can reassign this DCO.');if(!String(b.assignedTo).trim())throw Error('Choose a delivery agent.');task.assignedTo=String(b.assignedTo).trim().toLowerCase();}task.status=b.status;task.lastActionAt=now;for(const key of ['pickupAt','dropAt','routeHint','weightProofName','cashProofName'] as const)if(b[key]!==undefined)task[key]=String(b[key]).slice(0,2000);if(b.routeStops)task.routeStops=b.routeStops;if(b.cashHandoverMarked!==undefined)task.cashHandoverMarked=Boolean(b.cashHandoverMarked);
+  const task=s.deliveryTasks?.find(t=>t.id===b.taskId);if(!task)throw Error('Delivery task not found.');if(task.consignmentId&&task.id===task.consignmentId){
+   if(b.assignedTo!==undefined&&b.assignedTo!==task.assignedTo)throw Error('Review the bundle assignment.');
+   if(!({Planned:['Picked'],Picked:['Picked'],'Handed Over':['Handed Over','Delivered'],Delivered:[]} as Record<string,string[]>)[task.status]?.includes(b.status))throw Error('Confirm bundle handover at the warehouse first.');
+   if(b.status==='Delivered'){
+    const bundle=s.consignments?.find(c=>c.id===task.consignmentId);
+    if(bundle)bundle.status='Delivered';
+    for(const d of s.dockets||[])if(d.consignmentId===task.consignmentId)d.status='Delivered';
+   }
+  }
+  if(b.expectedStatus&&b.expectedStatus!==task.status)throw Error('DCO status changed. Refresh before handover.');if(b.expectedStatus&&b.status==='Handed Over'&&task.side==='Sales'&&s.orders.some(o=>[task.linkedOrderId,...task.linkedOrderIds||[]].includes(o.id)&&o.lines.some(l=>l.quantity>l.fulfilled+l.cancelled)))throw Error('Record actual dispatch for every bill in this DCO before handover.');if(!['Planned','Picked','Handed Over','Delivered'].includes(b.status))throw Error('Choose a valid delivery status.');if(b.assignedTo!==undefined&&String(b.assignedTo).trim().toLowerCase()!==task.assignedTo){if(![u.role,...u.roles||[]].some(r=>['Admin','Warehouse Manager','Delivery Manager'].includes(r)))throw Error('Only warehouse or delivery management can reassign this DCO.');if(!String(b.assignedTo).trim())throw Error('Choose a delivery agent.');task.assignedTo=String(b.assignedTo).trim().toLowerCase();}task.status=b.status;task.lastActionAt=now;for(const key of ['pickupAt','dropAt','routeHint','weightProofName','cashProofName'] as const)if(b[key]!==undefined)task[key]=String(b[key]).slice(0,2000);if(b.routeStops)task.routeStops=b.routeStops;if(b.cashHandoverMarked!==undefined)task.cashHandoverMarked=Boolean(b.cashHandoverMarked);
  }else if(action==='payment-update'){
   const p=s.payments.find(p=>p.id===b.paymentId);if(!p||p.status!=='Submitted'||p.createdBy&&p.createdBy!==u.id)throw Error('Only your unverified payment may be edited.');const amount=Number(b.amount);if(!Number.isFinite(amount)||amount<=0)throw Error('Enter a positive amount.');p.amount=money(amount);if(typeof b.referenceNumber==='string'&&b.referenceNumber.trim()&&b.referenceNumber.trim()!==p.reference){const reference=b.referenceNumber.trim(),key='payment:'+reference.toLowerCase();if(s.imports.includes(key)||s.payments.some(x=>x.id!==p.id&&x.reference.toLowerCase()===reference.toLowerCase()))throw Error('Payment reference is already used.');s.imports.push(key);p.reference=reference;}p.details={...p.details,...optional(b,['proofName','verificationNote','voucherNumber','utrNumber'])};
  }else return applyStockV2(s,action,b,u.id);

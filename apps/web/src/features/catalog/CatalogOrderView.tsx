@@ -57,6 +57,7 @@ export type CatalogOrderViewProps = {
   mode: "purchase" | "sales";
   title: string;
   eyebrow: string;
+  deferDeliveryCollection?: boolean;
   persistKey?: string;
   searchRequestToken?: number;
   products: AppSnapshot["products"];
@@ -154,6 +155,7 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
   useEffect(()=>{if(props.stockWorkspace?.specialPrices)setSpecialPrices(props.stockWorkspace.specialPrices);},[props.stockWorkspace?.specialPrices]);
   function specialPrice(sku:string){return specialPrices.find(offer=>offer.productSku===sku&&offer.active&&Date.parse(offer.expiresAt)>Date.now());}
   const [catalogVariantSelection, setCatalogVariantSelection] = useState<Record<string, string>>({});
+  const deferCollector=props.deferDeliveryCollection&&orderForm.deliveryMode!=='Self Collection';
   const [collectorUsername,setCollectorUsername]=useState(persisted?.collectorUsername||'');
   const [collectionPeople,setCollectionPeople]=useState<{id:number;username:string;fullName:string}[]>(()=>snapshot.users.filter(u=>u.active&&[u.role,...(u.roles||[])].some(r=>['Collection Agent','Delivery','Out Delivery'].includes(r))));
   const collectionToken=props.collectionToken||props.salesControlsToken;
@@ -1974,7 +1976,7 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
                     <strong>{orderForm.warehouseId ? getWarehouseLabel(orderForm.warehouseId) : "-"}</strong>
                   </div>
                 </div>
-                {!isPurchase?<label className="wide-field">Tag payment collection person<select value={collectorUsername} onChange={e=>setCollectorUsername(e.target.value)}><option value="">Choose collection person</option>{collectionPeople.map(u=><option key={u.id} value={u.username}>{u.fullName} ({u.username})</option>)}</select><small>Choose who handles delivery and collection for this SO. SM can change the tag later.</small></label>:null}
+                {!isPurchase&&!deferCollector?<label className="wide-field">Tag payment collection person<select value={collectorUsername} onChange={e=>setCollectorUsername(e.target.value)}><option value="">Choose collection person</option>{collectionPeople.map(u=><option key={u.id} value={u.username}>{u.fullName} ({u.username})</option>)}</select><small>Choose who handles delivery and collection for this SO. SM can change the tag later.</small></label>:null}
                 <div className="payment-meta-grid cart-summary-grid">
                   <div><span className="small-label">Products</span><strong>{cartLines.length}</strong></div>
                   {!isPurchase ? <div><span className="small-label">Sales type</span><strong>{billingType || "Not selected"}</strong></div> : null}
@@ -2013,7 +2015,7 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
                         window.setTimeout(()=>validateCartStep(),0);
                         return;
                       }
-                      if(!isPurchase&&!collectorUsername&&cartTotal>Number(advancePayment.enabled?advancePayment.amount||0:0)){notify("Choose a payment collection person before finalizing.","error");return;}
+                      if(!isPurchase&&!deferCollector&&!collectorUsername&&cartTotal>Number(advancePayment.enabled?advancePayment.amount||0:0)){notify("Choose a payment collection person before finalizing.","error");return;}
                       setSubmittingCart(true);
                       const probationaryLines = !isPurchase ? cartLines
                         .map((line) => ({ line, probationaryQuantity: getProbationaryQuantity(line) }))
@@ -2026,7 +2028,7 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
                         return;
                       }
                       if(props.salesControlsToken){try{await reservation.reserve(cartLines);}catch(error){notify(error instanceof Error?error.message:"Reserve stock first","error");setSubmittingCart(false);return;}}
-                      const success = await onSubmit(buildAdvancePaymentPayload(), checkoutDate || undefined, cartLines, { allowProbationarySale,collectorUsername:!isPurchase?collectorUsername:undefined,reservationId:props.salesControlsToken?reservation.id:undefined });
+                      const success = await onSubmit(buildAdvancePaymentPayload(), checkoutDate || undefined, cartLines, { allowProbationarySale,collectorUsername:!isPurchase&&!deferCollector?collectorUsername:undefined,reservationId:props.salesControlsToken?reservation.id:undefined });
                       if (success === false) {
                         setSubmittingCart(false);
                         return;

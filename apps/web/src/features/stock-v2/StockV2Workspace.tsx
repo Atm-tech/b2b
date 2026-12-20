@@ -133,7 +133,7 @@ export function StockV2Workspace({cartActions,cartResumes,backControl,accountCon
  <header className="production-header">
   {backControl}
   <div className="app-topbar-copy"><small>B CONNECT</small><strong title={label(editor.module)}>{label(editor.module)}</strong></div>
-  <HeaderBillScanner module={editor.module}/>
+  {editor.module==='Dispatch'&&editor.action!=='stock-tools'?<button type="button" className="ghost-button" onClick={()=>window.dispatchEvent(new Event('scan-dispatch-so'))}>Scan SO</button>:<HeaderBillScanner module={editor.module}/>}
   <details className="production-modules"><summary aria-label="Modules"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">{[1,11].flatMap(x=>[1,11].map(y=><rect key={x+'-'+y} x={x} y={y} width="6" height="6" rx="1"/>))}</svg><span>Modules</span></summary>
    <nav aria-label="New version modules">{modules.map(m=><button type="button" key={m} disabled={busy} aria-current={m===editor.module?'page':undefined} onClick={event=>{open(m);event.currentTarget.closest('details')?.removeAttribute('open');}}>{label(m)}{m==='Stock Approvals'&&pendingRequests.length?` (${pendingRequests.length})`:''}</button>)}</nav>
   </details>

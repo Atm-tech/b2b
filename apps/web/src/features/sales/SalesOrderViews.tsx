@@ -137,6 +137,7 @@ export function SalesOrderSummary({ productionStaff, snapshot, currentUser, orde
   function productionTag(id:string) {
     if (!productionStaff) return null;
     const assigned = collectionAssignment(snapshot,id);
+    if(!assigned&&orders.some(o=>(o.cartId||o.id)===id&&o.deliveryMode==='Delivery'))return null;
     const selected = collectionAgentDrafts[id] || assigned;
     const name = productionStaff.find(p=>p.username===assigned)?.fullName || assigned || "Unassigned";
     return <div className="wide-field">
