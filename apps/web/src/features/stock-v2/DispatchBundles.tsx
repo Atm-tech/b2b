@@ -18,7 +18,7 @@ export function DispatchBundles({state,snapshot,warehouse,user,focus,mutate,clai
  const canPick=[user.role,...user.roles].some(r=>['Warehouse Manager','Admin'].includes(r));
  const key='dispatch-picks:'+warehouse+':'+user.id;
  const [selected,select]=useState<string[]>(()=>{try{return JSON.parse(window.sessionStorage.getItem(key)||'[]')}catch{return []}});
- const [tab,setTab]=useState<'pick'|'bundle'|'tag'>(canPick?'pick':'bundle');
+ const [tab,setTab]=useState<'pick'|'tag'>(canPick?'pick':'tag');
  const [search,setSearch]=useState(''),[notice,notify]=useState(''),[busy,setBusy]=useState(false);
  const [scanning,scan]=useState(false),[opened,open]=useState(''),[highlight,show]=useState('');
  const [agents,setAgents]=useState<Record<string,string>>({}),[confirm,setConfirm]=useState('');
@@ -35,10 +35,24 @@ export function DispatchBundles({state,snapshot,warehouse,user,focus,mutate,clai
  const active=(state.consignments||[]).filter(b=>['Ready','Pending Pickup'].includes(b.status)&&!state.deliveryTasks?.some(t=>t.consignmentId===b.id&&['Handed Over','Delivered'].includes(t.status))).reverse();
  const current=waiting.find(o=>o.id===opened);
  const options=tab==='pick'?waiting:ready;
- const matches=options.filter(o=>[label(o),o.id,o.party].some(s=>s.toLowerCase().includes(search.trim().toLowerCase())));
+ const [limit,setLimit]=useState(20);
+ const term=search.trim().toLowerCase();
+ const matches=options.filter(o=>[label(o),o.id,o.party].some(s=>s.toLowerCase().includes(term))||
+  (/^(so-?)?[0-9]+$/.test(term)&&Number(label(o).split('-')[1])===Number(term.replace(/^so-?/,''))));
+ const focused=useRef<HTMLElement>(null);
+ useEffect(()=>{if(highlight&&tab==='tag')focused.current?.scrollIntoView?.({block:'nearest'})},[highlight,tab]);
+ function switchTo(next:'pick'|'tag'){
+  setTab(next);setSearch('');notify('');setLimit(20);show('');
+ }
+ function toggle(o:Order){
+  if(tab==='pick'){choose(o.id);return}
+  notify('');select(prev=>prev.includes(o.id)?prev.filter(id=>id!==o.id):[...prev,o.id]);
+ }
+ const pieces=(o:Order)=>o.lines.reduce((sum,l)=>sum+Math.max(0,remaining(l)),0);
+ const pendingBundles=active.sort((a,b)=>Number(b.id===highlight)-Number(a.id===highlight));
+
  useEffect(()=>{try{window.sessionStorage.setItem(key,JSON.stringify(selected))}catch{/* Keep the in-memory selection when storage is unavailable. */}},[selected,key]);
  useEffect(()=>{if(focus&&handled.current!==focus){handled.current=focus;choose(focus)}},[focus]);
- useEffect(()=>{const start=()=>scan(true);window.addEventListener('scan-dispatch-so',start);return()=>window.removeEventListener('scan-dispatch-so',start)},[]);
  function choose(value:string){
   const qr=/^(https?:|AAPOORTI[|]|PO|SO:)/i.test(value.trim())?parseOrderQrValue(value):null;
   const ref=(qr?.orderId||value).trim().toUpperCase();
@@ -55,7 +69,7 @@ export function DispatchBundles({state,snapshot,warehouse,user,focus,mutate,clai
     open(o.id);notify('Complete picking for '+label(o))
    });return
   }
-  setTab('bundle');
+  setTab('tag');show('');
   if(selected.includes(o.id)){notify(label(o)+' is already selected.');return}
   select(prev=>prev.includes(o.id)?prev:[...prev,o.id]);notify(label(o)+' added. Scan or select the next SO.');
  }
@@ -70,32 +84,29 @@ export function DispatchBundles({state,snapshot,warehouse,user,focus,mutate,clai
    notify(label(o)+' handed to customer.');
   }else{
    await mutate('docket-create',{orderIds:[o.id],warehouseId:warehouse,workClaims:{[o.id]:workClaimId}});
-   notify(label(o)+' picked. Select the next SO or open Bundle.');
+   notify(label(o)+' picked. Pick another SO or switch to Tag.');
   }
   open('');
  }
  async function create(){
   const docketIds=draft.flatMap(o=>picks.filter(d=>d.status==='Ready'&&!d.consignmentId&&o.lines.some(l=>l.id===d.salesOrderId)).map(d=>d.id));
   const result=await mutate('consignment',{warehouseId:warehouse,docketIds});
-  select([]);show(result.state.consignments!.at(-1)!.id);setTab('tag');notify('Bundle created. Select a Wishmaster.');
+  select([]);setSearch('');show(result.state.consignments!.at(-1)!.id);setTab('tag');notify('Bundle created. Select a Wishmaster.');
  }
- return <section className="panel stack-list" aria-label="Dispatch">
-  <div className="payment-card-actions">{canPick&&<button className={tab==='pick'?'primary-button':'ghost-button'} onClick={()=>{setTab('pick');open('');setSearch('');notify('')}}>Pick SO ({waiting.length})</button>}
-   <button className={tab==='bundle'?'primary-button':'ghost-button'} onClick={()=>{setTab('bundle');setSearch('');notify('')}}>Bundle ({ready.length})</button>
-   <button className={tab==='tag'?'primary-button':'ghost-button'} onClick={()=>{setTab('tag');notify('')}}>Tag &amp; hand over ({active.length})</button>
+ return <section className="dispatch-desk" aria-label="Dispatch">
+  <div className="dispatch-tabs" role="group" aria-label="Dispatch steps">
+   {canPick&&<button type="button" aria-pressed={tab==='pick'} disabled={busy} onClick={()=>switchTo('pick')}>Picking <span>{waiting.length}</span></button>}
+   <button type="button" aria-pressed={tab==='tag'} disabled={busy} onClick={()=>switchTo('tag')}>Tag <span>{ready.length+active.length}</span></button>
   </div>
-  <form className="payment-card-actions" onSubmit={e=>{e.preventDefault();if(search.trim())choose(search)}}>
-   <input style={{flex:'1 1 180px',minWidth:0}} aria-label="SO number" placeholder="SO number or bill QR link" value={search} onChange={e=>setSearch(e.target.value)}/>
-   <button className="ghost-button" disabled={!search.trim()||busy}>Find SO</button>
-   <button className="primary-button" type="button" disabled={busy} onClick={()=>scan(true)}>Scan bill QR</button>
-  </form>
+  {!(tab==='pick'&&current)&&<form className="dispatch-find" onSubmit={e=>{e.preventDefault();if(search.trim()&&!busy)choose(search)}}>
+   <input type="search" aria-label="SO number" placeholder="SO number or shop" value={search} onChange={e=>{setSearch(e.target.value);setLimit(20);notify('')}}/>
+   <button className="dispatch-main" type="button" disabled={busy} onClick={()=>scan(true)}>
+    <svg width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="M2 7V2h5m6 0h5v5m0 6v5h-5m-6 0H2v-5M1 10h18"/></svg>
+    Scan QR
+   </button>
+  </form>}
   {scanning&&createPortal(<div className="bill-scanner-portal"><QrScanOverlay onClose={()=>scan(false)} onScan={t=>{scan(false);if(t.side==='Sales')choose(t.orderId);else notify('Scan a sales bill, not a PO.')}}/></div>,document.body)}
   {notice&&<p role="status">{notice}</p>}
-  {tab==='bundle'&&<article className="list-card stack-list">
-   <strong>New bundle &middot; {draft.length} SOs</strong>
-   {draft.map(o=><div key={o.id} className="payment-card-actions"><span>{label(o)} / {o.party}</span><button className="ghost-button" onClick={()=>select(selected.filter(id=>id!==o.id))}>Remove</button></div>)}
-   <button className="primary-button" disabled={busy||!draft.length} onClick={()=>run(create)}>Create bundle</button>
-  </article>}
   {tab==='pick'&&current?<article className="list-card" key={current.id}>
    <button className="ghost-button" disabled={busy} onClick={()=>run(async()=>{
     const workClaimId=state.workClaims?.find(c=>c.orderId===current.id&&c.actorId===user.id)?.id;
@@ -107,22 +118,17 @@ export function DispatchBundles({state,snapshot,warehouse,user,focus,mutate,clai
     {current.lines.filter(l=>remaining(l)>0).map(l=><p key={l.id}>{state.variants.find(v=>v.id===l.variantId)?.name} x {remaining(l)}</p>)}
     <button disabled={!done||busy} className="primary-button" onClick={()=>run(()=>finish(current))}>{current.details?.deliveryMode==='Self Collection'?'Confirm customer handover':'Finish picking'}</button>
    </>}</PickingGame>
-  </article>:tab!=='tag'?<>
-   <h3>{tab==='pick'?'Select SO':'Picked SOs'}</h3>
-   {!matches.length&&<p>No matching SOs.</p>}
-   {matches.map(o=><button key={o.id} className="list-card payment-card-actions" disabled={busy||tab==='bundle'&&selected.includes(o.id)} onClick={()=>choose(o.id)}>
-    <strong>{label(o)}</strong><span>{o.party}</span><span>{o.details?.deliveryMode==='Self Collection'?'Self collection':tab==='pick'?'Pick SO':selected.includes(o.id)?'Added':'+ Add'}</span>
-   </button>)}
-  </>:<>
-   {!active.length&&<p>No bundles waiting for assignment or handover.</p>}
-   {active.sort((a,b)=>Number(b.id===highlight)-Number(a.id===highlight)).map(b=>{
+  </article>:<>
+   {tab==='tag'&&pendingBundles.length>0&&!term&&(!draft.length||highlight)&&<div className="dispatch-bundles">
+    {pendingBundles.map(b=>{
     const orders=sales.filter(o=>bundled.get(o.id)===b.id);
     const task=state.deliveryTasks?.find(t=>t.consignmentId===b.id);
     const agent=agents[b.id]||'';
-    return <article className="list-card stack-list" key={b.id}>
-     <strong>{short(b.id)} &middot; {orders.length} SOs</strong>
-     {orders.map(o=><span key={o.id}>{label(o)} / {o.party}</span>)}
-     {!task?<><label>Wishmaster (Delivery + Collection)<select value={agent} onChange={e=>setAgents({...agents,[b.id]:e.target.value})}>
+    return <article className="dispatch-bundle" ref={highlight===b.id?focused:null} key={b.id}>
+     <div className="dispatch-title"><strong>{short(b.id)}</strong><span>{task?'Ready for handover':'Choose Wishmaster'}</span></div>
+     <details><summary>{orders.length} {orders.length===1?'SO':'SOs'} &middot; {orders[0]?.party}{orders.length>1?' + '+(orders.length-1)+' more':''}</summary>
+      {orders.map(o=><p key={o.id}>{label(o)} / {o.party}</p>)}</details>
+     {!task?<><label>Wishmaster<select value={agent} onChange={e=>setAgents({...agents,[b.id]:e.target.value})}>
       <option value="">Select Wishmaster</option>{staff.map(u=><option key={u.id} value={u.username}>{u.fullName||u.username} ({u.username})</option>)}
      </select></label>
      <button className="primary-button" disabled={busy||!agent} onClick={()=>run(async()=>{
@@ -130,13 +136,34 @@ export function DispatchBundles({state,snapshot,warehouse,user,focus,mutate,clai
       await mutate('bundle-tag',{consignmentId:b.id,assignedTo:agent,customers});notify('Assigned to '+agent+'.');
      })}>Tag Wishmaster</button></>:<>
       <strong>Assigned to {task.assignedTo}</strong>
-      {canPick&&<><label><input type="checkbox" checked={confirm===b.id+task.assignedTo} onChange={e=>setConfirm(e.target.checked?b.id+task.assignedTo:'')}/> I am handing all {orders.length} SOs to {task.assignedTo}. This will deduct the picked stock.</label>
+      {canPick&&<><label className="dispatch-confirm"><input type="checkbox" checked={confirm===b.id+task.assignedTo} onChange={e=>setConfirm(e.target.checked?b.id+task.assignedTo:'')}/> Hand over all goods to {task.assignedTo} and deduct stock.</label>
       <button className="primary-button" disabled={busy||confirm!==b.id+task.assignedTo} onClick={()=>run(async()=>{
        await mutate('bundle-handover',{consignmentId:b.id,assignedTo:task.assignedTo});setConfirm('');notify(short(b.id)+' handed to '+task.assignedTo+'.');
       })}>Confirm handover</button></>}
      </>}
     </article>
    })}
+   </div>}
+   {(tab==='pick'||ready.length>0||!active.length||term)&&<div className="dispatch-list">
+    <div className="dispatch-title"><strong>{tab==='pick'?'Orders to pick':'Select picked SOs'}</strong>
+     {tab==='tag'&&draft.length>0?<button className="dispatch-reset" disabled={busy} onClick={()=>{select([]);notify('')}}>Clear selection</button>:<span>{matches.length} {matches.length===1?'order':'orders'}</span>}
+    </div>
+    {tab==='tag'&&draft.length>0&&<div className="dispatch-selection">
+      <strong>{draft.length} {draft.length===1?'SO':'SOs'} selected</strong>
+      <button className="dispatch-main" disabled={busy} onClick={()=>run(create)}>Create bundle</button>
+    </div>}
+    {!matches.length&&<p className="dispatch-empty">{term?'No matching SOs.':tab==='tag'?'Picked orders will appear here.':'All orders picked.'}</p>}
+    {matches.slice(0,limit).map(o=>{
+     const checked=tab==='tag'&&selected.includes(o.id);
+     return <button key={o.id} type="button" className="dispatch-row" aria-pressed={tab==='tag'?checked:undefined} disabled={busy} onClick={()=>toggle(o)}>
+      {tab==='tag'&&<span className="dispatch-check" aria-hidden="true">{checked?'\u2713':''}</span>}
+      <span className="dispatch-name"><strong>{o.party}</strong><small>{label(o)}{o.details?.deliveryMode==='Self Collection'?' / Self collection':''}</small></span>
+      <span className="dispatch-qty">{pieces(o)} pcs</span>
+      {tab==='pick'&&<span className="dispatch-pick">Pick &rsaquo;</span>}
+     </button>
+    })}
+    {matches.length>limit&&<button className="dispatch-reset" onClick={()=>setLimit(limit+20)}>Show more orders</button>}
+   </div>}
   </>}
  </section>
 }

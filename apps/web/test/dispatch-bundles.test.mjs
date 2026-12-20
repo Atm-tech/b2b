@@ -29,6 +29,18 @@ test('Dispatch keeps picked SOs together across number search and repeated QR sc
    await act(async()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,value);input.dispatchEvent(new Event('input',{bubbles:true}))});
    await act(async()=>input.form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})));
   };
+  const tabs=[...document.querySelectorAll('.dispatch-tabs button')];
+  assert.deepEqual(tabs.map(t=>t.textContent.split(' ')[0]),['Picking','Tag']);
+  assert.equal(tabs[0].getAttribute('aria-pressed'),'true');
+  await act(async()=>tabs[1].click());
+  assert.equal(tabs[1].getAttribute('aria-pressed'),'true');
+  await act(async()=>document.querySelector('.dispatch-row').click());
+  assert.match(document.body.textContent,/1 SO selected/);
+  await act(async()=>tabs[0].click());
+  await act(async()=>tabs[1].click());
+  assert.match(document.body.textContent,/1 SO selected/);
+  await act(async()=>document.querySelector('.dispatch-row').click());
+  assert.doesNotMatch(document.body.textContent,/1 SO selected/);
   await submit('SO-001');
   await submit('AAPOORTI|Sales|SO2-test2');
   await submit('https://example.org/?qrSide=Sales&qrOrder=SO2-test2');
