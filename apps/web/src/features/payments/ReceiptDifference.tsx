@@ -13,7 +13,8 @@ export function readCollection(form: HTMLFormElement) {
   };
 }
 
-export function ReceiptDifference({snapshot, orderId, amount, due}: {
+export function ReceiptDifference({snapshot, orderId, amount, due, allowShortSupply=true}: {
+  allowShortSupply?:boolean;
   snapshot: AppSnapshot; orderId: string; amount: string; due: number;
 }) {
   const [reason, setReason] = useState("");
@@ -29,7 +30,7 @@ export function ReceiptDifference({snapshot, orderId, amount, due}: {
     <label>Reason for less payment
       <select name="receiptReason" required value={reason} onChange={e=>{setReason(e.target.value);setQuantities({});}}>
         <option value="">Choose reason</option>
-        <option>Part payment</option><option>Short supply</option><option>Return</option><option>Other</option>
+        <option>Part payment</option>{allowShortSupply&&<option>Short supply</option>}<option>Return</option><option>Other</option>
       </select>
     </label>
     {reason === "Return" && <label>Condition<select name="condition"><option>Normal</option><option>Damage</option><option>Expired</option></select></label>}

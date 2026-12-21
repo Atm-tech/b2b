@@ -134,7 +134,7 @@ export function LegacyStockPages(props:Props){
    <summary>Tagged orders awaiting dispatch ({tagged.length})</summary>
    <p>Check your assigned delivery tasks before leaving. Collect against the final invoice.</p>
    <PaginatedList items={tagged} getKey={o=>o.id} renderItem={o=><div className="payment-card"><strong>{o.party}</strong><small style={{overflowWrap:'anywhere'}}>{o.id}</small></div>}/>
-  </details>:null}<DeliveryJobsView snapshot={snapshot} currentUser={user} initialTab={editor.module==='NewAssignment'?'new':'current'} onUploadProof={upload} onCreatePayment={payment} onUpdateTask={async(id,body)=>{await mutate('delivery-update',{...body,taskId:id});}}/></>;}
+  </details>:null}<DeliveryJobsView deliveryState={props.data.state} onDeliveryCheck={async body=>(await mutate('delivery-check',body)).state} snapshot={snapshot} currentUser={user} initialTab={editor.module==='NewAssignment'?'new':'current'} onUploadProof={upload} onCreatePayment={payment} onUpdateTask={async(id,body)=>{await mutate('delivery-update',{...body,taskId:id});}}/></>;}
  else if(editor.module==='Ledger')page=<AccountsLedgerWorkspace snapshot={snapshot}/>;
  else if(editor.module==='Analytics')page=<SalesAnalyticsPage snapshot={snapshot} user={user} token={token}/>;
  else if(editor.module==='Pending')page=<SalesStatusPage user={user} token={token}/>;

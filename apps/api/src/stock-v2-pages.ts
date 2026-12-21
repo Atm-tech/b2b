@@ -28,7 +28,13 @@ function collectionBalance(s:StockV2,o:Order){
     const credit=approved.filter(c=>c.movementId===m.id).reduce((n,c)=>n+movementValue({...m,quantity:c.quantity}),0);
     return sum+movementValue(m)-credit;
   },0);
-  return money(Math.max(0,ledger.billed+outstanding-ledger.paid-ledger.credits));
+  // A reported delivery difference changes the collection target, never the posted ledger.
+  const heldIds=new Set((s.deliveryTasks||[]).flatMap(t=>t.routeStops.filter(stop=>stop.orderId===o.id).flatMap(stop=>stop.deliveryCheck?.claimIds||[])));
+  const held=(s.shortages||[]).filter(c=>c.status==='Reported'&&heldIds.has(c.id)).reduce((n,c)=>{
+    const movement=s.movements.find(m=>m.id===c.movementId);
+    return n+(movement?movementValue({...movement,quantity:c.quantity}):0);
+  },0);
+  return money(Math.max(0,ledger.billed+outstanding-ledger.paid-ledger.credits-held));
 }
 
 function processCollection(s:StockV2,o:Order,p:Payment,due:number) {
@@ -123,7 +129,19 @@ export function applyStockV2Page(source:StockV2,action:string,b:any,u:AppUser):S
    const submitted=source.payments.filter(x=>x.orderId===o.id&&x.status==='Submitted'&&x.kind==='Payment').reduce((n,x)=>n+x.amount,0);
    if(submitted>0)throw Error('Verify or reject the previous receipt before adding another.');
    p.details={...p.details,...optional(b.collection,['reason','reasonNote','condition']),items:JSON.stringify(b.collection?.items||[]),collectedBy:u.fullName,collection:'yes'};
-   return processCollection(s,o,p,due);
+   const updated=processCollection(s,o,p,due);
+   if(b.deliveryTaskId){
+     const task=updated.deliveryTasks?.find(t=>t.id===b.deliveryTaskId&&t.assignedTo===u.username&&t.status==='Handed Over');
+     const stop=task?.routeStops.find(x=>x.orderId===o.id);
+     if(!stop?.deliveryCheck||stop.picked||!stop.paymentRequired||p.amount>stop.amountToPay||p.details.reason==='Short supply')throw Error('Refresh the checked delivery before collecting.');
+     stop.collectionStatus='Collected';
+     stop.collectionMode=p.details.mode as typeof stop.collectionMode;
+     stop.collectionAmount=p.amount;
+     stop.collectionReference=p.reference;
+     stop.collectionProofName=p.details.proofName;
+     stop.paid=stop.picked=true;
+   }
+   return updated;
  }
  if(action==='payment-review'&&b.status==='Verified'){
    const pending=s.payments.find(x=>x.id===b.paymentId);
@@ -273,6 +291,41 @@ export function applyStockV2Page(source:StockV2,action:string,b:any,u:AppUser):S
   const tasks=(b.taskIds||[]).map((id:string)=>s.deliveryTasks?.find(t=>t.id===id));if(tasks.length<2||tasks.some((t:any)=>!t||t.id===t.consignmentId||t.status!=='Planned'||t.assignedTo!==tasks[0].assignedTo||t.side!==tasks[0].side))throw Error('Only planned jobs for the same staff member and side can be combined.');const combined={...tasks[0],id:'TASK2-'+randomUUID(),linkedOrderIds:[...new Set<string>(tasks.flatMap((t:any)=>t.linkedOrderIds))],routeStops:tasks.flatMap((t:any)=>t.routeStops),createdAt:now};combined.linkedOrderId=combined.linkedOrderIds[0];for(const t of tasks){t.status='Handed Over';t.routeHint=(t.routeHint||'')+' / Merged into '+combined.id;}s.deliveryTasks!.push(combined);
  }else if(action==='delivery-task'){
   if(!['Sales','Purchase'].includes(b.side)||typeof b.assignedTo!=='string'||!b.assignedTo.trim())throw Error('Choose the order side and assigned staff member.');const linked=Array.isArray(b.linkedOrderIds)&&b.linkedOrderIds.length?b.linkedOrderIds:[b.linkedOrderId].filter(Boolean);if(!linked.length||linked.some((id:string)=>!s.orders.some(o=>o.id===id&&o.side===b.side)&&!s.payments.some(p=>p.id===id)))throw Error('Choose New-version orders or an advance payment for this task.');const task:DeliveryTask={consignmentId:b.consignmentId||undefined,id:'TASK2-'+randomUUID(),side:b.side,linkedOrderId:linked[0],linkedOrderIds:linked,mode:b.mode||'Delivery',transportType:b.transportType||'Internal',assignedTo:b.assignedTo.trim().toLowerCase(),from:String(b.from||''),to:String(b.to||''),routeHint:String(b.routeHint||''),routeStops:Array.isArray(b.routeStops)?b.routeStops:[],paymentAction:b.paymentAction||'None',cashCollectionRequired:Boolean(b.cashCollectionRequired),cashHandoverMarked:false,status:'Planned',createdAt:now};s.deliveryTasks||=[];s.deliveryTasks.push(task);
+ }else if(action==='delivery-check'){
+  const task=s.deliveryTasks?.find(t=>t.id===b.taskId&&t.side==='Sales'&&t.id===t.consignmentId);
+  if(!task||task.assignedTo.toLowerCase()!==u.username.toLowerCase()||task.status!=='Handed Over')throw Error('Choose your active bundle after handover.');
+  const stop=task.routeStops.find(x=>x.orderId===b.orderId);
+  if(!stop||stop.deliveryExceptionId||stop.deliveryCheck||stop.picked||stop.delivered)throw Error('Check the current delivery stop and refresh.');
+  if(typeof b.proof!=='string'||!b.proof.trim()||b.proof.length>500)throw Error('Add a delivery photo.');
+  const moves=s.movements.filter(m=>m.kind==='Dispatch'&&m.orderId===stop.orderId&&m.reference===task.id+'/'+stop.orderId);
+  if(!moves.length||!Array.isArray(b.items)||b.items.length!==moves.length)throw Error('Check every dispatched item.');
+  const seen=new Set<string>(),claimIds:string[]=[];
+  let dispatched=0,short=0,value=0;
+  const balance=collectionBalance(s,findOrder(stop.orderId));
+  for(const item of b.items){
+    const m=moves.find(row=>row.id===item.movementId);
+    const q=item.short;
+    if(!m||seen.has(m.id)||!Number.isInteger(q)||q<0||q>returnable(s,m.id)||Math.abs(m.quantity)!==item.dispatched)throw Error('Review missing pieces against the dispatched quantity.');
+    seen.add(m.id);
+    dispatched+=Math.abs(m.quantity);
+    if(!q)continue;
+    short+=q;
+    value=money(value+movementValue({...m,quantity:q}));
+    s=applyStockV2(s,'shortage',{movementId:m.id,quantity:q,reason:'Short supply on delivery / '+stop.supplierName+' / '+task.id},u.id);
+    claimIds.push(s.shortages!.at(-1)!.id);
+  }
+  const live=s.deliveryTasks!.find(t=>t.id===task.id)!;
+  const checked=live.routeStops.find(x=>x.orderId===stop.orderId)!;
+  const collect=stop.paymentRequired&&short<dispatched?money(Math.max(0,Math.min(balance,stop.amountToPay)-value)):0;
+  if(collect!==b.collect)throw Error('The collection amount changed. Refresh before confirming.');
+  checked.deliveryCheck={dispatched,short,value,claimIds};
+  checked.deliveryProofName=b.proof.trim();
+  checked.reached=checked.checked=true;
+  checked.delivered=short<dispatched;
+  checked.amountToPay=collect;
+  checked.paymentRequired=collect>0;
+  checked.picked=!checked.paymentRequired;
+  live.lastActionAt=now;
  }else if(action==='delivery-update'){
   const task=s.deliveryTasks?.find(t=>t.id===b.taskId);if(!task)throw Error('Delivery task not found.');if(task.consignmentId&&task.id===task.consignmentId){
    if(b.assignedTo!==undefined&&b.assignedTo!==task.assignedTo)throw Error('Review the bundle assignment.');
@@ -285,6 +338,17 @@ export function applyStockV2Page(source:StockV2,action:string,b:any,u:AppUser):S
   }
   if(task.side==='Sales'&&b.routeStops){
     if(task.id===task.consignmentId&&(b.routeStops.length!==task.routeStops.length||task.routeStops.some(stop=>!b.routeStops.some((x:any)=>x.orderId===stop.orderId))))throw Error('Bundle contents changed. Refresh before pickup.');
+    for(const stop of b.routeStops){
+      const current=task.routeStops.find(x=>x.orderId===stop.orderId);
+      if(current?.deliveryCheck){
+        if(!stop.deliveryCheck)throw Error('Delivery quantities changed. Refresh the route.');
+        stop.deliveryCheck=current.deliveryCheck;
+        stop.amountToPay=current.amountToPay;
+        stop.paymentRequired=current.paymentRequired;
+        stop.delivered=current.delivered;
+        stop.deliveryProofName=current.deliveryProofName;
+      }else delete stop.deliveryCheck;
+    }
     for(const stop of b.routeStops)if(stop.collectionMode==='Cheque'){
       const receipt=s.payments.find(p=>p.orderId===stop.orderId&&p.details?.chequeApprovalId&&p.status!=='Rejected'&&p.reference===stop.collectionReference&&p.amount===Number(stop.collectionAmount));
       if(!receipt||!task.routeStops.some(x=>x.orderId===stop.orderId))throw Error('Record an SM-approved cheque for this stop first.');

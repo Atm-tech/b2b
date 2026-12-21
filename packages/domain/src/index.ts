@@ -545,6 +545,7 @@ export type DeliveryRouteStop = {
   deliveryExceptionId?: string;
   returnReceived?: boolean;
   deliveryProofName?: string;
+  deliveryCheck?: { dispatched:number; short:number; value:number; claimIds:string[] };
   collectionStatus?: "Pending" | "Later" | "Collected";
   collectionMode?: PaymentMode;
   collectionAmount?: number;

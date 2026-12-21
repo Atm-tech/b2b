@@ -1800,7 +1800,10 @@ export function WarehouseOperationsViewV2({
 
 import {useChequeApproval} from '../stock-v2/ChequeApproval';
 import {ReceiptDifference,readCollection} from '../payments/ReceiptDifference';
+import {DeliveryCheck,rupees} from './DeliveryCheck';
+import type {State as DeliveryState} from '../stock-v2/types';
 export function DeliveryJobsView({
+  deliveryState,onDeliveryCheck,
   snapshot,
   currentUser,
   initialTab = "current",
@@ -1811,6 +1814,8 @@ export function DeliveryJobsView({
 }: {
   snapshot: AppSnapshot;
   currentUser: AppUser;
+  deliveryState?:DeliveryState;
+  onDeliveryCheck?:(body:unknown)=>Promise<DeliveryState>;
   initialTab?: "current" | "new";
   showInternalTabs?: boolean;
   onUploadProof: (file: File) => Promise<unknown>;
@@ -1829,7 +1834,7 @@ export function DeliveryJobsView({
     cashProofName?: string;
     lastActionAt?: string;
   }) => Promise<void>;
-  onCreatePayment: (body: { collection?:ReturnType<typeof readCollection>; side: "Sales"; linkedOrderId: string; amount: number; mode: PaymentMode; referenceNumber: string; proofName?: string; verificationStatus: "Submitted"; verificationNote?: string }) => Promise<void | boolean>;
+  onCreatePayment: (body: { deliveryTaskId?:string; collection?:ReturnType<typeof readCollection>; side: "Sales"; linkedOrderId: string; amount: number; mode: PaymentMode; referenceNumber: string; proofName?: string; verificationStatus: "Submitted"; verificationNote?: string }) => Promise<void | boolean>;
 }) {
  const {selectWorkflowInApp}=useOperationsClient();
   const cheque=useChequeApproval();
@@ -1868,7 +1873,7 @@ export function DeliveryJobsView({
   }
 
   function liveStopLabel(stop: DeliveryTask["routeStops"][number]) {
-    if (stop.orderId.startsWith("SO-") || stop.orderId.startsWith("SCART-")) {
+    if (stop.orderId.startsWith("SO-") || stop.orderId.startsWith("SO2-") || stop.orderId.startsWith("SCART-")) {
       const customer = customerById.get(stop.supplierId || "");
       return customer?.name || stop.supplierName;
     }
@@ -1877,7 +1882,7 @@ export function DeliveryJobsView({
   }
 
   function liveStopLocation(stop: DeliveryTask["routeStops"][number]) {
-    if (stop.orderId.startsWith("SO-") || stop.orderId.startsWith("SCART-")) {
+    if (stop.orderId.startsWith("SO-") || stop.orderId.startsWith("SO2-") || stop.orderId.startsWith("SCART-")) {
       const customer = customerById.get(stop.supplierId || "");
       return customer?.locationLabel || [customer?.deliveryAddress || customer?.address, customer?.deliveryCity || customer?.city].filter(Boolean).join(", ") || stop.locationLabel || liveStopLabel(stop);
     }
@@ -1890,14 +1895,14 @@ export function DeliveryJobsView({
   }
 
   function liveStopContact(stop: DeliveryTask["routeStops"][number]) {
-    if (stop.orderId.startsWith("SO-") || stop.orderId.startsWith("SCART-")) {
+    if (stop.orderId.startsWith("SO-") || stop.orderId.startsWith("SO2-") || stop.orderId.startsWith("SCART-")) {
       return customerById.get(stop.supplierId || "")?.mobileNumber || "Pending";
     }
     return supplierById.get(stop.supplierId || "")?.mobileNumber || "Pending";
   }
 
   function stopEntityLabel(stop: DeliveryTask["routeStops"][number]) {
-    return stop.orderId.startsWith("SO-") || stop.orderId.startsWith("SCART-") ? "Customer" : "Supplier";
+    return stop.orderId.startsWith("SO-") || stop.orderId.startsWith("SO2-") || stop.orderId.startsWith("SCART-") ? "Customer" : "Supplier";
   }
 
   function parseProductItems(summary: string) {
@@ -1925,7 +1930,7 @@ export function DeliveryJobsView({
 
   function taskDraft(task: DeliveryTask) {
     const saved=drafts[task.id];
-    if(saved&&!(task.id===task.consignmentId&&(saved.status!==task.status||saved.routeStops.length!==task.routeStops.length)))return {...saved,routeStops:saved.routeStops.map(stop=>{const live=task.routeStops.find(s=>s.orderId===stop.orderId);return (stop.deliveryExceptionId||live?.deliveryExceptionId)&&live?live:stop;})};
+    if(saved&&!(task.id===task.consignmentId&&(saved.status!==task.status||saved.routeStops.length!==task.routeStops.length)))return {...saved,routeStops:saved.routeStops.map(stop=>{const live=task.routeStops.find(s=>s.orderId===stop.orderId);return (stop.deliveryExceptionId||live?.deliveryExceptionId||live?.deliveryCheck&&(!stop.deliveryCheck||live.picked))&&live?live:stop;})};
     return {
       routeHint: task.routeHint || "",
       weightProofName: task.weightProofName || "",
@@ -1943,7 +1948,7 @@ export function DeliveryJobsView({
 
   function updateCollectionDraft(taskId: string, orderId: string, updates: Partial<ReturnType<typeof collectionDraft>>) {
     const key = `${taskId}:${orderId}`;
-    setCollectionDrafts((current) => ({ ...current, [key]: { ...collectionDraft(taskId, orderId, 0), ...current[key], ...updates } }));
+    setCollectionDrafts((current) => ({ ...current, [key]: { ...collectionDraft(taskId, orderId, sortedTasks.find(t=>t.id===taskId)?.routeStops.find(s=>s.orderId===orderId)?.amountToPay||0), ...current[key], ...updates } }));
   }
 
   function updateStopDraft(taskId: string, task: DeliveryTask, orderId: string, updates: Partial<DeliveryTask["routeStops"][number]>) {
@@ -2019,6 +2024,8 @@ export function DeliveryJobsView({
   const newAssignments = sortedTasks.filter((task) => taskDraft(task).status === "Planned");
   function renderTask(task: DeliveryTask, compact = false) {
     const draft = taskDraft(task);
+    const simple=task.side==='Sales'&&task.id===task.consignmentId&&!!deliveryState&&!!onDeliveryCheck;
+    const so=(id:string)=>deliveryState?.orders.find(o=>o.id===id)?.orderNumber || (id.startsWith('SO2-')?'SO '+id.slice(4,12):id);
     const weightUrl = draft.weightProofName ? `${API_BASE}/uploads/delivery-proofs/${draft.weightProofName}` : "";
     const cashUrl = draft.cashProofName ? `${API_BASE}/uploads/delivery-proofs/${draft.cashProofName}` : "";
     const routeMapUrl = mapsDirectionsUrl([...(draft.routeStops || []).map((stop) => liveStopLocation(stop)), task.to]);
@@ -2040,7 +2047,7 @@ export function DeliveryJobsView({
       setDrafts((current) => ({ ...current, [itemCheckKey]: values as unknown as { routeHint: string; weightProofName: string; cashProofName: string; cashHandoverMarked: boolean; status: DeliveryTask["status"]; routeStops: DeliveryTask["routeStops"] } }));
     }
 
-    return <article className={`list-card payment-update-card ${isDeliveryTaskPending(task)?pendingAge(taskSince(task),now).className:""}`} key={task.id}>
+    return <article className={`list-card payment-update-card ${simple?'delivery-job':''} ${isDeliveryTaskPending(task)?pendingAge(taskSince(task),now).className:""}`} key={task.id}>
       {isDeliveryTaskPending(task)?<PendingAge since={taskSince(task)} now={now}/>:null}
       <div className="payment-update-head">
         <div>
@@ -2049,6 +2056,13 @@ export function DeliveryJobsView({
         </div>
         <span className="status-pill status-pending">{taskProgressStatus(task, draft)}</span>
       </div>
+      {simple?<details>
+        <summary>{completedStops.length} of {draft.routeStops.length} stops done &middot; View route</summary>
+        {draft.routeStops.map(stop=><div className="delivery-line" key={stop.orderId}>
+          <div><strong>{liveStopLabel(stop)}</strong><p>{so(stop.orderId)} &middot; {stop.picked?(stop.deliveryCheck&&!stop.delivered?'All missing':'Done'):stop===nextStop?'Current':'Pending'}</p></div>
+          {!stop.picked&&stop!==nextStop&&!nextStop?.reached&&<button type="button" className="ghost-button" onClick={()=>moveStopToFront(task.id,task,stop.orderId)}>Visit first</button>}
+        </div>)}
+      </details>:<>
       <div className="payment-meta-grid">
         <div><span className="small-label">Stops</span><strong>{draft.routeStops.length}</strong></div>
         <div><span className="small-label">Total qty</span><strong>{totalQty}</strong></div>
@@ -2065,6 +2079,7 @@ export function DeliveryJobsView({
           </div>
         </article>)}
       </div> : null}
+      </>}
       {compact ? <div className="payment-card-actions top-gap">
         <button className="primary-button" type="button" onClick={async () => {
           await onUpdateTask(task.id, {
@@ -2124,6 +2139,13 @@ export function DeliveryJobsView({
         </article> : null}
         {task.id===task.consignmentId&&draft.status==='Picked'&&warehouseReached&&<p>Waiting for warehouse handover.</p>}
         {warehouseReached && (task.id!==task.consignmentId||draft.status==='Handed Over') && !allPicked && nextStop && !nextStop.reached ? <article className="list-card top-gap">
+          {simple?<div>
+            <span className="small-label">Next customer &middot; {so(nextStop.orderId)}</span>
+            <h2>{liveStopLabel(nextStop)}</h2>
+            <p>{liveStopLocation(nextStop)}</p>
+            {liveStopContact(nextStop)!=='Pending'&&<a href={'tel:'+liveStopContact(nextStop)}>Call {liveStopContact(nextStop)}</a>}
+            <p>{stopProducts(nextStop.productSummary)}</p>
+          </div>:<>
           <strong>{task.side === "Sales" ? "Select customer stop" : "Select vendor to visit"}</strong>
           <div className="stack-list top-gap">
             {draft.routeStops.filter((stop) => !stop.picked).map((stop, index) => <article className="list-card" key={`${task.id}-route-${stop.orderId}`}>
@@ -2141,14 +2163,23 @@ export function DeliveryJobsView({
               {stop.orderId !== nextStop?.orderId ? <div className="payment-card-actions top-gap"><button className="ghost-button" type="button" onClick={() => moveStopToFront(task.id, task, stop.orderId)}>{task.side === "Sales" ? "Choose this customer first" : "Choose this vendor first"}</button></div> : null}
             </article>)}
           </div>
+          </>}
           {!currentStopStarted ? <div className="payment-card-actions top-gap">
             <button className="primary-button" type="button" onClick={() => setStartedStops((current) => ({ ...current, [startKey]: true }))}>Start</button>
           </div> : <div className="payment-card-actions top-gap">
             {progressMapUrl ? <a className="primary-button" href={progressMapUrl} target="_blank" rel="noreferrer">Open map</a> : null}
-            <button className="ghost-button" type="button" disabled={!canMarkStop(nextStop)} onClick={() => updateStopDraft(task.id, task, nextStop.orderId, { reached: true })}>Reached</button>
+            <button className="ghost-button" type="button" disabled={!canMarkStop(nextStop)} onClick={() => updateStopDraft(task.id, task, nextStop.orderId, { reached: true })}>{simple?'Reached customer':'Reached'}</button>
+            {simple&&!canMarkStop(nextStop)&&<p>Move closer to the customer to confirm arrival.</p>}
           </div>}
         </article> : null}
-        {!allPicked && nextStop && nextStop.reached && !nextStop.checked ? <article className="list-card top-gap">
+        {!allPicked && nextStop && nextStop.reached && !nextStop.checked ? (simple&&draft.status==='Handed Over'&&!nextStop.deliveryExceptionId?
+          <DeliveryCheck key={itemCheckKey} state={deliveryState} taskId={task.id} orderId={nextStop.orderId} customer={liveStopLabel(nextStop)}
+            due={nextStop.paymentRequired?nextStop.amountToPay:0} upload={onUploadProof} confirm={async body=>{
+              const result=await onDeliveryCheck(body);
+              const saved=result.deliveryTasks?.find(t=>t.id===task.id)?.routeStops.find(stop=>stop.orderId===nextStop.orderId);
+              if(!saved?.deliveryCheck)throw Error('Refresh to check delivery status.');
+              updateStopDraft(task.id,task,nextStop.orderId,saved);
+            }}/> : <article className="list-card top-gap">
           <strong>{liveStopLabel(nextStop)}</strong>
           <p>{stopEntityLabel(nextStop)} stop {nextStop.orderId}. Select each product after checking it.</p>
           <div className="stack-list top-gap">
@@ -2163,7 +2194,7 @@ export function DeliveryJobsView({
           <div className="payment-card-actions top-gap">
             <button className="primary-button" type="button" disabled={itemChecks.length > 0 && checkedItems.some((value) => !value)} onClick={() => updateStopDraft(task.id, task, nextStop.orderId, { checked: true })}>Checked</button>
           </div>
-        </article> : null}
+        </article>) : null}
         {!allPicked && task.side !== "Sales" && nextStop && nextStop.checked && nextStop.paymentRequired && nextStop.paymentMode === "Cash" && !nextStop.paid ? <article className="list-card top-gap">
           <strong>Cash payment</strong>
           <p>{liveStopLabel(nextStop)} | {nextStop.orderId}</p>
@@ -2222,15 +2253,18 @@ export function DeliveryJobsView({
         {!allPicked && task.side === "Sales" && nextStop && !nextStop.deliveryExceptionId && nextStop.delivered && nextStop.collectionStatus !== "Collected" && nextStop.collectionStatus !== "Later" ? (() => {
           const customer = customerById.get(nextStop.supplierId || "");
           const due=cheque.enabled?snapshot.ledgerEntries.find(l=>l.side==='Sales'&&l.linkedOrderId===nextStop.orderId)?.pendingAmount:undefined;
-          const expectedAmount = Math.max(0, due || nextStop.amountToPay || 0);
+          const expectedAmount = nextStop.deliveryCheck ? nextStop.amountToPay : Math.max(0, due || nextStop.amountToPay || 0);
           const draftCollection = collectionDraft(task.id, nextStop.orderId, expectedAmount);
           const cashTotal = Object.entries(draftCollection.denominations).reduce((sum, [denomination, count]) => sum + (Number(denomination === "coins" ? 1 : denomination) * Number(count || 0)), 0);
           const amount = draftCollection.mode === "Cash" ? cashTotal : Number(draftCollection.amount || 0);
           const tolerance = customer?.collectionTolerance ?? 5;
           const canFinish = !cheque.blocked(nextStop.orderId,draftCollection.mode,draftCollection.reference)&&amount > 0 && amount<=expectedAmount && (customer?.allowPartialCollection || Math.abs(amount - expectedAmount) <= tolerance);
           return <article className="list-card top-gap" style={{display:"grid",gridTemplateColumns:"minmax(0, 1fr)",gap:12}}>
-            <strong>Collection - {nextStop.supplierName}</strong>
-            <p>Due {expectedAmount.toFixed(2)}. Select collection now or, only for allowed retailers, collection later.</p>
+            <strong>{nextStop.deliveryCheck?'3. Collect payment':'Collection'} &middot; {nextStop.supplierName}</strong>
+            <div className="delivery-total">
+              {nextStop.deliveryCheck&&<span>{nextStop.deliveryCheck.dispatched-nextStop.deliveryCheck.short} delivered / {nextStop.deliveryCheck.short} short</span>}
+              <strong>Collect {rupees(expectedAmount)}</strong>
+            </div>
             <div className="payment-card-actions top-gap">
               {customer?.allowLaterCollection ? <button className="ghost-button" type="button" onClick={() => updateStopDraft(task.id, task, nextStop.orderId, { collectionStatus: "Later", picked: true })}>Collect later</button> : null}
               <span className="small-label">{customer?.allowPartialCollection ? "Partial collection allowed" : `Full collection required (tolerance ${tolerance.toFixed(2)})`}</span>
@@ -2246,12 +2280,12 @@ export function DeliveryJobsView({
             <form key={nextStop.orderId} onSubmit={async event=>{
               event.preventDefault();
               if(!canFinish)return;
-              const savedPayment=await onCreatePayment({ collection:cheque.enabled&&amount<expectedAmount?readCollection(event.currentTarget):undefined,side: "Sales", linkedOrderId: nextStop.orderId, amount, mode: draftCollection.mode, referenceNumber: draftCollection.reference.trim() || `${draftCollection.mode}-${nextStop.orderId}-${crypto.randomUUID()}`, proofName: draftCollection.proofName || undefined, verificationStatus: "Submitted", verificationNote: `Collected by delivery agent from ${nextStop.supplierName}.` });
+              const savedPayment=await onCreatePayment({ deliveryTaskId:nextStop.deliveryCheck?task.id:undefined, collection:cheque.enabled&&amount<expectedAmount?readCollection(event.currentTarget):undefined,side: "Sales", linkedOrderId: nextStop.orderId, amount, mode: draftCollection.mode, referenceNumber: draftCollection.reference.trim() || `${draftCollection.mode}-${nextStop.orderId}-${crypto.randomUUID()}`, proofName: draftCollection.proofName || undefined, verificationStatus: "Submitted", verificationNote: `Collected by delivery agent from ${nextStop.supplierName}.` });
               if(savedPayment===false)return;
               updateStopDraft(task.id, task, nextStop.orderId, { collectionStatus: "Collected", collectionMode: draftCollection.mode, collectionAmount: amount, collectionReference: draftCollection.reference.trim(), collectionProofName: draftCollection.proofName, cashDenominations: Object.fromEntries(Object.entries(draftCollection.denominations).map(([key, value]) => [key, Number(value || 0)])), paid: true, picked: true });
             }}>
-              {cheque.enabled&&<ReceiptDifference snapshot={snapshot} orderId={nextStop.orderId} amount={String(amount)} due={expectedAmount}/>}
-              <button className="primary-button top-gap" type="submit" disabled={!canFinish}>Save collection and next delivery</button>
+              {cheque.enabled&&<ReceiptDifference allowShortSupply={!nextStop.deliveryCheck} snapshot={snapshot} orderId={nextStop.orderId} amount={String(amount)} due={expectedAmount}/>}
+              <button className="primary-button top-gap" type="submit" disabled={!canFinish}>{nextStop.deliveryCheck?'Save & next customer':'Save collection and next delivery'}</button>
             </form>
           </article>;
         })() : null}
@@ -2267,15 +2301,20 @@ export function DeliveryJobsView({
           </div>
         </article> : null}
         {allPicked ? <article className="list-card top-gap">
-          <strong>Vehicle summary</strong>
-          <p>{task.side === "Sales" ? "All delivery stops are completed. Finish the trip to mark the customer handover done." : "All vendor pickups completed."}</p>
+          <strong>{simple?'All stops checked':'Vehicle summary'}</strong>
+          {simple&&<div className="delivery-total">{completedStops.map(stop=><div key={stop.orderId}>
+            <strong>{liveStopLabel(stop)}</strong>
+            <p>{stop.deliveryCheck? (stop.deliveryCheck.dispatched-stop.deliveryCheck.short)+' delivered / '+stop.deliveryCheck.short+' short':stop.delivered?'Delivered':'Done'}
+              {stop.collectionStatus==='Collected'?' / Collected '+rupees(stop.collectionAmount||0):stop.collectionStatus==='Later'?' / Collect later':''}</p>
+          </div>)}</div>}
+          {!simple&&<><p>{task.side === "Sales" ? "All delivery stops are completed. Finish the trip to mark the customer handover done." : "All vendor pickups completed."}</p>
           <div className="payment-meta-grid">
             <div><span className="small-label">Stops</span><strong>{completedStops.length}</strong></div>
             <div><span className="small-label">Total qty</span><strong>{totalQty}</strong></div>
-          </div>
+          </div></>}
           <div className="payment-card-actions top-gap">
-            {progressMapUrl ? <a className="primary-button" href={progressMapUrl} target="_blank" rel="noreferrer">{task.side === "Sales" ? "Open route map" : "Return to warehouse"}</a> : null}
-            {task.side === "Sales" ? <button className="ghost-button" type="button" onClick={async () => {
+            {!simple&&progressMapUrl ? <a className="primary-button" href={progressMapUrl} target="_blank" rel="noreferrer">{task.side === "Sales" ? "Open route map" : "Return to warehouse"}</a> : null}
+            {task.side === "Sales" ? <button className={simple?"primary-button":"ghost-button"} type="button" onClick={async () => {
               await onUpdateTask(task.id, {
                 linkedOrderIds: task.linkedOrderIds,
                 assignedTo: task.assignedTo,
@@ -2305,7 +2344,7 @@ export function DeliveryJobsView({
                 });
                 return nextState;
               });
-            }}>Mark customer handover done</button> : draft.status !== "Handed Over" ? <button className="ghost-button" type="button" onClick={async () => {
+            }}>{simple?'Finish trip':'Mark customer handover done'}</button> : draft.status !== "Handed Over" ? <button className="ghost-button" type="button" onClick={async () => {
               await onUpdateTask(task.id, {
                 linkedOrderIds: task.linkedOrderIds,
                 assignedTo: task.assignedTo,
@@ -2338,13 +2377,13 @@ export function DeliveryJobsView({
             }}>Submit to warehouse</button> : null}
           </div>
         </article> : null}
-        {completedStops.length > 0 ? <div className="stack-list top-gap">
+        {!simple && completedStops.length > 0 ? <div className="stack-list top-gap">
           {completedStops.map((stop) => <article className="list-card" key={`${task.id}-${stop.orderId}-done`}>
             <strong>{liveStopLabel(stop)}</strong>
             <p>{stop.orderId} | {stopProducts(stop.productSummary)}</p>
           </article>)}
         </div> : null}
-        {routeMapUrl || weightUrl || cashUrl ? <div className="payment-card-actions wide-field top-gap">
+        {!simple && routeMapUrl || weightUrl || cashUrl ? <div className="payment-card-actions wide-field top-gap">
           {routeMapUrl ? <a className="ghost-button" href={routeMapUrl} target="_blank" rel="noreferrer">Open route map</a> : null}
           {weightUrl ? <a className="ghost-button" href={weightUrl} target="_blank" rel="noreferrer">Weight proof</a> : null}
           {cashUrl ? <a className="ghost-button" href={cashUrl} target="_blank" rel="noreferrer">Cash proof</a> : null}
@@ -2368,7 +2407,7 @@ export function DeliveryJobsView({
         </div>
         <div className="stack-list payment-update-list">
           {deliveryTab === "current"
-            ? (currentAssignments.length > 0 ? <PaginatedList key="active" items={currentAssignments} getKey={task=>task.id} renderItem={task=><WorkflowItem workPage onOpenWork={()=>setOpenedDeliveryTask(task.id)} kind="delivery-dco" id={task.id} label={task.to}><details className="operations-job" open={scannedIds.has(task.id)||openedDeliveryTask===task.id||undefined}><summary><div><strong>{task.id}</strong><small>{task.routeStops.find(stop=>!stop.delivered)?.supplierName||task.to}</small></div><PendingAge since={taskSince(task)} now={now}/><span>{taskDraft(task).status} / Open job</span></summary>{renderTask(task)}</details></WorkflowItem>}/> : <div className="empty-card">No current active delivery. Start from New Assignment.</div>)
+            ? (currentAssignments.length > 0 ? <PaginatedList key="active" items={currentAssignments} getKey={task=>task.id} renderItem={task=><WorkflowItem workPage onOpenWork={()=>setOpenedDeliveryTask(task.id)} kind="delivery-dco" id={task.id} label={task.to}><details className="operations-job" open={scannedIds.has(task.id)||openedDeliveryTask===task.id||undefined}><summary><div><strong>{task.id.startsWith('DCO2-')?'Bundle '+task.id.slice(5,13).toUpperCase():task.id}</strong><small>{taskDraft(task).routeStops.find(stop=>!stop.picked)?.supplierName||task.to}</small></div><PendingAge since={taskSince(task)} now={now}/><span>{taskDraft(task).status} / Open job</span></summary>{renderTask(task)}</details></WorkflowItem>}/> : <div className="empty-card">No current active delivery. Start from New Assignment.</div>)
             : (newAssignments.length === 0 ? <div className="empty-card">No new assignments.</div> : <PaginatedList key="new" items={newAssignments} getKey={task=>task.id} renderItem={task=><WorkflowItem workPage onOpenWork={()=>setOpenedDeliveryTask(task.id)} kind="delivery-dco" id={task.id} label={task.to}>{renderTask(task,true)}</WorkflowItem>}/>)}
         </div>
       </Panel>

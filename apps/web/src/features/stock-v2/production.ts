@@ -23,6 +23,7 @@ export function productionAttention(s:State,user:AppUser,modules:string[],users:
  };
  const pending=(side:'Sales'|'Purchase')=>s.orders.filter(o=>o.side===side&&o.lines.some(l=>l.fulfilled+l.cancelled<l.quantity)).length;
  const requests=s.stockRequests||[];
+ if(manager)add('Stock Approvals','Short supply awaiting SM approval',(s.shortages||[]).filter(c=>c.status==='Reported').length);
  if(manager)add('Stock Approvals','Awaiting SM approval',requests.filter(r=>r.status==='Pending').length);
  add('Stock Approvals','Approved carts to book',new Set(requests.filter(r=>r.createdBy===user.id&&r.status==='Approved').map(r=>r.cartId)).size);
  if(roles.has('Purchaser'))add('Demand','Products short',productionDemand(s).length);

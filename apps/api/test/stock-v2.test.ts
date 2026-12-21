@@ -76,7 +76,7 @@ test('stock changes require the updated shortage rather than reusing a stale app
 test('New API enforces authentication, role, warehouse, ownership and revision checks',async()=>{
  let state=fixture(),revision=0;const identities:any={admin:{id:7,role:'Admin',roles:['Admin']},seller:{id:8,role:'Sales',roles:['Sales'],warehouseIds:['W']},outsider:{id:9,role:'Sales',roles:['Sales'],warehouseIds:['X']},sm:{id:10,username:'sm',role:'Sales',roles:['Sales'],warehouseIds:['W']}};
  const pushes:any[]=[];let committed=false;
- const db={query:async(sql:string,p:any[]=[])=>{if(sql.includes('SELECT id,full_name FROM users'))return {rows:[{id:'8',full_name:'Sales Test'}]};if(sql.includes("lower(username)='sm'"))return {rows:[identities.sm,identities.outsider]};if(sql.includes('SELECT state,revision'))return {rows:[{state,revision}]};if(sql.startsWith('UPDATE stock_v2_workspaces')){state=JSON.parse(p[1]);revision++;}return {rows:[]};}};
+ const db={query:async(sql:string,p:any[]=[])=>{if(sql.includes('SELECT id,full_name FROM users'))return {rows:[{id:'8',full_name:'Sales Test'}]};if(sql.includes("lower(username)='sm'"))return {rows:[identities.sm,identities.outsider]};if(sql.includes('SELECT warehouse_id,state FROM stock_v2_workspaces'))return {rows:[{warehouse_id:'W',state}]};if(sql.includes('SELECT state,revision'))return {rows:[{state,revision}]};if(sql.startsWith('UPDATE stock_v2_workspaces')){state=JSON.parse(p[1]);revision++;}return {rows:[]};}};
  const app=express();app.use(express.json());app.use('/stock-v2',createStockV2Router({getUser:async t=>identities[t]||null,transaction:async run=>{committed=false;const result=await run(db);committed=true;return result;},push:async(...args)=>{pushes.push({args,committed})}}));const server=app.listen(0,'127.0.0.1');await new Promise<void>(r=>server.once('listening',r));const base=`http://127.0.0.1:${(server.address() as any).port}/stock-v2`;
  const call=(token:string,path:string,payload?:any)=>fetch(base+path,{method:payload?'POST':'GET',headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:payload?JSON.stringify(payload):undefined});
  try{assert.equal((await call('','/W')).status,401);assert.equal((await call('outsider','/W')).status,403);assert.equal((await call('seller','/W/opening',{revision:0,payload:{}})).status,403);assert.equal((await call('admin','/W/order',{revision:99,payload:{}})).status,409);
@@ -103,6 +103,27 @@ test('New API enforces authentication, role, warehouse, ownership and revision c
  assert.equal((await call('seller','/W/stock-request',{revision:5,payload:reminder})).status,409);
  assert.equal(pushes.length,1);
  const denied=await call('seller','/request-summary');assert.equal(denied.status,403);
+ // New and previously reported shortages share the SM inbox and use the same verification record.
+ state=order(fixture());
+ const o=state.orders[0];
+ state=post(state,'dispatch',{orderId:o.id,reference:'DOOR',lines:[{lineId:o.lines[0].id,quantity:10}]});
+ const movementId=state.movements.find(m=>m.kind==='Dispatch')!.id;
+ const report={movementId,quantity:3,reason:'Short supply'};
+ assert.equal((await call('admin','/W/shortage',{revision,payload:report})).status,200);
+ assert.equal(pushes.length,2);
+ assert.equal(pushes[1].committed,true);
+ assert.deepEqual(pushes[1].args.slice(0,2),[10,'Short supply approval']);
+ assert.equal(pushes[1].args[3],'/?stockRequests=1');
+ const summary=async()=>await (await call('sm','/request-summary')).json() as any;
+ assert.equal((await summary()).warehouses[0].shortages,1);
+ const decision={claimId:state.shortages[0].id,decision:'Approved',note:'Confirmed missing'};
+ assert.equal((await call('seller','/W/shortage',{revision,payload:decision})).status,409);
+ assert.equal((await call('sm','/W/shortage',{revision,payload:decision})).status,200);
+ assert.equal(state.shortages[0].decidedBy,10);
+ assert.equal((await summary()).pending,0);
+ assert.equal((await call('sm','/W/shortage',{revision,payload:decision})).status,409);
+ assert.equal(pushes.length,2);
+
 
  }finally{server.close();}
 });

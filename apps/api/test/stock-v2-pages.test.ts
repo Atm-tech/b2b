@@ -210,3 +210,53 @@ test('pre-bill cheque uses dispatched value only and rejection blocks payment',(
  const fresh=booked();
  assert.throws(()=>applyStockV2Page(fresh,'cheque-request',{orderId:fresh.orders[0].id},seller),/dispatched/);
 });
+
+function deliveryFixture(timing='At Delivery'){
+ let s=fixture();
+ s=applyStockV2Page(s,'order',{side:'Sales',party:'Test',details:{deliveryMode:'Delivery',cashTiming:timing},lines:[{variantId:s.variants[0].id,quantity:4,rate:80,gstRate:0}]},seller);
+ const orderId=s.orders[0].id,warehouseId='W';
+ s=applyStockV2Page(s,'docket-create',{orderIds:[orderId],warehouseId},warehouse);
+ s=applyStockV2Page(s,'consignment',{warehouseId,docketIds:s.dockets!.map(d=>d.id)},warehouse);
+ const action={warehouseId,consignmentId:s.consignments![0].id,assignedTo:'rahul'};
+ s=applyStockV2Page(s,'bundle-tag',action,warehouse);
+ s=applyStockV2Page(s,'bundle-handover',action,warehouse);
+ const agent={...seller,username:'rahul',role:'Delivery',roles:['Delivery']};
+ const movementId=s.movements.find(m=>m.kind==='Dispatch')!.id;
+ const check={orderId,taskId:action.consignmentId,proof:'door.jpg',items:[{movementId,dispatched:4,short:3}],collect:80};
+ return {s,agent,check};
+}
+test('doorstep shortage adjusts collection before billing, with a single credit after approval',()=>{
+ let {s,agent,check}=deliveryFixture();
+ assert.throws(()=>applyStockV2Page(s,'delivery-check',check,seller),/active bundle/);
+ for(const invalid of [{proof:''},{items:[]},{collect:320},{items:[{...check.items[0],short:5}]}])
+   assert.throws(()=>applyStockV2Page(s,'delivery-check',{...check,...invalid},agent));
+ assert.equal(s.shortages?.length||0,0);
+ s=applyStockV2Page(s,'delivery-check',check,agent);
+ const stop=s.deliveryTasks![0].routeStops[0];
+ assert.equal(stop.amountToPay,80);
+ assert.equal(stop.picked,false);
+ assert.equal(stop.deliveryCheck?.value,240);
+ assert.equal(s.shortages![0].quantity,3);
+ assert.throws(()=>applyStockV2Page(s,'delivery-check',check,agent));
+ const receipt={orderId:check.orderId,deliveryTaskId:check.taskId,amount:80,mode:'UPI',kind:'Payment',reference:'TEST-80',status:'Submitted'};
+ assert.throws(()=>applyStockV2Page(s,'payment',{...receipt,amount:320},agent));
+ s=applyStockV2Page(s,'payment',receipt,agent);
+ assert.equal(s.deliveryTasks![0].routeStops[0].collectionStatus,'Collected');
+ s=applyStockV2(s,'bill',{orderId:check.orderId,reference:'INV',movementIds:[check.items[0].movementId]},1);
+ s=applyStockV2Page(s,'payment-review',{paymentId:s.payments[0].id,status:'Verified',reviewNote:'OK'},warehouse);
+ assert.equal(orderLedger(s,s.orders[0]).due,240);
+ s=applyStockV2(s,'shortage',{claimId:s.shortages![0].id,decision:'Approved',note:'OK'},1);
+ assert.equal(orderLedger(s,s.orders[0]).due,0);
+ assert.equal(stockOnHand(s,s.variants[0].id),96);
+});
+test('normal, missing and later delivery stops only open collection when due',()=>{
+ for(const [timing,short,collect] of [['At Delivery',0,320],['At Delivery',4,0],['Later',1,0]] as const){
+   const {s,check,agent}=deliveryFixture(timing);
+   const result=applyStockV2Page(s,'delivery-check',{...check,collect,items:[{...check.items[0],short}]},agent);
+   const stop=result.deliveryTasks![0].routeStops[0];
+   assert.equal(stop.picked,!collect);
+   assert.equal(stop.delivered,short!==4);
+   assert.equal(stop.paymentRequired,!!collect);
+   assert.equal(result.payments.length,0);
+ }
+});

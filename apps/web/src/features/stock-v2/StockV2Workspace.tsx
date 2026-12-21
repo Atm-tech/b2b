@@ -47,7 +47,8 @@ export function StockV2Workspace({cartActions,cartResumes,backControl,accountCon
   const priority=(r:typeof a)=>r.status!=='Pending'?0:r.urgentAt?2:1;
   return priority(b)-priority(a)||(b.urgentAt||b.createdAt||'').localeCompare(a.urgentAt||a.createdAt||'');
  });
- const pendingRequests=approvalRows.filter(r=>r.status==='Pending');
+ const pendingShortages=manager?(s?.shortages||[]).filter(c=>c.status==='Reported'):[];
+ const approvalCount=approvalRows.filter(r=>r.status==='Pending').length+pendingShortages.length;
  const roles=[user.role,...user.roles||[]];const can=(m:string)=>(permitted[m]||[]).some(r=>roles.includes(r as any));
  const navigation=stockNavigation(user,getVisibleViewsForMode(user,preferredSimpleMode(user)));
  const modules=navigation.entries.map(entry=>entry.module),dock=navigation.dock;
@@ -137,7 +138,7 @@ export function StockV2Workspace({cartActions,cartResumes,backControl,accountCon
   <div className="app-topbar-copy"><small>B CONNECT</small><strong title={label(editor.module)}>{label(editor.module)}</strong></div>
   {(editor.module!=='Dispatch'||editor.action==='stock-tools')&&<HeaderBillScanner module={editor.module}/>}
   <details className="production-modules"><summary aria-label="Modules"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">{[1,11].flatMap(x=>[1,11].map(y=><rect key={x+'-'+y} x={x} y={y} width="6" height="6" rx="1"/>))}</svg><span>Modules</span></summary>
-   <nav aria-label="New version modules">{modules.map(m=><button type="button" key={m} disabled={busy} aria-current={m===editor.module?'page':undefined} onClick={event=>{open(m);event.currentTarget.closest('details')?.removeAttribute('open');}}>{label(m)}{m==='Stock Approvals'&&pendingRequests.length?` (${pendingRequests.length})`:''}</button>)}</nav>
+   <nav aria-label="New version modules">{modules.map(m=><button type="button" key={m} disabled={busy} aria-current={m===editor.module?'page':undefined} onClick={event=>{open(m);event.currentTarget.closest('details')?.removeAttribute('open');}}>{label(m)}{m==='Stock Approvals'&&approvalCount?` (${approvalCount})`:''}</button>)}</nav>
   </details>
   {accountControl}
   <div className="production-location">
@@ -194,6 +195,36 @@ export function StockV2Workspace({cartActions,cartResumes,backControl,accountCon
  })):<p>No approved shortages to buy.</p>}
  <button type="button" className="primary-button" onClick={()=>open('Purchases')}>Open Purchase</button>
  </>}
+ {approvalModule&&s&&pendingShortages.length>0&&<section className="panel" aria-label="Short supply approvals">
+  <h2>Short supply ({pendingShortages.length})</h2>
+  {pendingShortages.map(claim=>{
+    const order=s.orders.find(o=>o.id===claim.orderId);
+    const movement=s.movements.find(m=>m.id===claim.movementId);
+    const product=s.variants.find(v=>v.id===movement?.variantId);
+    const credit=movement?claim.quantity*movement.rate*(1+(movement.gstRate||0)/100):0;
+    const reporter=sharedSnapshot?.users.find(person=>Number(person.id)===claim.createdBy);
+    return <form key={claim.id} className="delivery-check" style={{paddingBlock:16,borderBottom:'1px solid #cee2df'}} onSubmit={e=>{
+      e.preventDefault();
+      const decision=(e.nativeEvent as SubmitEvent).submitter?.getAttribute('value');
+      if(!decision||busy)return;
+      const note=String(new FormData(e.currentTarget).get('note')||'').trim();
+      void post('shortage',{claimId:claim.id,decision,note:note||'SM '+decision.toLowerCase()+' short supply'});
+    }}>
+      <strong>{order?.party} &middot; {order?.orderNumber||claim.orderId.slice(0,12)}</strong>
+      <div>{product?.name||'Product unavailable'} &middot; MRP {product?.mrp}</div>
+      <div className="delivery-total">
+        <span>{movement&&Math.abs(movement.quantity)} dispatched / {claim.quantity} short</span>
+        <strong>Credit on approval {credit.toLocaleString('en-IN',{style:'currency',currency:'INR'})}</strong>
+      </div>
+      <small>{reporter&&reporter.fullName+' - '}{claim.reason.split(' / DCO2-')[0]}</small>
+      <label>Review note (optional)<input name="note" maxLength={250}/></label>
+      <div className="payment-card-actions">
+        <button type="submit" value="Approved" className="primary-button" disabled={busy||!movement}>Approve shortage</button>
+        <button type="submit" value="Rejected" className="ghost-button" disabled={busy}>Reject</button>
+      </div>
+    </form>;
+  })}
+ </section>}
  {approvalModule&&<StockApprovals key={warehouse} manager={manager} busy={busy} article={variantLabel}
    rows={approvalRows.map(r=>({...r,salesmanName:r.salesmanName||sharedSnapshot?.users.find(person=>Number(person.id)===Number(r.createdBy))?.fullName||'Name unavailable'}))}
    decide={async(requestIds,decision,note)=>{
