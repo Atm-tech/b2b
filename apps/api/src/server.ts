@@ -1,5 +1,5 @@
 import {matchSicOrders,readGenesisSalesInvoice,readGenesisTransferOut,type SicLine} from './genesis-sic.js';
-import {canUseBulkProcess,isSalesTeamManager} from '@aapoorti-b2b/domain';
+import {canUseBulkProcess,isManagedSalesAccount,isSalesTeamManager} from '@aapoorti-b2b/domain';
 import { bulkClosePurchaseOrders } from "./db.js";
 import {createWarehousePickingRouter} from './warehouse-picking.js';
 import {sendPushToUser} from './push-notifications.js';
@@ -597,14 +597,14 @@ app.post("/counterparties", async (req, res) => wrap(res, async () => {
 }));
 
 app.get("/counterparties/:id/invoice", async (req, res) => wrap(res, async () => {
-  await getCurrentUser(req);
+  const actor = await getCurrentUser(req);
   res.set("Cache-Control", "no-store");
   const result = await executeDatabaseQuery(
     `SELECT id, type, name, gst_number AS "gstNumber", contact_person AS "contactPerson",
             mobile_number AS "mobileNumber", address, city,
             delivery_address AS "deliveryAddress", delivery_city AS "deliveryCity"
-       FROM counterparties WHERE id = $1 AND channel_scope <> 'WhatsApp'`,
-    [req.params.id]
+       FROM counterparties WHERE id = $1 AND channel_scope <> 'WhatsApp' AND (NOT $2::boolean OR type = 'Shop')`,
+    [req.params.id, isManagedSalesAccount(actor)]
   );
   if (!result.rows.length) throw new Error("Invoice party unavailable. Check the linked party.");
   return result.rows[0];
