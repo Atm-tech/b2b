@@ -283,7 +283,7 @@ body:not(.ana-session) .stock-v2 .content-shell .v2-shared-pages button[class="g
 .dispatch-desk .dispatch-pick{padding:8px 13px;background:#e1f3ef;color:#07665c;font-size:15px;font-weight:700;border-radius:9px;white-space:nowrap}
 .dispatch-desk .dispatch-check{flex:none;display:grid;place-items:center;width:23px;height:23px;border-radius:6px;border:1.5px solid #8ba8a7;font-weight:800}
 .dispatch-desk [aria-pressed=true] .dispatch-check{background:#066e68;border-color:#066e68;color:#fff}
-.dispatch-desk .dispatch-selection{position:sticky;top:8px;z-index:2;background:#def4ed;color:#094f49}
+.dispatch-desk .dispatch-selection{position:sticky;top:calc(var(--dispatch-offset) + var(--dispatch-tabs-height));z-index:2;background:#def4ed;color:#094f49}
 .dispatch-desk button.dispatch-reset{background:none;color:#066e68;min-height:36px;font-size:14px;font-weight:700;padding:0 10px}
 .dispatch-desk .dispatch-empty{padding:22px 12px 32px;text-align:center;color:#536a72}
 .dispatch-desk .dispatch-bundles,.dispatch-desk .dispatch-bundle{display:grid;gap:12px}
@@ -302,3 +302,13 @@ body:not(.ana-session) .stock-v2 .content-shell .v2-shared-pages button[class="g
  .dispatch-desk .dispatch-pick{padding:7px 10px}
  .dispatch-desk .dispatch-selection{font-size:14px}
 }
+
+.dispatch-desk{scroll-margin-top:var(--dispatch-offset,0px)}
+.dispatch-desk .dispatch-tabs{position:sticky;top:var(--dispatch-offset,0px);z-index:4;align-self:start}
+.dispatch-desk :is(.dispatch-list,.dispatch-bundle){scroll-margin-top:calc(var(--dispatch-offset) + var(--dispatch-tabs-height) + 6px)}
+.dispatch-desk .dispatch-pages{display:flex;align-items:center;justify-content:center;gap:clamp(3px,1.5cqw,10px);padding:9px 4px;border-top:1px solid #deebeb}
+.dispatch-desk .dispatch-pages button{display:grid;place-items:center;min-width:0;width:clamp(33px,12cqw,44px);height:42px;padding:0;border:1px solid #bfdbd9;background:#f0f8f7;color:#066e68;border-radius:10px;font:600 23px/1 system-ui;box-shadow:none;cursor:pointer}
+.dispatch-desk .dispatch-pages button:disabled{opacity:.4;cursor:default}
+.dispatch-desk .dispatch-pages button:enabled:hover{background:#066e68;color:white}
+.dispatch-desk .dispatch-pages label{display:flex;align-items:center;gap:6px;white-space:nowrap;font-size:14px;color:#34575d}
+.dispatch-desk .dispatch-pages select{width:auto;min-width:0;height:42px;padding:0 6px;border:1px solid #bfdbd9;border-radius:9px;background:white;color:#173844;font-size:16px;cursor:pointer}

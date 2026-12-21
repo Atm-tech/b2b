@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import type {AppSnapshot,AppUser} from '@aapoorti-b2b/domain';
 import {parseOrderQrValue,QrScanOverlay} from '../../app/shared';
@@ -35,14 +35,52 @@ export function DispatchBundles({state,snapshot,warehouse,user,focus,mutate,clai
  const active=(state.consignments||[]).filter(b=>['Ready','Pending Pickup'].includes(b.status)&&!state.deliveryTasks?.some(t=>t.consignmentId===b.id&&['Handed Over','Delivered'].includes(t.status))).reverse();
  const current=waiting.find(o=>o.id===opened);
  const options=tab==='pick'?waiting:ready;
- const [limit,setLimit]=useState(20);
+ const [pages,setPages]=useState({pick:1,tag:1});
+ const desk=useRef<HTMLElement>(null);
+ const tabs=useRef<HTMLDivElement>(null);
+ const list=useRef<HTMLDivElement>(null);
+ useLayoutEffect(()=>{
+  const host=desk.current,bar=tabs.current;
+  if(!host||!bar)return;
+  const header=host.closest('.stock-v2')?.querySelector('.production-header');
+  const measure=()=>{
+   host.style.setProperty('--dispatch-offset',(header?.getBoundingClientRect().height||0)+'px');
+   host.style.setProperty('--dispatch-tabs-height',bar.getBoundingClientRect().height+'px');
+  };
+  measure();
+  if(typeof ResizeObserver==='undefined')return;
+  const observer=new ResizeObserver(measure);
+  if(header)observer.observe(header);
+  observer.observe(bar);
+  return ()=>observer.disconnect();
+ },[]);
  const term=search.trim().toLowerCase();
  const matches=options.filter(o=>[label(o),o.id,o.party].some(s=>s.toLowerCase().includes(term))||
   (/^(so-?)?[0-9]+$/.test(term)&&Number(label(o).split('-')[1])===Number(term.replace(/^so-?/,''))));
+ const size=10;
+ const count=Math.max(1,Math.ceil(matches.length/size));
+ const page=Math.min(pages[tab],count);
+ const start=(page-1)*size;
+ function goTo(next:number){
+  setPages(prev=>({...prev,[tab]:next}));
+  list.current?.scrollIntoView?.({block:'start'});
+ }
+ function pager(position:string){
+  if(count===1)return null;
+  return <nav className="dispatch-pages" aria-label={position+' order pages'}>
+   <button type="button" aria-label="First page" disabled={page===1} onClick={()=>goTo(1)}>&laquo;</button>
+   <button type="button" aria-label="Previous page" disabled={page===1} onClick={()=>goTo(page-1)}>&lsaquo;</button>
+   <label><select aria-label="Page" value={page} onChange={e=>goTo(Number(e.target.value))}>
+    {Array.from({length:count},(_,i)=><option value={i+1} key={i}>{i+1}</option>)}
+   </select> / {count}</label>
+   <button type="button" aria-label="Next page" disabled={page===count} onClick={()=>goTo(page+1)}>&rsaquo;</button>
+   <button type="button" aria-label="Last page" disabled={page===count} onClick={()=>goTo(count)}>&raquo;</button>
+  </nav>
+ }
  const focused=useRef<HTMLElement>(null);
  useEffect(()=>{if(highlight&&tab==='tag')focused.current?.scrollIntoView?.({block:'nearest'})},[highlight,tab]);
  function switchTo(next:'pick'|'tag'){
-  setTab(next);setSearch('');notify('');setLimit(20);show('');
+  setTab(next);setSearch('');notify('');show('');desk.current?.scrollIntoView?.({block:'start'});
  }
  function toggle(o:Order){
   if(tab==='pick'){choose(o.id);return}
@@ -70,6 +108,7 @@ export function DispatchBundles({state,snapshot,warehouse,user,focus,mutate,clai
    });return
   }
   setTab('tag');show('');
+  setPages(prev=>({...prev,tag:1+Math.floor(ready.indexOf(o)/size)}));
   if(selected.includes(o.id)){notify(label(o)+' is already selected.');return}
   select(prev=>prev.includes(o.id)?prev:[...prev,o.id]);notify(label(o)+' added. Scan or select the next SO.');
  }
@@ -93,13 +132,13 @@ export function DispatchBundles({state,snapshot,warehouse,user,focus,mutate,clai
   const result=await mutate('consignment',{warehouseId:warehouse,docketIds});
   select([]);setSearch('');show(result.state.consignments!.at(-1)!.id);setTab('tag');notify('Bundle created. Select a Wishmaster.');
  }
- return <section className="dispatch-desk" aria-label="Dispatch">
-  <div className="dispatch-tabs" role="group" aria-label="Dispatch steps">
+ return <section ref={desk} className="dispatch-desk" aria-label="Dispatch">
+  <div ref={tabs} className="dispatch-tabs" role="group" aria-label="Dispatch steps">
    {canPick&&<button type="button" aria-pressed={tab==='pick'} disabled={busy} onClick={()=>switchTo('pick')}>Picking <span>{waiting.length}</span></button>}
    <button type="button" aria-pressed={tab==='tag'} disabled={busy} onClick={()=>switchTo('tag')}>Tag <span>{ready.length+active.length}</span></button>
   </div>
   {!(tab==='pick'&&current)&&<form className="dispatch-find" onSubmit={e=>{e.preventDefault();if(search.trim()&&!busy)choose(search)}}>
-   <input type="search" aria-label="SO number" placeholder="SO number or shop" value={search} onChange={e=>{setSearch(e.target.value);setLimit(20);notify('')}}/>
+   <input type="search" aria-label="SO number" placeholder="SO number or shop" value={search} onChange={e=>{setSearch(e.target.value);setPages(prev=>({...prev,[tab]:1}));notify('')}}/>
    <button className="dispatch-main" type="button" disabled={busy} onClick={()=>scan(true)}>
     <svg width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="M2 7V2h5m6 0h5v5m0 6v5h-5m-6 0H2v-5M1 10h18"/></svg>
     Scan QR
@@ -144,7 +183,7 @@ export function DispatchBundles({state,snapshot,warehouse,user,focus,mutate,clai
     </article>
    })}
    </div>}
-   {(tab==='pick'||ready.length>0||!active.length||term)&&<div className="dispatch-list">
+   {(tab==='pick'||ready.length>0||!active.length||term)&&<div ref={list} className="dispatch-list">
     <div className="dispatch-title"><strong>{tab==='pick'?'Orders to pick':'Select picked SOs'}</strong>
      {tab==='tag'&&draft.length>0?<button className="dispatch-reset" disabled={busy} onClick={()=>{select([]);notify('')}}>Clear selection</button>:<span>{matches.length} {matches.length===1?'order':'orders'}</span>}
     </div>
@@ -152,8 +191,9 @@ export function DispatchBundles({state,snapshot,warehouse,user,focus,mutate,clai
       <strong>{draft.length} {draft.length===1?'SO':'SOs'} selected</strong>
       <button className="dispatch-main" disabled={busy} onClick={()=>run(create)}>Create bundle</button>
     </div>}
+    {pager('Top')}
     {!matches.length&&<p className="dispatch-empty">{term?'No matching SOs.':tab==='tag'?'Picked orders will appear here.':'All orders picked.'}</p>}
-    {matches.slice(0,limit).map(o=>{
+    {matches.slice(start,start+size).map(o=>{
      const checked=tab==='tag'&&selected.includes(o.id);
      return <button key={o.id} type="button" className="dispatch-row" aria-pressed={tab==='tag'?checked:undefined} disabled={busy} onClick={()=>toggle(o)}>
       {tab==='tag'&&<span className="dispatch-check" aria-hidden="true">{checked?'\u2713':''}</span>}
@@ -162,7 +202,7 @@ export function DispatchBundles({state,snapshot,warehouse,user,focus,mutate,clai
       {tab==='pick'&&<span className="dispatch-pick">Pick &rsaquo;</span>}
      </button>
     })}
-    {matches.length>limit&&<button className="dispatch-reset" onClick={()=>setLimit(limit+20)}>Show more orders</button>}
+    {pager('Bottom')}
    </div>}
   </>}
  </section>

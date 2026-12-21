@@ -24,6 +24,22 @@ test('Dispatch keeps picked SOs together across number search and repeated QR sc
   const calls=[];
   const props={user:{id:1,role:'Warehouse Manager',roles:[]},snapshot:{users:[]},warehouse:'W',state,mutate:async(a,b)=>{calls.push([a,b]);return {state:{consignments:[{id:'DCO2-new'}]}}}};
   await act(async()=>root.render(h(DispatchBundles,props)));
+  const many=Array.from({length:230},(_,i)=>({...orders[0],id:'SO2-demo'+i,party:'Shop '+(i+1),lines:[{...orders[0].lines[0],id:'p'+i}]}));
+  await act(async()=>root.render(h(DispatchBundles,{...props,state:{orders:many,dockets:[]}})));
+  const click=async selector=>act(async()=>document.querySelector(selector).click());
+  assert.equal(document.querySelectorAll('.dispatch-row').length,10);
+  assert.equal(document.querySelectorAll('.dispatch-pages').length,2);
+  await click('[aria-label="Bottom order pages"] [aria-label="Last page"]');
+  assert.match(document.querySelector('.dispatch-row').textContent,/Shop 221/);
+  assert.equal(document.querySelector('.dispatch-pages select').value,'23');
+  await click('.dispatch-tabs button:last-child');
+  await click('.dispatch-tabs button:first-child');
+  assert.equal(document.querySelector('.dispatch-pages select').value,'23');
+  await click('[aria-label="First page"]');
+  await click('[aria-label="Next page"]');
+  assert.match(document.querySelector('.dispatch-row').textContent,/Shop 11/);
+  await click('[aria-label="Previous page"]');
+  await act(async()=>root.render(h(DispatchBundles,props)));
   const submit=async value=>{
    const input=document.querySelector('input');
    await act(async()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,value);input.dispatchEvent(new Event('input',{bubbles:true}))});
