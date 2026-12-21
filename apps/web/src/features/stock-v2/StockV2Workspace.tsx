@@ -9,7 +9,7 @@ import {BillWorkProgress} from '../../components/BillWorkProgress';
 import {HeaderBillScanner} from '../../components/HeaderBillScanner';
 import {LegacyStockPages,sharedStockPages} from './LegacyStockPages';
 import {SidebarVectorIcon} from '../../components/navigation';
-import {useEffect,useRef,useState,type CSSProperties,type ReactNode} from 'react';
+import {useEffect,useLayoutEffect,useRef,useState,type CSSProperties,type ReactNode} from 'react';
 import {isManagedSalesAccount,isSalesTeamManager,stockRateReference,stockRateSpread,type AppUser,type AppSnapshot} from '@aapoorti-b2b/domain';
 import {stockFirstCatalog,cartStockRequest,reconcileStockRequests} from './stockCatalog';
 import {api,displayLabel,getVisibleViewsForMode,preferredSimpleMode,type ViewKey} from '../../app/shared';
@@ -28,6 +28,16 @@ export function StockV2Workspace({cartActions,cartResumes,backControl,accountCon
  const [workToken,setWorkToken]=useState('');
  const [catalogPage,setCatalogPage]=useState(1),[catalogSearch,setCatalogSearch]=useState('');
  const editorRef=useRef(editor);editorRef.current=editor;
+ // Preserve the current position on polling, edits and returning from an open job.
+ const previousDesk=useRef('');
+ useLayoutEffect(()=>{
+   const key=JSON.stringify([warehouse,editor.module]);
+   if(previousDesk.current===key)return;
+   previousDesk.current=key;
+   if(billFocus||document.querySelector('.job-work-page-root'))return;
+   const viewport=document.scrollingElement||document.documentElement;
+   if(viewport.scrollTop)viewport.scrollTop=0;
+ },[warehouse,editor.module,billFocus]);
  const requestId=useRef(0),scope=useRef(warehouse);scope.current=warehouse;
  const config={headers:{authorization:`Bearer ${token}`}};
  const message=(e:any)=>String(e.response?.data?.message||e.message||'Unable to complete this action.');
@@ -195,7 +205,7 @@ export function StockV2Workspace({cartActions,cartResumes,backControl,accountCon
  })):<p>No approved shortages to buy.</p>}
  <button type="button" className="primary-button" onClick={()=>open('Purchases')}>Open Purchase</button>
  </>}
- {approvalModule&&s&&pendingShortages.length>0&&<section className="panel" aria-label="Short supply approvals">
+ {approvalModule&&s&&pendingShortages.length>0&&<section className="panel shortage-inbox" aria-label="Short supply approvals">
   <h2>Short supply ({pendingShortages.length})</h2>
   {pendingShortages.map(claim=>{
     const order=s.orders.find(o=>o.id===claim.orderId);
@@ -203,21 +213,21 @@ export function StockV2Workspace({cartActions,cartResumes,backControl,accountCon
     const product=s.variants.find(v=>v.id===movement?.variantId);
     const credit=movement?claim.quantity*movement.rate*(1+(movement.gstRate||0)/100):0;
     const reporter=sharedSnapshot?.users.find(person=>Number(person.id)===claim.createdBy);
-    return <form key={claim.id} className="delivery-check" style={{paddingBlock:16,borderBottom:'1px solid #cee2df'}} onSubmit={e=>{
+    return <form key={claim.id} className="shortage-review" onSubmit={e=>{
       e.preventDefault();
       const decision=(e.nativeEvent as SubmitEvent).submitter?.getAttribute('value');
       if(!decision||busy)return;
       const note=String(new FormData(e.currentTarget).get('note')||'').trim();
       void post('shortage',{claimId:claim.id,decision,note:note||'SM '+decision.toLowerCase()+' short supply'});
     }}>
-      <strong>{order?.party} &middot; {order?.orderNumber||claim.orderId.slice(0,12)}</strong>
+      <header><strong>{order?.party}</strong><small>{order?.orderNumber||claim.orderId.slice(0,12)}</small></header>
       <div>{product?.name||'Product unavailable'} &middot; MRP {product?.mrp}</div>
       <div className="delivery-total">
-        <span>{movement&&Math.abs(movement.quantity)} dispatched / {claim.quantity} short</span>
+        <span><b>{claim.quantity} short</b> of {movement&&Math.abs(movement.quantity)} dispatched</span>
         <strong>Credit on approval {credit.toLocaleString('en-IN',{style:'currency',currency:'INR'})}</strong>
       </div>
       <small>{reporter&&reporter.fullName+' - '}{claim.reason.split(' / DCO2-')[0]}</small>
-      <label>Review note (optional)<input name="note" maxLength={250}/></label>
+      <details><summary>Add review note</summary><input aria-label="Review note" name="note" maxLength={250}/></details>
       <div className="payment-card-actions">
         <button type="submit" value="Approved" className="primary-button" disabled={busy||!movement}>Approve shortage</button>
         <button type="submit" value="Rejected" className="ghost-button" disabled={busy}>Reject</button>

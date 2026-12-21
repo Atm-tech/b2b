@@ -2,8 +2,8 @@ export type BillQueueLine={id:string;cartId?:string;createdAt:string;shopName?:s
 export type BillQueueSort='oldest'|'newest'|'party'|'amount'|'quantity';
 const queueDateFormat=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'});
 export function billQueueDate(value:string){return queueDateFormat.format(new Date(value));}
-export function matchesBillQueue(lines:BillQueueLine[],filter:{search:string;from:string;to:string}){
- const words=filter.search.trim().toLowerCase().split(/\s+/).filter(Boolean),text=lines.map(l=>[l.id,l.cartId,l.shopName,l.supplierName].filter(Boolean).join(' ')).join(' ').toLowerCase();
+export function matchesBillQueue(lines:BillQueueLine[],filter:{search:string;from:string;to:string},orderNumber?:string){
+ const words=filter.search.trim().toLowerCase().split(/\s+/).filter(Boolean),text=lines.map(l=>[orderNumber,l.id,l.cartId,l.shopName,l.supplierName].filter(Boolean).join(' ')).join(' ').toLowerCase();
  const date=lines.map(l=>billQueueDate(l.createdAt)).sort().at(-1)||'';
  return words.every(w=>text.includes(w))&&(!filter.from||date>=filter.from)&&(!filter.to||date<=filter.to);
 }

@@ -169,7 +169,7 @@ export function DispatchBundles({state,snapshot,warehouse,user,focus,mutate,clai
     open('');
    })}>Back to SOs</button>
    <h3>{label(current)} / {current.party}</h3>
-   <PickingGame orderId={current.id} customer={current.party} user={user} enabled={!current.lines.some(l=>l.fulfilled>0)}>{done=><>
+   <PickingGame orderId={current.id} orderLabel={label(current)} customer={current.party} user={user} enabled={!current.lines.some(l=>l.fulfilled>0)}>{done=><>
     {current.lines.filter(l=>remaining(l)>0).map(l=><p key={l.id}>{state.variants.find(v=>v.id===l.variantId)?.name} x {remaining(l)}</p>)}
     <button disabled={!done||busy} className="primary-button" onClick={()=>run(()=>finish(current))}>{current.details?.deliveryMode==='Self Collection'?'Confirm customer handover':'Finish picking'}</button>
    </>}</PickingGame>

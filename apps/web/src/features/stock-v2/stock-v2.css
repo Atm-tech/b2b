@@ -331,3 +331,101 @@ body:not(.ana-session) .stock-v2 .content-shell .v2-shared-pages button[class="g
 .delivery-total strong{font-size:1.4rem;color:#075b54}
 .delivery-job .form-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))}
 .delivery-job input,.delivery-job select,.delivery-job fieldset{min-width:0;max-width:100%;box-sizing:border-box}
+
+/* Delivery work pages are portalled outside the stock workspace. */
+.route-queue.dashboard-grid{display:flex;flex-direction:column;max-width:800px;margin-inline:auto;gap:12px}
+.route-queue>*{width:100%;box-sizing:border-box;min-width:0}
+.route-filters,.route-ticket.workflow-item{background:#fff;border:1px solid #d7e6e7;border-radius:16px;padding:12px 16px}
+.route-filters summary,.route-progress summary,.shortage-review summary{cursor:pointer;color:#086760;font-weight:650;padding:6px 0}
+.route-ticket .workflow-channel-bar{display:flex;flex-wrap:wrap;gap:10px;padding:0;background:none;border:0}
+.route-ticket .workflow-channel-bar>div{flex:1 1 190px;display:grid;gap:4px;overflow-wrap:anywhere}
+.route-ticket .workflow-channel-bar>button{background:#086d67;color:white;min-height:46px;border-radius:12px}
+.route-ticket .workflow-takeover{margin-top:10px;font-size:13px}
+.job-work-page:has(.delivery-job) .job-work-page-header{display:flex;gap:8px;padding:10px max(12px,calc((100% - 680px)/2));flex-wrap:nowrap}
+.job-work-page:has(.delivery-job) .job-work-page-header .eyebrow,.job-work-page:has(.delivery-job) .job-work-page-header h1{display:none}
+.job-work-page:has(.delivery-job) .job-work-page-header>div{text-align:right;color:#526c79}
+.job-work-page:has(.delivery-job) .job-work-page-header button{padding:8px 10px;font-size:13px;min-height:42px;box-shadow:none}
+.job-work-page:has(.delivery-job) .job-work-page-content{max-width:680px;padding:14px 10px 40px}
+.job-work-page-content .operations-job:has(.delivery-job){padding:0;border:0;box-shadow:none;background:none}
+.job-work-page .delivery-job.list-card{background:white;border:1px solid #d4e4e4;border-radius:18px;box-shadow:0 4px 14px #10394c08;padding:clamp(12px,3vw,22px);overflow-wrap:anywhere}
+.delivery-job .route-progress summary{display:flex;justify-content:space-between;align-items:center;min-height:36px;gap:8px;border-bottom:1px solid #dfeaec;padding:0 0 10px;color:#506a75;font-size:14px}
+.route-progress summary b{color:#007266}
+.route-progress summary b:after{content:' +'}
+.route-progress[open] summary b:after{content:' -'}
+.delivery-job .list-card{background:none;border:0;margin:0;box-shadow:none;padding:0}
+.delivery-job h2{margin:4px 0 0;font-size:clamp(20px,5vw,25px);line-height:1.2}
+.delivery-job small,.delivery-job p,.shortage-review small{color:#526d79;line-height:1.4}
+.delivery-job .route-steps{display:flex;gap:6px;margin:0;padding:0;list-style:none}
+.route-steps li{flex:1;display:flex;gap:5px;align-items:center;font-size:13px;font-weight:650;justify-content:center;border-bottom:3px solid #e3ebef;color:#5d7280;padding:8px 0 10px}
+.route-steps b{display:grid;place-items:center;background:#edf3f6;border-radius:50%;width:20px;height:20px;font-size:12px}
+.route-steps li[aria-current],.route-steps .done{border-color:#098476;color:#006b5e}
+.route-steps [aria-current] b,.route-steps .done b{background:#007669;color:#fff}
+.delivery-job .delivery-line{padding:12px;border:1px solid #d9e5e8;border-radius:14px;gap:8px}
+.delivery-job .delivery-line.has-short{background:#fff9ee;border-color:#ecc685}
+.delivery-line>div:first-child{min-width:0}
+.delivery-job .delivery-line small{display:block;font-size:13px;margin:4px 0}
+.delivery-line .ghost-button,.delivery-count button{box-shadow:none;padding:8px 12px;border:1px solid #afcbca}
+.delivery-count{color:#7d4706;border-top:1px solid #f0dab5;padding-top:10px}
+.delivery-job .delivery-count input{padding:6px;width:60px;font-size:18px;font-weight:700}
+.delivery-job .delivery-total{padding:14px;gap:6px;font-size:14px}
+.delivery-job .delivery-total>strong{font-size:24px}
+.delivery-job .primary-button,.delivery-job form>button{width:100%;min-height:52px;font-size:16px;margin:0;box-shadow:none}
+.delivery-job .route-link{background:none;border:0;min-height:38px;color:#006961;text-decoration:underline;font-weight:650}
+.delivery-job .route-camera{position:relative;display:grid;justify-items:center;gap:8px;cursor:pointer;border:2px dashed #6faba5;background:#f1fbfa;color:#00675d;border-radius:14px;padding:22px;overflow:hidden}
+.route-camera:focus-within{outline:3px solid #0ba595}
+.delivery-job .route-camera input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.delivery-job .route-modes{display:flex;border-radius:12px;padding:4px;gap:4px;background:#ebf2f3}
+.delivery-job .route-modes button{flex:1;color:#335563;background:transparent;box-shadow:none;border:0;font-weight:700;border-radius:9px;font-size:15px}
+.delivery-job .route-modes button[aria-pressed=true]{background:#086d67;color:#fff}
+.delivery-job .form-grid{display:grid;gap:12px;margin:0}
+.delivery-job .form-grid label,.delivery-job form{min-width:0;display:grid;gap:6px;font-size:14px}
+.delivery-job .form-grid input,.delivery-job .form-grid select{width:100%;min-height:46px;font-size:16px;padding:10px}
+.delivery-job .route-cash.form-grid{grid-template-columns:repeat(auto-fit,minmax(95px,1fr))}
+.delivery-job form{gap:12px;grid-template-columns:minmax(0,1fr)}
+.delivery-job .payment-card-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0}
+.shortage-inbox.panel{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px}
+.shortage-inbox>h2{grid-column:1/-1;margin:0}
+.shortage-inbox .shortage-review{display:flex;flex-direction:column;align-items:stretch;gap:10px;min-width:0;overflow-wrap:anywhere;padding:16px;background:#fff;border:1px solid #d9e6e8;border-radius:16px}
+.shortage-review header{display:grid;gap:4px}
+.shortage-review .delivery-total{background:#fff6e6;color:#774414;padding:12px}
+.shortage-review .delivery-total strong{font-size:18px;color:inherit}
+.shortage-review .payment-card-actions{display:flex;gap:8px;margin-top:auto;flex-wrap:wrap}
+.shortage-review button{min-height:46px;flex:auto;box-shadow:none}
+@media(max-width:540px){
+ .job-work-page:has(.delivery-job) .job-work-page-header>div{display:none}
+ .job-work-page:has(.delivery-job) .job-work-page-header{flex-wrap:wrap;justify-content:space-between;gap:4px;padding:7px}
+ .job-work-page:has(.delivery-job) .job-work-page-header button{padding:7px;font-size:12px}
+ .route-queue .panel{padding:12px}
+ .route-queue .operations-work-tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+ .route-queue .tab-button{padding:9px 4px;font-size:13px;white-space:normal}
+ .delivery-job .form-grid:not(.route-cash){grid-template-columns:minmax(0,1fr)}
+ .delivery-count strong{flex-basis:100%;font-size:14px}
+ .delivery-job .delivery-count input{flex:1}
+}
+
+.receipt-desk.warehouse-ops{display:flex;flex-direction:column;width:100%;max-width:960px;margin-inline:auto;gap:12px;min-width:0}
+.receipt-desk>*{min-width:0;width:100%;box-sizing:border-box}
+.receipt-desk .receipt-tabs{display:grid;grid-template-columns:repeat(auto-fit,minmax(138px,1fr));gap:5px;background:#e0ecec;padding:5px;border-radius:16px;order:-2}
+.receipt-desk .receipt-tabs button{display:flex;justify-content:center;align-items:center;gap:7px;background:transparent;color:#274b56;border:none;border-radius:11px;min-height:45px;padding:6px;font:inherit;font-size:14px;font-weight:650;box-shadow:none}
+.receipt-desk .receipt-tabs button[aria-pressed=true]{background:#086d67;color:white}
+.receipt-tabs b{background:#ffffffa8;padding:3px 7px;border-radius:12px;font-size:12px;color:#164743}
+.receipt-desk>.operations-other-tools{order:2}
+.receipt-search{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:start}
+.receipt-search>input{width:100%;min-width:0;box-sizing:border-box;min-height:46px;font-size:16px}
+.receipt-search summary{color:#076862;font-weight:650;padding:12px;cursor:pointer}
+.receipt-search>details[open],.receipt-search>p{grid-column:1/-1}
+.receipt-search>details{background:white;border-radius:12px;border:1px solid #c8dedc}
+.receipt-search>details[open]{padding:0 12px 12px}
+.receipt-search .form-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr))}
+.receipt-desk .warehouse-order-list,.receipt-desk .route-ticket{min-width:0}
+.receipt-desk>.panel{padding:clamp(10px,2vw,18px)}
+.receipt-desk .panel .section-head h2{margin:0;font-size:18px}
+.dispatch-desk>.list-card:has(.picking-game){display:grid;grid-template-columns:minmax(0,1fr);padding:clamp(8px,2vw,16px)}
+.dispatch-desk>.list-card:has(.picking-game)>h3{display:none}
+.dispatch-desk>.list-card:has(.picking-game)>button{justify-self:start}
+@media(max-width:520px){
+ .receipt-desk .receipt-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .receipt-desk .receipt-tabs button:last-child:nth-child(odd){grid-column:1/-1}
+ .receipt-desk .receipt-tabs button{font-size:13px}
+ .receipt-desk .route-ticket{padding:10px}
+}

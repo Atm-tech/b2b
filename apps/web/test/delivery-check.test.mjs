@@ -22,10 +22,17 @@ test('driver checks missing pieces, edits, then confirms the net amount with pro
   await act(async()=>root.render(h(DeliveryCheck,{taskId:'D',orderId:'O',state,due:320,customer:'Test customer',upload:async()=>({fileName:'proof.jpg'}),confirm:async body=>calls.push(body)})));
   const click=label=>act(async()=>[...document.querySelectorAll('button')].find(b=>b.textContent.startsWith(label)).click());
   assert.match(document.body.textContent,/320.00/);
+  const step=()=>document.querySelector('[aria-current=step]').textContent;
+  assert.match(step(),/Items/);
+  await click('Short');await click('Undo');
+  assert.equal(document.querySelector('input[type=number]'),null);
   await click('Short');await click('+');await click('+');
   assert.match(document.body.textContent,/1 delivered.*240.00.*80.00/);
   await click('Confirm quantities');
+  assert.match(step(),/Photo/);
+  assert.equal(document.querySelector('.delivery-line'),null);
   await click('Edit quantities');
+  assert.equal(document.querySelector('input[type=number]').value,'3');
   await click('Confirm quantities');
   await click('Save');
   assert.equal(calls.length,0);

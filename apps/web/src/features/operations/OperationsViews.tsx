@@ -278,7 +278,7 @@ export function WarehouseOperationsView({
 export function WarehouseOperationsViewV2({
   billFocus,
   onRefreshQueue,
-  draftScope="old",
+  draftScope="old",orderNumbers,receiptTools,
   snapshot,
   currentUser,
   onUploadProof,
@@ -295,6 +295,8 @@ export function WarehouseOperationsViewV2({
   canManageWarehouseChecks = true
 }: {
   draftScope?:string;
+  orderNumbers?:Map<string,string>;
+  receiptTools?:React.ReactNode;
   onRefreshQueue?:()=>Promise<unknown>;
   billFocus?:{id:string;side:"Sales"|"Purchase";step?:string};
   snapshot: AppSnapshot;
@@ -339,7 +341,7 @@ export function WarehouseOperationsViewV2({
   const draftRevisions=useMemo(()=>{const map=new Map<string,string>(),groups=new Map<string,string[]>();for(const o of [...snapshot.salesOrders,...snapshot.purchaseOrders]){const revision=JSON.stringify([o.id,o.productSku,o.warehouseId,o.totalAmount,o.status,'quantity' in o?o.quantity:o.quantityOrdered,'quantityReceived' in o?o.quantityReceived:0]);map.set(o.id,revision);const group=o.cartId||o.id;groups.set(group,[...groups.get(group)||[],revision]);}for(const [id,lines]of groups)map.set(id,lines.sort().join('|'));for(const t of snapshot.deliveryTasks){const revision=JSON.stringify([t.status,t.routeStops,t.linkedOrderIds]);map.set(t.id,revision);for(const id of t.linkedOrderIds||[])map.set(t.id+':'+id,revision);}return map;},[snapshot.salesOrders,snapshot.purchaseOrders,snapshot.deliveryTasks]);
   const persisted = readStoredJson(persistKey, {
     activeTab: screen === "in" ? "in" : screen === "out" ? "out" : "home" as "home" | "in" | "out",
-    inboundStep: "pickup" as "pickup" | "dealer" | "receive" | "planned" | "completed",
+    inboundStep: (screen==="in"&&draftScope!=="old"&&canManageWarehouseChecks?"dealer":"pickup") as "pickup" | "dealer" | "receive" | "planned" | "completed",
     outboundStep: "check" as "check" | "self" | "tag" | "bundle" | "planned" | "completed",
     consignmentDraft: { docketIds: [] as string[], warehouseId: "", assignedTo: ["out"] as string[] }
   });
@@ -507,7 +509,7 @@ export function WarehouseOperationsViewV2({
   const rangeLoad=useBillQueueRange(activeInboundRange.fromDate,activeInboundRange.toDate,!billFocus);
   const warehousePageKey=JSON.stringify([queueSearch,queueSort,activeInboundRange.fromDate,activeInboundRange.toDate,activeTab,inboundStep,outboundStep,billFocus?.id]);
   const queueFilter={search:queueSearch,from:activeInboundRange.fromDate,to:activeInboundRange.toDate};
-  const queueGroupMatches=(group:PurchaseGroup|SalesGroup)=>Boolean(billFocus)||matchesBillQueue(group.lines,queueFilter);
+  const queueGroupMatches=(group:PurchaseGroup|SalesGroup)=>Boolean(billFocus)||matchesBillQueue(group.lines,queueFilter,orderNumbers?.get(group.id));
   const queueCompare=(a:PurchaseGroup|SalesGroup,b:PurchaseGroup|SalesGroup)=>compareBillQueue(a.lines,b.lines,queueSort);
   // Index the queue once; filtering/sorting each docket must not rescan all bills.
   const ordersByPublicId=new Map<string,Array<PurchaseOrder|SalesOrder>>();
@@ -643,6 +645,17 @@ export function WarehouseOperationsViewV2({
   const inboundReceivePendingCount = receivingInboundDockets.length;
   const inboundPlannedPendingCount = plannedInboundDockets.length;
   const inboundCompletedCount = completedInboundDockets.length + receivedGroups.length;
+  const initialReceiptScope=useRef('');
+  useEffect(()=>{
+    if(screen!=='in'||draftScope==='old'||initialReceiptScope.current===persistKey)return;
+    initialReceiptScope.current=persistKey;
+    if(billFocus||!canManageWarehouseChecks)return;
+    const counts={dealer:dealerReceiptPendingCount,receive:inboundReceivePendingCount,pickup:canManageDeliveryTagging?inboundPickupPendingCount:0,planned:inboundPlannedPendingCount};
+    // A stored empty or completed queue should not hide today's pending work on entry.
+    if(inboundStep!=='completed'&&counts[inboundStep])return;
+    const first=(['dealer','receive','pickup','planned'] as const).find(name=>counts[name]>0);
+    if(first)setInboundStep(first);
+  },[screen,draftScope,persistKey,billFocus,canManageWarehouseChecks,canManageDeliveryTagging,inboundStep,dealerReceiptPendingCount,inboundReceivePendingCount,inboundPickupPendingCount,inboundPlannedPendingCount]);
   const inboundTotalPendingCount = inboundPickupPendingCount + dealerReceiptPendingCount + inboundReceivePendingCount + inboundPlannedPendingCount;
   const selfCollectionPendingCount = selfCollectionOutboundGroups.length;
   const outboundCheckPendingCount = activeOutboundDockets.length + directOutboundGroups.length;
@@ -742,6 +755,17 @@ export function WarehouseOperationsViewV2({
       : "warehouse-inbound";
 
   const billQueueControls=<Panel title="Bill filters" eyebrow="SO / PO booking dates in IST">{rangeLoad.loading&&<p role="status">Loading bill dates...</p>}{rangeLoad.error&&<p role="alert">{rangeLoad.error} <button type="button" className="ghost-button" onClick={rangeLoad.retry}>Retry dates</button></p>}{billFocus?<p className="message success">Scanned bill: filters are bypassed to show its full action.</p>:<><div className="form-grid"><label>Search party / SO / PO<input type="search" value={queueSearch} onChange={e=>setQueueSearch(e.target.value)}/></label><label>Sort bills<select value={queueSort} onChange={e=>setQueueSort(e.target.value as BillQueueSort)}><option value="oldest">Oldest first</option><option value="newest">Newest first</option><option value="party">Party A-Z</option><option value="amount">Highest bill amount</option><option value="quantity">Highest quantity</option></select></label><label>From date<input type="date" value={inboundDatePreset==='all'?'':activeInboundRange.fromDate} onChange={e=>{setInboundDatePreset('custom');setInboundFromDate(e.target.value);if(inboundDatePreset!=='custom')setInboundToDate('');}}/></label><label>To date<input type="date" value={inboundDatePreset==='all'?'':activeInboundRange.toDate} onChange={e=>{setInboundDatePreset('custom');setInboundToDate(e.target.value);if(inboundDatePreset!=='custom')setInboundFromDate('');}}/></label></div><div className="date-filter-strip"><button type="button" className="ghost-button" aria-pressed={inboundDatePreset==='all'} onClick={()=>setInboundDatePreset('all')}>All dates</button><button type="button" className="ghost-button" aria-pressed={inboundDatePreset==='today'} onClick={()=>setInboundDatePreset('today')}>Today</button><button type="button" className="ghost-button" aria-pressed={inboundDatePreset==='yesterday'} onClick={()=>setInboundDatePreset('yesterday')}>Yesterday</button><button type="button" className="ghost-button" onClick={()=>{setQueueSearch('');setQueueSort('oldest');setInboundDatePreset('all');}}>Reset filters</button></div><p className="muted">Dates use IST. A matching bill keeps all its articles; a matching delivery keeps the complete route.</p></>}</Panel>;
+  const receiptDesk=screen==='in'&&!billFocus&&!stagePage&&draftScope!=='old';
+  const filtered=inboundDatePreset!=='all'||queueSort!=='oldest';
+  const receiptSearch=<div className="receipt-search">
+    <input aria-label="Find receipt" type="search" placeholder="PO number or supplier" value={queueSearch} onChange={e=>setQueueSearch(e.target.value)}/>
+    <details><summary>Filters{filtered?' (on)':''}</summary>
+      <div className="form-grid"><label>Sort bills<select value={queueSort} onChange={e=>setQueueSort(e.target.value as BillQueueSort)}><option value="oldest">Oldest first</option><option value="newest">Newest first</option><option value="party">Party A-Z</option><option value="amount">Highest bill amount</option><option value="quantity">Highest quantity</option></select></label><label>From date<input type="date" value={inboundDatePreset==='all'?'':activeInboundRange.fromDate} onChange={e=>{setInboundDatePreset('custom');setInboundFromDate(e.target.value);if(inboundDatePreset!=='custom')setInboundToDate('');}}/></label><label>To date<input type="date" value={inboundDatePreset==='all'?'':activeInboundRange.toDate} onChange={e=>{setInboundDatePreset('custom');setInboundToDate(e.target.value);if(inboundDatePreset!=='custom')setInboundFromDate('');}}/></label></div><div className="date-filter-strip"><button type="button" className="ghost-button" aria-pressed={inboundDatePreset==='all'} onClick={()=>setInboundDatePreset('all')}>All dates</button><button type="button" className="ghost-button" aria-pressed={inboundDatePreset==='today'} onClick={()=>setInboundDatePreset('today')}>Today</button><button type="button" className="ghost-button" aria-pressed={inboundDatePreset==='yesterday'} onClick={()=>setInboundDatePreset('yesterday')}>Yesterday</button><button type="button" className="ghost-button" onClick={()=>{setQueueSearch('');setQueueSort('oldest');setInboundDatePreset('all');}}>Reset filters</button></div>
+      {receiptTools}
+    </details>
+    {rangeLoad.loading&&<p role="status">Loading bill dates...</p>}
+    {rangeLoad.error&&<p role="alert">{rangeLoad.error} <button type="button" onClick={rangeLoad.retry}>Retry dates</button></p>}
+  </div>;
 
   function optimizeInboundGroups(groups: PurchaseGroup[]) {
     return nearestNeighborOrder(groups, (group) => supplierById.get(group.lines[0]?.supplierId || ""));
@@ -1358,8 +1382,8 @@ export function WarehouseOperationsViewV2({
   }
 
   const content = (
-    <section className="dashboard-grid warehouse-ops">
-      {!billFocus&&!stagePage&&billQueueControls}
+    <section className={receiptDesk?'dashboard-grid warehouse-ops receipt-desk':'dashboard-grid warehouse-ops'}>
+      {receiptDesk?receiptSearch:!billFocus&&!stagePage&&billQueueControls}
       {canManageWarehouseChecks && !billFocus && !stagePage ? <details className="operations-other-tools"><summary>Find by PO / SO number</summary><Panel title="Warehouse command" eyebrow="Type IN or OUT, then the last 4 digits of PO / SO">
         <form className="form-grid" onSubmit={(event) => {
           event.preventDefault();
@@ -1419,7 +1443,15 @@ export function WarehouseOperationsViewV2({
         </Panel>
       </> : null}
       {(screen === "full" ? activeTab === "in" : screen === "in") ? <>
-        <Panel title={canManageWarehouseChecks ? "Receipts" : "Inbound Routing"} eyebrow={canManageWarehouseChecks ? "Incoming orders" : "Pickup routes"}>
+        {receiptDesk?<nav className="receipt-tabs" aria-label="Receipt queues">
+          {canManageWarehouseChecks&&<>
+            <button type="button" aria-pressed={inboundStep==='dealer'} onClick={()=>setInboundStep('dealer')}>Supplier drop <b>{dealerReceiptPendingCount}</b></button>
+            <button type="button" aria-pressed={inboundStep==='receive'} onClick={()=>setInboundStep('receive')}>Pickup loads <b>{inboundReceivePendingCount}</b></button>
+          </>}
+          {canManageDeliveryTagging&&<button type="button" aria-pressed={inboundStep==='pickup'} onClick={()=>setInboundStep('pickup')}>Assign pickup <b>{inboundPickupPendingCount}</b></button>}
+          <button type="button" aria-pressed={inboundStep==='planned'} onClick={()=>setInboundStep('planned')}>Planned <b>{inboundPlannedPendingCount}</b></button>
+          <button type="button" aria-pressed={inboundStep==='completed'} onClick={()=>setInboundStep('completed')}>Completed <b>{inboundCompletedCount}</b></button>
+        </nav>:<Panel title={canManageWarehouseChecks ? "Receipts" : "Inbound Routing"} eyebrow={canManageWarehouseChecks ? "Incoming orders" : "Pickup routes"}>
           <div className="segmented-tabs">
             {canManageDeliveryTagging ? <button className={inboundStep === "pickup" ? "tab-button active" : "tab-button"} type="button" onClick={() => setInboundStep("pickup")}><LabelWithBadge label="1. Pickup" count={inboundPickupPendingCount} /></button> : null}
             {canManageWarehouseChecks ? <button className={inboundStep === "dealer" ? "tab-button active" : "tab-button"} type="button" onClick={() => setInboundStep("dealer")}><LabelWithBadge label={canManageDeliveryTagging ? "2. Dealer" : "Supplier drop"} count={dealerReceiptPendingCount} /></button> : null}
@@ -1427,7 +1459,7 @@ export function WarehouseOperationsViewV2({
             <button className={inboundStep === "planned" ? "tab-button active" : "tab-button"} type="button" onClick={() => setInboundStep("planned")}><LabelWithBadge label={canManageDeliveryTagging && canManageWarehouseChecks ? "4. Planned" : canManageDeliveryTagging ? "2. Planned" : "3. Planned"} count={inboundPlannedPendingCount} /></button>
             <button className={inboundStep === "completed" ? "tab-button active" : "tab-button"} type="button" onClick={() => setInboundStep("completed")}><LabelWithBadge label={canManageDeliveryTagging && canManageWarehouseChecks ? "5. Completed" : canManageDeliveryTagging ? "3. Completed" : "4. Completed"} count={inboundCompletedCount} /></button>
           </div>
-        </Panel>
+        </Panel>}
         {canManageDeliveryTagging && inboundStep === "pickup" ? <><Panel title="Tag In Delivery Team" eyebrow="Self collection only">
           <form className="form-grid" onSubmit={async (event) => {
             event.preventDefault();
@@ -1526,9 +1558,9 @@ export function WarehouseOperationsViewV2({
             {canManageWarehouseChecks ? <button className="ghost-button" type="button" onClick={() => setInboundStep("dealer")}>Go to dealer receipts</button> : <button className="ghost-button" type="button" onClick={() => setInboundStep("planned")}>View planned routes</button>}
           </div>
         </Panel></> : inboundStep === "dealer" ? <>
-            <Panel title="Dealer Delivery Receipts" eyebrow="Receive direct vendor drops">
+            <Panel title={receiptDesk?"Supplier deliveries":"Dealer Delivery Receipts"} eyebrow={receiptDesk?"":"Receive direct vendor drops"}>
               <div className="warehouse-order-list">
-                {directReceiveGroups.length === 0 ? <div className="empty-card">No dealer-delivery receipts pending.</div> : <PaginatedList resetKey={warehousePageKey} key="directReceiveGroups" items={directReceiveGroups} getKey={group=>group.id} renderItem={group=><WorkflowItem workPage onOpenWork={()=>setExpandedReceive(v=>({...v,[group.id]:true}))} kind="warehouse-po" id={group.id} label={group.lines[0]?.supplierName}>{renderReceiveGroup(group, false)}</WorkflowItem>}/>}
+                {directReceiveGroups.length === 0 ? <div className="empty-card">No dealer-delivery receipts pending.</div> : <PaginatedList resetKey={warehousePageKey} key="directReceiveGroups" items={directReceiveGroups} getKey={group=>group.id} renderItem={group=><WorkflowItem workPage onOpenWork={()=>setExpandedReceive(v=>({...v,[group.id]:true}))} kind="warehouse-po" id={group.id} label={group.lines[0]?.supplierName} deliveryHint={receiptDesk?(orderNumbers?.get(group.id)||group.id.slice(0,12))+' / '+groupPendingQty(group)+' pcs pending':undefined}>{renderReceiveGroup(group, false)}</WorkflowItem>}/>}
               </div>
             </Panel>
             <div className="payment-card-actions">
@@ -1541,7 +1573,7 @@ export function WarehouseOperationsViewV2({
             <Panel title="Pickup Receipts" eyebrow="Receive tagged self-collection loads">
               <div className="warehouse-order-list">
                 {receivingInboundDockets.length === 0 ? <div className="empty-card">No pickup receipts pending.</div> : <>
-                  {<PaginatedList resetKey={warehousePageKey} key="receivingInboundDockets" items={receivingInboundDockets} getKey={item=>item.task.id} renderItem={item=><WorkflowItem workPage onOpenWork={()=>{setExpandedReceive(v=>({...v,[item.task.id]:true}));setExpandedReceiveVendor(v=>({...v,...Object.fromEntries(item.task.routeStops.map(stop=>[item.task.id+':'+stop.orderId,true]))}));setExpandedSend(v=>({...v,[item.task.id]:true}));setExpandedSendStop(v=>({...v,...Object.fromEntries(item.task.routeStops.map(stop=>[item.task.id+':'+stop.orderId,true]))}));}} kind="warehouse-dco" id={item.task.id}><PendingAge since={taskSince(item.task)} now={now}/>{renderReceiveTaskDocket(item.task, false)}</WorkflowItem>}/>}
+                  {<PaginatedList resetKey={warehousePageKey} key="receivingInboundDockets" items={receivingInboundDockets} getKey={item=>item.task.id} renderItem={item=><WorkflowItem workPage onOpenWork={()=>{setExpandedReceive(v=>({...v,[item.task.id]:true}));setExpandedReceiveVendor(v=>({...v,...Object.fromEntries(item.task.routeStops.map(stop=>[item.task.id+':'+stop.orderId,true]))}));setExpandedSend(v=>({...v,[item.task.id]:true}));setExpandedSendStop(v=>({...v,...Object.fromEntries(item.task.routeStops.map(stop=>[item.task.id+':'+stop.orderId,true]))}));}} kind="warehouse-dco" id={item.task.id} label={receiptDesk?item.task.assignedTo:undefined} deliveryHint={receiptDesk?item.task.routeStops.length+' pickup stops / '+item.task.id.slice(0,12):undefined}><PendingAge since={taskSince(item.task)} now={now}/>{renderReceiveTaskDocket(item.task, false)}</WorkflowItem>}/>}
                 </>}
               </div>
             </Panel>
@@ -1800,7 +1832,7 @@ export function WarehouseOperationsViewV2({
 
 import {useChequeApproval} from '../stock-v2/ChequeApproval';
 import {ReceiptDifference,readCollection} from '../payments/ReceiptDifference';
-import {DeliveryCheck,rupees} from './DeliveryCheck';
+import {DeliveryCheck,DeliverySteps,rupees} from './DeliveryCheck';
 import type {State as DeliveryState} from '../stock-v2/types';
 export function DeliveryJobsView({
   deliveryState,onDeliveryCheck,
@@ -1849,6 +1881,8 @@ export function DeliveryJobsView({
   const [drafts, setDrafts] = useState<Record<string, { routeHint: string; weightProofName: string; cashProofName: string; cashHandoverMarked: boolean; status: DeliveryTask["status"]; routeStops: DeliveryTask["routeStops"] }>>({});
   const [currentPosition, setCurrentPosition] = useState<{ latitude: number; longitude: number } | null>(null);
   const [openedDeliveryTask,setOpenedDeliveryTask]=useState('');
+  const [cashReview,setCashReview]=useState('');
+  const [savingReceipt,setSavingReceipt]=useState(false);
   const [deliveryTab, setDeliveryTab] = useState<"current" | "new">(initialTab);
   const [startedStops, setStartedStops] = useState<Record<string, boolean>>({});
   const [collectionDrafts, setCollectionDrafts] = useState<Record<string, { mode: PaymentMode; amount: string; reference: string; proofName: string; denominations: Record<string, string> }>>({});
@@ -2048,7 +2082,7 @@ export function DeliveryJobsView({
     }
 
     return <article className={`list-card payment-update-card ${simple?'delivery-job':''} ${isDeliveryTaskPending(task)?pendingAge(taskSince(task),now).className:""}`} key={task.id}>
-      {isDeliveryTaskPending(task)?<PendingAge since={taskSince(task)} now={now}/>:null}
+      {!simple&&<>{isDeliveryTaskPending(task)?<PendingAge since={taskSince(task)} now={now}/>:null}
       <div className="payment-update-head">
         <div>
           <strong>{task.id===task.consignmentId?'Bundle '+task.id.replace(/^DCO2-/,'').slice(0,8).toUpperCase():task.side === "Sales" && task.consignmentId ? task.consignmentId : task.id}</strong>
@@ -2056,8 +2090,9 @@ export function DeliveryJobsView({
         </div>
         <span className="status-pill status-pending">{taskProgressStatus(task, draft)}</span>
       </div>
-      {simple?<details>
-        <summary>{completedStops.length} of {draft.routeStops.length} stops done &middot; View route</summary>
+      </>}
+      {simple?<details className="route-progress" open={compact||undefined}>
+        <summary><span>{compact?'New assignment':allPicked?'Route complete':'Stop '+(completedStops.length+1)+' of '+draft.routeStops.length}</span><b>View route</b></summary>
         {draft.routeStops.map(stop=><div className="delivery-line" key={stop.orderId}>
           <div><strong>{liveStopLabel(stop)}</strong><p>{so(stop.orderId)} &middot; {stop.picked?(stop.deliveryCheck&&!stop.delivered?'All missing':'Done'):stop===nextStop?'Current':'Pending'}</p></div>
           {!stop.picked&&stop!==nextStop&&!nextStop?.reached&&<button type="button" className="ghost-button" onClick={()=>moveStopToFront(task.id,task,stop.orderId)}>Visit first</button>}
@@ -2103,10 +2138,10 @@ export function DeliveryJobsView({
         {task.side === "Sales" && draft.status === "Picked" && !warehouseReached ? <article className="list-card top-gap">
           <strong>Reach warehouse</strong>
           <p>{nextStop ? liveWarehouseName(nextStop) : task.from}</p>
-          <div className="payment-meta-grid">
-            <div><span className="small-label">Consignment</span><strong>{task.consignmentId || task.linkedOrderIds.join(", ")}</strong></div>
+          {simple?<p>{draft.routeStops.length} stops &middot; {totalQty} pcs</p>:<div className="payment-meta-grid">
+            <div><span className="small-label">Consignment</span><strong>{simple?'Bundle '+task.id.slice(5,13).toUpperCase():task.consignmentId || task.linkedOrderIds.join(", ")}</strong></div>
             <div><span className="small-label">Orders</span><strong>{task.linkedOrderIds.join(", ")}</strong></div>
-          </div>
+          </div>}
           <div className="payment-card-actions top-gap">
             {mapsDirectionsUrl([nextStop ? liveWarehouseName(nextStop) : task.from]) ? <a className="primary-button" href={mapsDirectionsUrl([nextStop ? liveWarehouseName(nextStop) : task.from])} target="_blank" rel="noreferrer">Open map</a> : null}
             <button className="ghost-button" type="button" onClick={async () => {
@@ -2258,34 +2293,52 @@ export function DeliveryJobsView({
           const cashTotal = Object.entries(draftCollection.denominations).reduce((sum, [denomination, count]) => sum + (Number(denomination === "coins" ? 1 : denomination) * Number(count || 0)), 0);
           const amount = draftCollection.mode === "Cash" ? cashTotal : Number(draftCollection.amount || 0);
           const tolerance = customer?.collectionTolerance ?? 5;
-          const canFinish = !cheque.blocked(nextStop.orderId,draftCollection.mode,draftCollection.reference)&&amount > 0 && amount<=expectedAmount && (customer?.allowPartialCollection || Math.abs(amount - expectedAmount) <= tolerance);
+          const cashKey=JSON.stringify([task.id,nextStop.orderId,amount]);
+          const reviewCash=cheque.enabled&&draftCollection.mode==='Cash'&&amount>0&&amount<expectedAmount&&cashReview!==cashKey;
+          const canFinish = !savingReceipt&&!cheque.blocked(nextStop.orderId,draftCollection.mode,draftCollection.reference)&&amount > 0 && amount<=expectedAmount && (customer?.allowPartialCollection || Math.abs(amount - expectedAmount) <= tolerance);
           return <article className="list-card top-gap" style={{display:"grid",gridTemplateColumns:"minmax(0, 1fr)",gap:12}}>
-            <strong>{nextStop.deliveryCheck?'3. Collect payment':'Collection'} &middot; {nextStop.supplierName}</strong>
+            <DeliverySteps step={2} collect/>
+            <h2>{nextStop.supplierName}</h2>
             <div className="delivery-total">
               {nextStop.deliveryCheck&&<span>{nextStop.deliveryCheck.dispatched-nextStop.deliveryCheck.short} delivered / {nextStop.deliveryCheck.short} short</span>}
               <strong>Collect {rupees(expectedAmount)}</strong>
             </div>
             <div className="payment-card-actions top-gap">
-              {customer?.allowLaterCollection ? <button className="ghost-button" type="button" onClick={() => updateStopDraft(task.id, task, nextStop.orderId, { collectionStatus: "Later", picked: true })}>Collect later</button> : null}
-              <span className="small-label">{customer?.allowPartialCollection ? "Partial collection allowed" : `Full collection required (tolerance ${tolerance.toFixed(2)})`}</span>
+              {customer?.allowLaterCollection ? <button className="ghost-button" type="button" disabled={savingReceipt} onClick={() => updateStopDraft(task.id, task, nextStop.orderId, { collectionStatus: "Later", picked: true })}>Collect later</button> : null}
+              <small>{customer?.allowPartialCollection ? "Part payment allowed" : `Full payment required (tolerance ${tolerance.toFixed(2)})`}</small>
             </div>
             <div className="form-grid top-gap">
-              <label>Mode<select value={draftCollection.mode} onChange={(e) => {cheque.select(nextStop.orderId,e.target.value);updateCollectionDraft(task.id, nextStop.orderId, { mode: e.target.value as PaymentMode,amount:draftCollection.amount,reference:"" });}}><option>UPI</option><option>Cash</option>{customer?.allowChequeCollection ? <option>Cheque</option> : null}</select></label>
+              <div className="route-modes wide-field" inert={savingReceipt} role="group" aria-label="Payment mode">
+                {(['UPI','Cash',...(customer?.allowChequeCollection?['Cheque']:[])] as PaymentMode[]).map(mode=>
+                  <button type="button" key={mode} aria-pressed={draftCollection.mode===mode} onClick={()=>{
+                    if(mode===draftCollection.mode)return;
+                    setCashReview('');
+                    cheque.select(nextStop.orderId,mode);
+                    updateCollectionDraft(task.id,nextStop.orderId,{mode,amount:draftCollection.amount,reference:""});
+                  }}>{mode}</button>)}
+              </div>
               {draftCollection.mode !== "Cash" ? <label>Amount<input type="number" min="0" step="0.01" value={draftCollection.amount} onChange={(e) => updateCollectionDraft(task.id, nextStop.orderId, { amount: e.target.value })} /></label> : <div><span className="small-label">Cash total</span><strong>{cashTotal.toFixed(2)}</strong></div>}
-              {draftCollection.mode === "UPI" ? <label>UPI screenshot (optional)<input type="file" accept="image/*" onChange={async (e) => { const file = e.target.files?.[0]; if (!file) return; const uploaded = await onUploadProof(file); if (uploaded && typeof uploaded === "object" && "fileName" in uploaded) updateCollectionDraft(task.id, nextStop.orderId, { proofName: String((uploaded as { fileName: string }).fileName) }); }} /></label> : null}
-              {draftCollection.mode !== "Cash" ? <label>Reference / cheque no.<input value={draftCollection.reference} onChange={(e) => updateCollectionDraft(task.id, nextStop.orderId, { reference: e.target.value })} /></label> : null}
-              {draftCollection.mode === "Cash" ? <div className="wide-field form-grid">{["500", "200", "100", "50", "20", "10", "coins"].map((denomination) => <label key={denomination}>{denomination === "coins" ? "Coins value" : `Rs ${denomination} notes`}<input type="number" min="0" value={draftCollection.denominations[denomination] || ""} onChange={(e) => updateCollectionDraft(task.id, nextStop.orderId, { denominations: { ...draftCollection.denominations, [denomination]: e.target.value } })} /></label>)}</div> : null}
+
+              {draftCollection.mode !== "Cash" ? <label>{draftCollection.mode==='Cheque'?'Cheque number':'UPI reference (optional)'}<input value={draftCollection.reference} onChange={(e) => updateCollectionDraft(task.id, nextStop.orderId, { reference: e.target.value })} /></label> : null}
+              {draftCollection.mode === "UPI" ? <label className="wide-field">UPI screenshot (optional)<input type="file" accept="image/*" onChange={async (e) => { const file = e.target.files?.[0]; if (!file) return; const uploaded = await onUploadProof(file); if (uploaded && typeof uploaded === "object" && "fileName" in uploaded) updateCollectionDraft(task.id, nextStop.orderId, { proofName: String((uploaded as { fileName: string }).fileName) }); }} /></label> : null}
+              {draftCollection.mode === "Cash" ? <div className="wide-field form-grid route-cash">{["500", "200", "100", "50", "20", "10", "coins"].map((denomination) => <label key={denomination}>{denomination === "coins" ? "Coins value" : `Rs ${denomination} notes`}<input type="number" min="0" value={draftCollection.denominations[denomination] || ""} onChange={(e) => updateCollectionDraft(task.id, nextStop.orderId, { denominations: { ...draftCollection.denominations, [denomination]: e.target.value } })} /></label>)}</div> : null}
             </div>
             {cheque.notice(nextStop.orderId,draftCollection.mode)}
             <form key={nextStop.orderId} onSubmit={async event=>{
               event.preventDefault();
               if(!canFinish)return;
+              if(reviewCash){setCashReview(cashKey);return;}
+              setSavingReceipt(true);
+              try{
               const savedPayment=await onCreatePayment({ deliveryTaskId:nextStop.deliveryCheck?task.id:undefined, collection:cheque.enabled&&amount<expectedAmount?readCollection(event.currentTarget):undefined,side: "Sales", linkedOrderId: nextStop.orderId, amount, mode: draftCollection.mode, referenceNumber: draftCollection.reference.trim() || `${draftCollection.mode}-${nextStop.orderId}-${crypto.randomUUID()}`, proofName: draftCollection.proofName || undefined, verificationStatus: "Submitted", verificationNote: `Collected by delivery agent from ${nextStop.supplierName}.` });
               if(savedPayment===false)return;
               updateStopDraft(task.id, task, nextStop.orderId, { collectionStatus: "Collected", collectionMode: draftCollection.mode, collectionAmount: amount, collectionReference: draftCollection.reference.trim(), collectionProofName: draftCollection.proofName, cashDenominations: Object.fromEntries(Object.entries(draftCollection.denominations).map(([key, value]) => [key, Number(value || 0)])), paid: true, picked: true });
+              }finally{setSavingReceipt(false);}
             }}>
-              {cheque.enabled&&<ReceiptDifference allowShortSupply={!nextStop.deliveryCheck} snapshot={snapshot} orderId={nextStop.orderId} amount={String(amount)} due={expectedAmount}/>}
-              <button className="primary-button top-gap" type="submit" disabled={!canFinish}>{nextStop.deliveryCheck?'Save & next customer':'Save collection and next delivery'}</button>
+              {amount>expectedAmount&&<p role="alert">Amount exceeds the balance by {rupees(amount-expectedAmount)}.</p>}
+              {reviewCash&&<p role="status">{rupees(expectedAmount-amount)} left to collect</p>}
+              {cheque.enabled&&!reviewCash&&<ReceiptDifference key={itemCheckKey} allowShortSupply={!nextStop.deliveryCheck} snapshot={snapshot} orderId={nextStop.orderId} amount={String(amount)} due={expectedAmount}/>}
+              <button className="primary-button top-gap" type="submit" disabled={!canFinish}>{savingReceipt?'Saving...':reviewCash?'Review part payment':canFinish?'Save '+rupees(amount)+' & continue':'Save payment'}</button>
             </form>
           </article>;
         })() : null}
@@ -2393,10 +2446,10 @@ export function DeliveryJobsView({
   }
 
   return (
-    <section className="dashboard-grid">
-      <Panel title="Delivery bill filters" eyebrow="SO / PO booking dates in IST">{rangeLoad.loading&&<p role="status">Loading bill dates...</p>}{rangeLoad.error&&<p role="alert">{rangeLoad.error} <button type="button" className="ghost-button" onClick={rangeLoad.retry}>Retry dates</button></p>}{scannedIds.size?<p className="message success">Scanned bill: showing its complete delivery route.</p>:<><div className="form-grid"><label>Search party / SO / PO<input type="search" value={queueSearch} onChange={e=>setQueueSearch(e.target.value)}/></label><label>Sort bills<select value={queueSort} onChange={e=>setQueueSort(e.target.value as BillQueueSort)}><option value="oldest">Oldest first</option><option value="newest">Newest first</option><option value="party">Party A-Z</option><option value="amount">Highest bill amount</option><option value="quantity">Highest quantity</option></select></label><label>From date<input type="date" value={queueFrom} onChange={e=>setQueueFrom(e.target.value)}/></label><label>To date<input type="date" value={queueTo} onChange={e=>setQueueTo(e.target.value)}/></label></div><div className="payment-card-actions"><button type="button" className="ghost-button" onClick={()=>{setQueueFrom(indiaDateKey());setQueueTo(indiaDateKey());}}>Today</button><button type="button" className="ghost-button" onClick={()=>{setQueueFrom('');setQueueTo('');setQueueSearch('');setQueueSort('oldest');}}>All dates / reset</button></div></>}</Panel>
+    <section className="dashboard-grid route-queue">
+      <details className="route-filters" open={queueSearch||queueFrom||queueTo||rangeLoad.error?true:undefined}><summary>Search &amp; filter deliveries</summary>{rangeLoad.loading&&<p role="status">Loading bill dates...</p>}{rangeLoad.error&&<p role="alert">{rangeLoad.error} <button type="button" className="ghost-button" onClick={rangeLoad.retry}>Retry dates</button></p>}{scannedIds.size?<p className="message success">Scanned bill: showing its complete delivery route.</p>:<><div className="form-grid"><label>Search party / SO / PO<input type="search" value={queueSearch} onChange={e=>setQueueSearch(e.target.value)}/></label><label>Sort bills<select value={queueSort} onChange={e=>setQueueSort(e.target.value as BillQueueSort)}><option value="oldest">Oldest first</option><option value="newest">Newest first</option><option value="party">Party A-Z</option><option value="amount">Highest bill amount</option><option value="quantity">Highest quantity</option></select></label><label>From date<input type="date" value={queueFrom} onChange={e=>setQueueFrom(e.target.value)}/></label><label>To date<input type="date" value={queueTo} onChange={e=>setQueueTo(e.target.value)}/></label></div><div className="payment-card-actions"><button type="button" className="ghost-button" onClick={()=>{setQueueFrom(indiaDateKey());setQueueTo(indiaDateKey());}}>Today</button><button type="button" className="ghost-button" onClick={()=>{setQueueFrom('');setQueueTo('');setQueueSearch('');setQueueSort('oldest');}}>All dates / reset</button></div></>}</details>
 
-      <Panel title="My Delivery Jobs" eyebrow="Step by step">
+      <Panel title="My deliveries" eyebrow="">
       {showInternalTabs ? <div className="operations-work-tabs">
         <button className={deliveryTab === "current" ? "tab-button active" : "tab-button"} type="button" onClick={() => setDeliveryTab("current")}><LabelWithBadge label="Current Delivery" count={currentAssignments.length} /></button>
         <button className={deliveryTab === "new" ? "tab-button active" : "tab-button"} type="button" onClick={() => setDeliveryTab("new")}><LabelWithBadge label="New Assignment" count={newAssignments.length} /></button>
@@ -2407,8 +2460,8 @@ export function DeliveryJobsView({
         </div>
         <div className="stack-list payment-update-list">
           {deliveryTab === "current"
-            ? (currentAssignments.length > 0 ? <PaginatedList key="active" items={currentAssignments} getKey={task=>task.id} renderItem={task=><WorkflowItem workPage onOpenWork={()=>setOpenedDeliveryTask(task.id)} kind="delivery-dco" id={task.id} label={task.to}><details className="operations-job" open={scannedIds.has(task.id)||openedDeliveryTask===task.id||undefined}><summary><div><strong>{task.id.startsWith('DCO2-')?'Bundle '+task.id.slice(5,13).toUpperCase():task.id}</strong><small>{taskDraft(task).routeStops.find(stop=>!stop.picked)?.supplierName||task.to}</small></div><PendingAge since={taskSince(task)} now={now}/><span>{taskDraft(task).status} / Open job</span></summary>{renderTask(task)}</details></WorkflowItem>}/> : <div className="empty-card">No current active delivery. Start from New Assignment.</div>)
-            : (newAssignments.length === 0 ? <div className="empty-card">No new assignments.</div> : <PaginatedList key="new" items={newAssignments} getKey={task=>task.id} renderItem={task=><WorkflowItem workPage onOpenWork={()=>setOpenedDeliveryTask(task.id)} kind="delivery-dco" id={task.id} label={task.to}>{renderTask(task,true)}</WorkflowItem>}/>)}
+            ? (currentAssignments.length > 0 ? <PaginatedList key="active" items={currentAssignments} getKey={task=>task.id} renderItem={task=><WorkflowItem workPage onOpenWork={()=>setOpenedDeliveryTask(task.id)} kind="delivery-dco" id={task.id} label={task.side==='Sales'?taskDraft(task).routeStops.find(s=>!s.picked)?.supplierName||task.to:task.to} deliveryHint={task.side==='Sales'?'Bundle '+task.id.replace(/^DCO2-/,'').slice(0,8).toUpperCase()+' / '+taskDraft(task).routeStops.filter(s=>!s.picked).length+' stops left':undefined}><details className="operations-job" open={scannedIds.has(task.id)||openedDeliveryTask===task.id||undefined}><summary><div><strong>{task.id.startsWith('DCO2-')?'Bundle '+task.id.slice(5,13).toUpperCase():task.id}</strong><small>{taskDraft(task).routeStops.find(stop=>!stop.picked)?.supplierName||task.to}</small></div><PendingAge since={taskSince(task)} now={now}/><span>{taskDraft(task).status} / Open job</span></summary>{renderTask(task)}</details></WorkflowItem>}/> : <div className="empty-card">No current active delivery. Start from New Assignment.</div>)
+            : (newAssignments.length === 0 ? <div className="empty-card">No new assignments.</div> : <PaginatedList key="new" items={newAssignments} getKey={task=>task.id} renderItem={task=><WorkflowItem workPage onOpenWork={()=>setOpenedDeliveryTask(task.id)} kind="delivery-dco" id={task.id} label={task.side==='Sales'?task.from:task.to} deliveryHint={task.side==='Sales'?'Bundle '+task.id.replace(/^DCO2-/,'').slice(0,8).toUpperCase()+' / '+task.routeStops.length+' stops':undefined}>{renderTask(task,true)}</WorkflowItem>}/>)}
         </div>
       </Panel>
 

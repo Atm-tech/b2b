@@ -9,6 +9,15 @@ type Props={
  confirm:(body:unknown)=>Promise<void>;
 };
 
+export function DeliverySteps({step,collect}:{step:number;collect:boolean}){
+ return <ol className="route-steps" aria-label="Delivery progress">
+   {(collect?['Items','Photo','Payment']:['Items','Photo']).map((label,index)=>
+     <li key={label} aria-current={step===index?'step':undefined} className={index<step?'done':''}>
+       <b>{index<step?'\u2713':index+1}</b>{label}
+     </li>)}
+ </ol>
+}
+
 export function DeliveryCheck({state,taskId,orderId,customer,due,upload,confirm}:Props){
  const [missing,setMissing]=useState<Record<string,string>>({});
  const [photoStep,setPhotoStep]=useState(false);
@@ -28,21 +37,21 @@ export function DeliveryCheck({state,taskId,orderId,customer,due,upload,confirm}
  }
  if(!total)return <p role="alert">Dispatch details unavailable. Refresh this job before continuing.</p>;
  return <section className="delivery-check">
-   <span className="small-label">{photoStep?'2. Take a photo':'1. Check items'}</span>
+   <DeliverySteps step={photoStep?1:0} collect={collect>0}/>
    <h2>{customer}</h2>
-   {!photoStep&&<p>Everything here? Confirm below. For missing pieces, tap Short.</p>}
-   {items.map(({movementId:id,dispatched,short:q},k)=>{
+   {!photoStep&&<p>Check {total} pcs. Tap Short only for missing items.</p>}
+   {!photoStep&&items.map(({movementId:id,dispatched,short:q},k)=>{
      const variant=state.variants.find(v=>v.id===rows[k].variantId);
      const change=(v:string)=>setMissing({...missing,[id]:v});
      const active=missing[id]!==undefined;
-     return <div key={id} className="delivery-line">
+     return <div key={id} className={active?"delivery-line has-short":"delivery-line"}>
        <div><strong>{variant?.name||'Item '+(k+1)}</strong> <small>MRP {variant?.mrp}</small>
-         <p>{dispatched} dispatched {q>0&&q<=dispatched?' / '+q+' short / '+(dispatched-q)+' delivered':''}</p>
+         <p><strong>{dispatched} pcs</strong> dispatched</p>
        </div>
        {!photoStep&&(!active?<button type="button" className="ghost-button" onClick={()=>change('1')}>Short</button>:
         <button type="button" className="ghost-button" onClick={()=>{const next={...missing};delete next[id];setMissing(next)}}>Undo</button>)}
        {active&&!photoStep&&<div className="delivery-count">
-         <strong>Missing pieces</strong>
+         <strong>Missing pcs</strong>
          <button type="button" aria-label="Decrease short quantity" disabled={q<=1} onClick={()=>change(String(q-1))}>-</button>
          <input aria-label={'Missing pieces of '+variant?.name} type="number" inputMode="numeric" min={1} max={dispatched} value={missing[id]} onChange={e=>change(e.target.value)}/>
          <button type="button" aria-label="Increase short quantity" disabled={q>=dispatched} onClick={()=>change(String(q+1))}>+</button>
@@ -51,20 +60,22 @@ export function DeliveryCheck({state,taskId,orderId,customer,due,upload,confirm}
    })}
    {invalid?<p role="alert">Enter whole missing pieces between 1 and the dispatched quantity, or tap Undo.</p>:
     <div className="delivery-total" aria-live="polite">
-      <span>{total-short} delivered / {short} short</span>
-      {short>0&&<span>{rupees(value)} shortage pending approval</span>}
+      <span><b>{total-short} delivered</b> &middot; {short} short</span>
+      {short>0&&<span>{rupees(value)} short &middot; Send for SM approval</span>}
       <strong>{collect?'Collect '+rupees(collect):'No payment now'}</strong>
     </div>}
    {!photoStep?<button type="button" className="primary-button" disabled={invalid} onClick={()=>setPhotoStep(true)}>{short?'Confirm quantities':'All items received'} &rarr; Photo</button>:<>
-     <button type="button" className="ghost-button" disabled={busy} onClick={()=>setPhotoStep(false)}>Edit quantities</button>
-     <label>{short===total?'Shortage photo':'Delivery photo'}<input type="file" accept="image/*" capture="environment" disabled={busy} onChange={e=>{
+     <button type="button" className="route-link" disabled={busy} onClick={()=>setPhotoStep(false)}>Edit quantities</button>
+     <label className="route-camera">
+       <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="M3 7h4l2-3h6l2 3h4v13H3Z"/><circle cx="12" cy="13" r="4"/></svg>
+       {proof?'Photo saved. Tap to retake':short===total?'Take shortage photo':'Take delivery photo'}<input type="file" accept="image/*" capture="environment" disabled={busy} onChange={e=>{
        const file=e.target.files?.[0]; if(!file)return;
        e.target.value='';setProof('');
        void run(async()=>{const result=await upload(file) as {fileName?:string};
         if(!result?.fileName)throw Error('Please retake the photo.');
         setProof(result.fileName)});
      }}/></label>
-     {proof&&<span>Photo ready</span>}
+
      <button type="button" className="primary-button" disabled={!proof||busy||invalid} onClick={()=>run(()=>confirm({taskId,orderId,proof,items,collect}))}>{busy?'Saving...':short===total?'Report all missing':collect?'Save & collect '+rupees(collect):'Finish stop'}</button>
    </>}
    {error&&<p role="alert">{error}</p>}
