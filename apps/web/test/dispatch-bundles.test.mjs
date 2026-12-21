@@ -74,6 +74,18 @@ test('Dispatch keeps picked SOs together across number search and repeated QR sc
   props.snapshot.users=[{id:2,username:'rahul',role:'Out Delivery',roles:['Out Delivery','Collection Agent'],active:true}];
   props.snapshot.counterparties=[];
   await act(async()=>root.render(h(DispatchBundles,props)));
+  state.orders.push({...orders[0],id:'SO2-test3',orderNumber:'SO-003-20DEC-26-27',party:'Shop 3',lines:[{...orders[0].lines[0],id:'L3'}]});
+  state.dockets.push({id:'D3',status:'Ready',salesOrderId:'L3'});
+  await act(async()=>root.render(h(DispatchBundles,props)));
+  const clickButton=async text=>act(async()=>[...document.querySelectorAll('button')].find(b=>b.textContent===text).click());
+  await clickButton('+ Add SOs');
+  await submit('SO-003');
+  assert.equal(document.querySelector('.dispatch-target select').value,id);
+  await clickButton('Add to Bundle NEW');
+  assert.deepEqual(calls.pop(),['bundle-add',{warehouseId:'W',consignmentId:id,docketIds:['D3'],customers:{'SO2-test3':{address:undefined,latitude:undefined,longitude:undefined}}}]);
+  state.dockets[2].consignmentId=id;
+  await act(async()=>root.render(h(DispatchBundles,props)));
+  assert.match(document.body.textContent,/3 SOs/);
   const select=document.querySelector('select');
   assert.equal(select.value,'');
   await act(async()=>{select.value='rahul';select.dispatchEvent(new Event('change',{bubbles:true}))});

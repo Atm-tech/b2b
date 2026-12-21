@@ -22,6 +22,7 @@ export function DispatchBundles({state,snapshot,warehouse,user,focus,mutate,clai
  const [search,setSearch]=useState(''),[notice,notify]=useState(''),[busy,setBusy]=useState(false);
  const [scanning,scan]=useState(false),[opened,open]=useState(''),[highlight,show]=useState('');
  const [agents,setAgents]=useState<Record<string,string>>({}),[confirm,setConfirm]=useState('');
+ const [target,setTarget]=useState('');
  const handled=useRef('');
  const sales=state.orders.filter(o=>o.side==='Sales');
  const lines=new Map(sales.flatMap(o=>o.lines.map(l=>[l.id,o] as const)));
@@ -33,6 +34,8 @@ export function DispatchBundles({state,snapshot,warehouse,user,focus,mutate,clai
  const draft=selected.flatMap(id=>ready.filter(o=>o.id===id));
  const staff=snapshot.users.filter(u=>u.active&&[u.role,...u.roles].includes('Collection Agent')&&[u.role,...u.roles].some(r=>r==='Out Delivery'||r==='Delivery'));
  const active=(state.consignments||[]).filter(b=>['Ready','Pending Pickup'].includes(b.status)&&!state.deliveryTasks?.some(t=>t.consignmentId===b.id&&['Handed Over','Delivered'].includes(t.status))).reverse();
+ const editable=active.filter(b=>b.status==='Ready'||state.deliveryTasks?.some(t=>t.consignmentId===b.id&&t.status==='Planned'));
+ const targetAvailable=!target||editable.some(b=>b.id===target);
  const current=waiting.find(o=>o.id===opened);
  const options=tab==='pick'?waiting:ready;
  const [pages,setPages]=useState({pick:1,tag:1});
@@ -80,7 +83,7 @@ export function DispatchBundles({state,snapshot,warehouse,user,focus,mutate,clai
  const focused=useRef<HTMLElement>(null);
  useEffect(()=>{if(highlight&&tab==='tag')focused.current?.scrollIntoView?.({block:'nearest'})},[highlight,tab]);
  function switchTo(next:'pick'|'tag'){
-  setTab(next);setSearch('');notify('');show('');desk.current?.scrollIntoView?.({block:'start'});
+  setTarget('');setTab(next);setSearch('');notify('');show('');desk.current?.scrollIntoView?.({block:'start'});
  }
  function toggle(o:Order){
   if(tab==='pick'){choose(o.id);return}
@@ -127,8 +130,21 @@ export function DispatchBundles({state,snapshot,warehouse,user,focus,mutate,clai
   }
   open('');
  }
+ function customersFor(orders:Order[]){
+  return Object.fromEntries(orders.map(o=>{
+   const p=snapshot.counterparties.find(c=>c.id===o.details?.partyId);
+   return [o.id,{address:p?.deliveryAddress||p?.address,latitude:p?.latitude,longitude:p?.longitude}];
+  }));
+ }
  async function create(){
   const docketIds=draft.flatMap(o=>picks.filter(d=>d.status==='Ready'&&!d.consignmentId&&o.lines.some(l=>l.id===d.salesOrderId)).map(d=>d.id));
+  if(target){
+   if(!targetAvailable)throw Error('This bundle is no longer available. Choose another bundle.');
+   await mutate('bundle-add',{warehouseId:warehouse,consignmentId:target,docketIds,customers:customersFor(draft)});
+   select([]);setSearch('');show(target);setTarget('');setConfirm('');
+   notify('Added '+draft.length+(draft.length===1?' SO':' SOs')+' to '+short(target)+'.');
+   return;
+  }
   const result=await mutate('consignment',{warehouseId:warehouse,docketIds});
   select([]);setSearch('');show(result.state.consignments!.at(-1)!.id);setTab('tag');notify('Bundle created. Select a Wishmaster.');
  }
@@ -158,7 +174,7 @@ export function DispatchBundles({state,snapshot,warehouse,user,focus,mutate,clai
     <button disabled={!done||busy} className="primary-button" onClick={()=>run(()=>finish(current))}>{current.details?.deliveryMode==='Self Collection'?'Confirm customer handover':'Finish picking'}</button>
    </>}</PickingGame>
   </article>:<>
-   {tab==='tag'&&pendingBundles.length>0&&!term&&(!draft.length||highlight)&&<div className="dispatch-bundles">
+   {tab==='tag'&&pendingBundles.length>0&&!target&&!term&&(!draft.length||highlight)&&<div className="dispatch-bundles">
     {pendingBundles.map(b=>{
     const orders=sales.filter(o=>bundled.get(o.id)===b.id);
     const task=state.deliveryTasks?.find(t=>t.consignmentId===b.id);
@@ -167,11 +183,15 @@ export function DispatchBundles({state,snapshot,warehouse,user,focus,mutate,clai
      <div className="dispatch-title"><strong>{short(b.id)}</strong><span>{task?'Ready for handover':'Choose Wishmaster'}</span></div>
      <details><summary>{orders.length} {orders.length===1?'SO':'SOs'} &middot; {orders[0]?.party}{orders.length>1?' + '+(orders.length-1)+' more':''}</summary>
       {orders.map(o=><p key={o.id}>{label(o)} / {o.party}</p>)}</details>
+     {ready.length>0&&editable.includes(b)&&<button type="button" className="ghost-button" disabled={busy} onClick={()=>{
+      setTarget(b.id);setConfirm('');show('');notify('Select picked SOs or scan their QR codes.');
+      desk.current?.scrollIntoView?.({block:'start'});
+     }}>+ Add SOs</button>}
      {!task?<><label>Wishmaster<select value={agent} onChange={e=>setAgents({...agents,[b.id]:e.target.value})}>
       <option value="">Select Wishmaster</option>{staff.map(u=><option key={u.id} value={u.username}>{u.fullName||u.username} ({u.username})</option>)}
      </select></label>
      <button className="primary-button" disabled={busy||!agent} onClick={()=>run(async()=>{
-      const customers=Object.fromEntries(orders.map(o=>{const p=snapshot.counterparties.find(c=>c.id===o.details?.partyId);return [o.id,{address:p?.deliveryAddress||p?.address,latitude:p?.latitude,longitude:p?.longitude}]}));
+      const customers=customersFor(orders);
       await mutate('bundle-tag',{consignmentId:b.id,assignedTo:agent,customers});notify('Assigned to '+agent+'.');
      })}>Tag Wishmaster</button></>:<>
       <strong>Assigned to {task.assignedTo}</strong>
@@ -183,13 +203,21 @@ export function DispatchBundles({state,snapshot,warehouse,user,focus,mutate,clai
     </article>
    })}
    </div>}
-   {(tab==='pick'||ready.length>0||!active.length||term)&&<div ref={list} className="dispatch-list">
+   {(tab==='pick'||ready.length>0||target||!active.length||term)&&<div ref={list} className="dispatch-list">
     <div className="dispatch-title"><strong>{tab==='pick'?'Orders to pick':'Select picked SOs'}</strong>
-     {tab==='tag'&&draft.length>0?<button className="dispatch-reset" disabled={busy} onClick={()=>{select([]);notify('')}}>Clear selection</button>:<span>{matches.length} {matches.length===1?'order':'orders'}</span>}
+     {tab==='tag'&&draft.length>0?<button className="dispatch-reset" disabled={busy} onClick={()=>{select([]);setTarget('');notify('')}}>Clear selection</button>:<span>{matches.length} {matches.length===1?'order':'orders'}</span>}
     </div>
-    {tab==='tag'&&draft.length>0&&<div className="dispatch-selection">
+    {tab==='tag'&&(draft.length>0||target)&&<div className="dispatch-selection">
+      {(editable.length>0||target)&&<label className="dispatch-target">Add to
+       <select disabled={busy} value={target} onChange={e=>{setTarget(e.target.value);notify('');setConfirm('')}}>
+        <option value="">New bundle</option>
+        {!targetAvailable&&<option disabled value={target}>Bundle unavailable</option>}
+        {editable.map(b=><option key={b.id} value={b.id}>{short(b.id)} / {sales.find(o=>bundled.get(o.id)===b.id)?.party}{b.assignedTo?' / '+b.assignedTo:''}</option>)}
+       </select>
+      </label>}
       <strong>{draft.length} {draft.length===1?'SO':'SOs'} selected</strong>
-      <button className="dispatch-main" disabled={busy} onClick={()=>run(create)}>Create bundle</button>
+      <button className="dispatch-main" disabled={busy||!draft.length||!targetAvailable} onClick={()=>run(create)}>{target?'Add to '+short(target):'Create bundle'}</button>
+      {target&&<button type="button" className="dispatch-reset" disabled={busy} onClick={()=>{setTarget('');select([]);notify('')}}>Cancel</button>}
     </div>}
     {pager('Top')}
     {!matches.length&&<p className="dispatch-empty">{term?'No matching SOs.':tab==='tag'?'Picked orders will appear here.':'All orders picked.'}</p>}

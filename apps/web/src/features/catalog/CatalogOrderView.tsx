@@ -97,7 +97,9 @@ export type CartLine = {
 };
 
 export function CatalogOrderView(props: CatalogOrderViewProps) {
-  const { snapshot, mode, title, eyebrow, persistKey, searchRequestToken = 0, products, parties, warehouses, paymentMethods, stockSummary, purchaseOrders = [], orderForm, setOrderForm, onCreateParty, onUpdateParty, onUploadProof, onSubmit, rightPanel } = props;
+  const isPurchase = props.mode === "purchase";
+  const { snapshot, mode, title, eyebrow, persistKey, searchRequestToken = 0, products, parties, warehouses, paymentMethods, stockSummary, purchaseOrders = [], orderForm: rawForm, setOrderForm, onCreateParty, onUpdateParty, onUploadProof, onSubmit, rightPanel } = props;
+  const orderForm = isPurchase ? rawForm : { ...rawForm, deliveryMode: rawForm.deliveryMode || "Delivery" };
   const emptyDraft = {
     collectorUsername:"",
     wantedQuantities:{} as Record<string,string>,
@@ -187,7 +189,7 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
   const [completedOrder, setCompletedOrder] = useState<{ orderId: string; kind: "purchase" | "sales" } | null>(null);
   const [completedOrderBillAsset, setCompletedOrderBillAsset] = useState<{ orderId: string; kind: "purchase" | "sales"; fileName: string; blob: Blob } | null>(null);
   const completedOrderDownloadRef = useRef<string>("");
-  const isPurchase = mode === "purchase";
+
   const partyType = isPurchase ? "Supplier" : "Shop";
   const partyLabel = isPurchase ? "supplier / vendor" : "customer / shop";
   const partyDraftGstNa = partyDraft.gstNumber.trim().toUpperCase() === "N/A";
@@ -978,9 +980,9 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
   function validatePaymentStep() {
     const advanceAmount = Number(advancePayment.amount || 0);
     const nextErrors = {
-      paymentMode: !orderForm.paymentMode,
-      cashTiming: orderForm.paymentMode === "Cash" && !orderForm.cashTiming,
-      deliveryMode: !orderForm.deliveryMode,
+      paymentMode: isPurchase && !orderForm.paymentMode,
+      cashTiming: isPurchase ? orderForm.paymentMode === "Cash" && !orderForm.cashTiming : !["In Hand","At Delivery","Later"].includes(orderForm.cashTiming),
+      deliveryMode: isPurchase ? !orderForm.deliveryMode : !["Delivery","Self Collection"].includes(orderForm.deliveryMode),
       advanceAmount: advancePayment.enabled && (advanceAmount <= 0 || advanceAmount > cartTotal),
       advanceMode: advancePayment.enabled && !advancePayment.mode,
       advanceCashProof: advancePayment.enabled && advancePayment.mode === "Cash" && !advancePayment.proofName
@@ -1819,16 +1821,16 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
                     Entry Date
                     <input type="date" value={checkoutDate} max={new Date().toISOString().slice(0, 10)} onChange={(e) => setCheckoutDate(e.target.value)} />
                   </label>
-                  <label data-error-key="paymentMode" className={cartErrors.paymentMode ? "field-error" : ""}>
+                  {isPurchase && <label data-error-key="paymentMode" className={cartErrors.paymentMode ? "field-error" : ""}>
                     Payment Method
                     <select value={orderForm.paymentMode} onChange={(e) => { setCartErrors((current) => ({ ...current, paymentMode: false })); setOrderForm((current: any) => ({ ...current, paymentMode: e.target.value as PaymentMode | "" })); }}>
                       <option value="">Select</option>
                       {paymentMethods.map((method) => <option key={method.code} value={method.code}>{method.code}</option>)}
                     </select>
-                  </label>
-                  {orderForm.paymentMode === "Cash" ? <label data-error-key="cashTiming" className={cartErrors.cashTiming ? "field-error" : ""}>
+                  </label>}
+                  {!isPurchase || orderForm.paymentMode === "Cash" ? <label data-error-key="cashTiming" className={cartErrors.cashTiming ? "field-error" : ""}>
                     Cash Timing
-                    <select value={orderForm.cashTiming} onChange={(e) => { setCartErrors((current) => ({ ...current, cashTiming: false })); setOrderForm((current: any) => ({ ...current, cashTiming: e.target.value })); }}>
+                    <select required value={orderForm.cashTiming || ""} onChange={(e) => { setCartErrors((current) => ({ ...current, cashTiming: false })); setOrderForm((current: any) => ({ ...current, cashTiming: e.target.value })); }}>
                       <option value="">Select</option>
                       <option>In Hand</option>
                       <option>At Delivery</option>
@@ -1837,8 +1839,8 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
                   </label> : null}
                   <label data-error-key="deliveryMode" className={cartErrors.deliveryMode ? "field-error" : ""}>
                     Delivery Mode
-                    <select value={orderForm.deliveryMode} onChange={(e) => { setCartErrors((current) => ({ ...current, deliveryMode: false })); setOrderForm((current: any) => ({ ...current, deliveryMode: e.target.value })); }}>
-                      <option value="">Select</option>
+                    <select required value={orderForm.deliveryMode} onChange={(e) => { setCartErrors((current) => ({ ...current, deliveryMode: false })); setOrderForm((current: any) => ({ ...current, deliveryMode: e.target.value })); }}>
+                      {isPurchase && <option value="">Select</option>}
                       {isPurchase ? <><option>Dealer Delivery</option><option>Self Collection</option></> : <><option>Delivery</option><option>Self Collection</option></>}
                     </select>
                   </label>
@@ -1988,7 +1990,7 @@ export function CatalogOrderView(props: CatalogOrderViewProps) {
                   {!isPurchase ? <div><span className="small-label">TOD</span><strong>{cartTodAmount.toFixed(2)}</strong></div> : null}
                   <div><span className="small-label">Bill total</span><strong>{cartTotal.toFixed(2)}</strong></div>
                   <div><span className="small-label">Entry date</span><strong>{checkoutDate || "Today"}</strong></div>
-                  <div><span className="small-label">Payment</span><strong>{orderForm.paymentMode}{orderForm.paymentMode === "Cash" && orderForm.cashTiming ? ` / ${orderForm.cashTiming}` : ""}</strong></div>
+                  <div><span className="small-label">{isPurchase ? "Payment" : "Cash Timing"}</span><strong>{isPurchase ? orderForm.paymentMode + (orderForm.paymentMode === "Cash" && orderForm.cashTiming ? ` / ${orderForm.cashTiming}` : "") : orderForm.cashTiming}</strong></div>
                   {billTaxOverride.enabled ? <div><span className="small-label">Bill tax override</span><strong>{billTaxOverride.gstRate === "NA" ? "0" : billTaxOverride.gstRate}% / {billTaxOverride.taxMode === "NA" ? "Exclusive" : billTaxOverride.taxMode}</strong></div> : null}
                   {advancePayment.enabled ? <div><span className="small-label">{isPurchase ? "Advance given" : "Advance taken"}</span><strong>{Number(advancePayment.amount || 0).toFixed(2)} / {advancePayment.mode}{advancePayment.mode === "Cash" ? " / cash photo attached" : ""}</strong></div> : null}
                   <div><span className="small-label">Delivery mode</span><strong>{orderForm.deliveryMode}</strong></div>

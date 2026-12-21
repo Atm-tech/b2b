@@ -28,6 +28,48 @@ test('self collection keeps booking assignment and SM can retag without changing
  assert.equal(result.audit.at(-1)?.actor,sm.id);
 });
 
+
+test('add whole SOs before and after tagging, keeping one trip and allowing the same agent on a separate bundle',()=>{
+ let s=booked();
+ const warehouseId='W';
+ for(const party of ['Second','Third','Fourth','Fifth']){
+  s=applyStockV2Page(s,'order',{side:'Sales',party,details:{deliveryMode:'Delivery',cashTiming:'At Delivery'},lines:[{variantId:s.variants[0].id,quantity:2,rate:80,gstRate:0}]},seller);
+ }
+ const orderIds=s.orders.map(o=>o.id);
+ s=applyStockV2Page(s,'docket-create',{orderIds,warehouseId},warehouse);
+ const ids=s.dockets!.map((d,i)=>{d.weightKg=i+1;return d.id;});
+ const create=(i:number)=>applyStockV2Page(s,'consignment',{warehouseId,docketIds:[ids[i]]},warehouse);
+ s=create(0);
+ const consignmentId=s.consignments![0].id;
+ const action={warehouseId,consignmentId,assignedTo:'rahul'};
+ const add=(i:number)=>applyStockV2Page(s,'bundle-add',{warehouseId,consignmentId,docketIds:[ids[i]]},warehouse);
+ s=add(1);
+ assert.equal(s.consignments![0].totalWeightKg,3);
+ assert.equal(s.deliveryTasks?.length||0,0);
+ assert.throws(()=>add(1),/once/);
+ s=applyStockV2Page(s,'bundle-tag',action,warehouse);
+ const before=s.deliveryTasks![0];
+ s=create(3);
+ s=applyStockV2Page(s,'bundle-tag',{...action,consignmentId:s.consignments![1].id},warehouse);
+ assert.throws(()=>add(3),/bundled/);
+ s=add(2);
+ assert.equal(s.deliveryTasks!.length,2);
+ assert.equal(s.consignments![0].totalWeightKg,6);
+ const task=s.deliveryTasks![0];
+ assert.deepEqual(task.linkedOrderIds,orderIds.slice(0,3));
+ assert.deepEqual(task.routeStops.slice(0,2),before.routeStops);
+ assert.equal(task.routeStops[2].amountToPay,160);
+ assert.equal(s.orders[2].collectorUsername,'rahul');
+ assert.equal(stockOnHand(s,s.variants[0].id),100);
+ assert.throws(()=>applyStockV2Page(s,'delivery-update',{taskId:task.id,status:'Picked',routeStops:before.routeStops},warehouse),/changed/);
+ s=applyStockV2Page(s,'delivery-update',{taskId:task.id,status:'Picked'},warehouse);
+ assert.throws(()=>add(4),/picked up/);
+ s=applyStockV2Page(s,'bundle-handover',action,warehouse);
+ assert.equal(stockOnHand(s,s.variants[0].id),86);
+ assert.throws(()=>add(4),/before pickup/);
+ assert.equal(s.deliveryTasks![1].status,'Planned');
+});
+
 test('picked SOs form one unassigned bundle, then a single Wishmaster trip and atomic handover',()=>{
  let s=booked();
  s=applyStockV2Page(s,'order',{side:'Sales',party:'Second',collectorUsername:'premature',details:{deliveryMode:'Delivery',paymentMode:'Cash',cashTiming:'At Delivery'},lines:[{variantId:s.variants[0].id,quantity:5,rate:80,gstRate:0}]},seller);

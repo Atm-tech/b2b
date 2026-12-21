@@ -168,15 +168,18 @@ export function applyStockV2Page(source:StockV2,action:string,b:any,u:AppUser):S
  }else if(action==='docket-create'){
   if(!Array.isArray(b.orderIds)||!b.orderIds.length)throw Error('Choose sales orders.');s.dockets||=[];for(const id of b.orderIds){const o=findOrder(id);if(o.side!=='Sales')throw Error('Choose sales orders.');o.details={...o.details,warehouseStatus:'Ready for Dispatch'};for(const l of o.lines){if(l.quantity<=l.fulfilled+l.cancelled||s.dockets.some(d=>d.salesOrderId===l.id&&!['Delivered'].includes(d.status)))continue;s.dockets.push({id:'DCK2-'+randomUUID(),salesOrderId:l.id,shopId:o.details?.partyId||'',shopName:o.party,productSku:l.variantId,warehouseId:String(b.warehouseId||''),quantity:l.quantity-l.fulfilled-l.cancelled,weightKg:0,containerWeightKg:0,status:'Ready',createdAt:now});}}
   s.workClaims=s.workClaims?.filter(c=>!b.orderIds.includes(c.orderId));
- }else if(action==='consignment'||action==='bundle-tag'||action==='bundle-handover'){
+ }else if(action==='consignment'||action==='bundle-add'||action==='bundle-tag'||action==='bundle-handover'){
   const creating=action==='consignment';
   const bundle=s.consignments?.find(c=>c.id===b.consignmentId);
   if(!creating&&(!bundle||bundle.warehouseId!==b.warehouseId))throw Error('Choose a bundle in this warehouse.');
-  const ids:string[]=creating?b.docketIds:bundle!.docketIds;
+  const adding=action==='bundle-add';
+  if(adding&&(!Array.isArray(b.docketIds)||!b.docketIds.length||!['Ready','Pending Pickup'].includes(bundle!.status)))throw Error('Choose picked SOs and a bundle before pickup.');
+  const ids:string[]=creating?b.docketIds:adding?[...bundle!.docketIds,...b.docketIds]:bundle!.docketIds;
   if(!Array.isArray(ids)||!ids.length||new Set(ids).size!==ids.length)throw Error('Select picked SOs only once.');
+  const incoming=new Set<string>(adding?b.docketIds:[]);
   const picks=ids.map(id=>{
    const d=s.dockets?.find(x=>x.id===id);
-   if(!d||d.warehouseId!==b.warehouseId||(creating?(d.consignmentId||d.status!=='Ready'):d.consignmentId!==bundle!.id))throw Error('This SO is unavailable or already bundled.');
+   if(!d||d.warehouseId!==b.warehouseId||((creating||incoming.has(id))?(d.consignmentId||d.status!=='Ready'):d.consignmentId!==bundle!.id))throw Error('This SO is unavailable or already bundled.');
    return d;
   });
   const orders=[...new Set(picks.map(d=>s.orders.find(o=>o.lines.some(l=>l.id===d.salesOrderId))))].map(o=>{
@@ -188,17 +191,34 @@ export function applyStockV2Page(source:StockV2,action:string,b:any,u:AppUser):S
   });
   const linked=orders.map(o=>o.id);
   const tasks=s.deliveryTasks?.filter(t=>t.side==='Sales'&&t.mode==='Delivery'&&(t.consignmentId&&t.consignmentId===bundle?.id||t.linkedOrderIds.some(id=>linked.includes(id))))||[];
-  if(action!=='bundle-handover'&&tasks.length)throw Error('This bundle already has a delivery assignment.');
+  const existing=adding?tasks.find(t=>t.consignmentId===bundle!.id):undefined;
+  const additions=orders.filter(o=>picks.some(d=>incoming.has(d.id)&&o.lines.some(l=>l.id===d.salesOrderId)));
+  if(adding){
+    if(bundle!.status==='Pending Pickup'){
+      const original=linked.filter(id=>!additions.some(o=>o.id===id));
+      if(!existing||tasks.length!==1||existing.status!=='Planned'||existing.assignedTo!==bundle!.assignedTo||
+         original.length!==existing.linkedOrderIds.length||!original.every(id=>existing.linkedOrderIds.includes(id)&&existing.routeStops.some(stop=>stop.orderId===id)))
+        throw Error('This assignment changed or was picked up. Refresh the bundle.');
+    }else if(tasks.length||bundle!.assignedTo)throw Error('Review the delivery assignment.');
+    bundle!.docketIds=ids;
+    bundle!.totalWeightKg=picks.reduce((n,d)=>n+d.weightKg,0);
+    for(const d of picks)if(incoming.has(d.id))d.consignmentId=bundle!.id;
+    if(!existing){
+      s.audit.push({at:now,actor:u.id,action,id:bundle!.id});
+      return s;
+    }
+  }
+  if(!adding&&action!=='bundle-handover'&&tasks.length)throw Error('This bundle already has a delivery assignment.');
   if(creating){
    const id='DCO2-'+randomUUID();
    for(const d of picks)d.consignmentId=id;
    (s.consignments||=[]).push({id,docketIds:ids,warehouseId:b.warehouseId,assignedTo:'',totalWeightKg:picks.reduce((n,d)=>n+d.weightKg,0),status:'Ready',createdBy:u.fullName,createdAt:now});
    s.audit.push({at:now,actor:u.id,action,id});return s;
   }
-  if(action==='bundle-tag'){
-   const agent=String(b.assignedTo||'').trim().toLowerCase();
-   if(!agent||bundle!.status!=='Ready')throw Error('Select a Wishmaster for an unassigned bundle.');
-   const stops:DeliveryTask['routeStops']=orders.map(o=>{
+  if(action==='bundle-tag'||adding){
+   const agent=adding?existing!.assignedTo:String(b.assignedTo||'').trim().toLowerCase();
+   if(!agent||(!adding&&bundle!.status!=='Ready'))throw Error('Select a Wishmaster for an unassigned bundle.');
+   const stops:DeliveryTask['routeStops']=(adding?additions:orders).map(o=>{
     const lines=o.lines.filter(l=>l.quantity>l.cancelled+l.fulfilled);
     const ledger=orderLedger(s,o);
     const due=money(Math.max(0,lines.reduce((n,l)=>n+(l.quantity-l.cancelled-l.fulfilled)*l.rate*(1+l.gstRate/100),0)-ledger.advance));
@@ -210,7 +230,19 @@ export function applyStockV2Page(source:StockV2,action:string,b:any,u:AppUser):S
      locationLabel:customer?.address||o.party,latitude:customer?.latitude,longitude:customer?.longitude,
      amountToPay:collect?due:0,paymentRequired:collect,reached:false,checked:false,paid:due<=0,picked:false};
    });
-   for(const order of orders)order.collectorUsername=agent;
+   for(const order of adding?additions:orders)order.collectorUsername=agent;
+   if(existing){
+     for(const d of picks)if(incoming.has(d.id))d.status='Tagged';
+     existing.linkedOrderIds.push(...additions.map(o=>o.id));
+     existing.routeStops.push(...stops);
+     existing.routeHint=existing.routeStops.map(stop=>stop.locationLabel).join(' -> ');
+     existing.to=existing.routeStops.map(stop=>stop.supplierName).join(', ');
+     existing.cashCollectionRequired=existing.routeStops.some(stop=>stop.paymentRequired);
+     existing.paymentAction=existing.cashCollectionRequired?'Collect Payment':'None';
+     existing.lastActionAt=now;
+     s.audit.push({at:now,actor:u.id,action,id:bundle!.id});
+     return s;
+   }
    bundle!.assignedTo=agent;bundle!.status='Pending Pickup';
    for(const d of picks)d.status='Tagged';
    const cash=stops.some(stop=>stop.paymentRequired);
@@ -246,6 +278,7 @@ export function applyStockV2Page(source:StockV2,action:string,b:any,u:AppUser):S
    }
   }
   if(task.side==='Sales'&&b.routeStops){
+    if(task.id===task.consignmentId&&(b.routeStops.length!==task.routeStops.length||task.routeStops.some(stop=>!b.routeStops.some((x:any)=>x.orderId===stop.orderId))))throw Error('Bundle contents changed. Refresh before pickup.');
     for(const stop of b.routeStops)if(stop.collectionMode==='Cheque'){
       const receipt=s.payments.find(p=>p.orderId===stop.orderId&&p.details?.chequeApprovalId&&p.status!=='Rejected'&&p.reference===stop.collectionReference&&p.amount===Number(stop.collectionAmount));
       if(!receipt||!task.routeStops.some(x=>x.orderId===stop.orderId))throw Error('Record an SM-approved cheque for this stop first.');

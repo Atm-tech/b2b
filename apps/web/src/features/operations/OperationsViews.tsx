@@ -1925,7 +1925,7 @@ export function DeliveryJobsView({
 
   function taskDraft(task: DeliveryTask) {
     const saved=drafts[task.id];
-    if(saved&&!(task.id===task.consignmentId&&saved.status!==task.status))return {...saved,routeStops:saved.routeStops.map(stop=>{const live=task.routeStops.find(s=>s.orderId===stop.orderId);return (stop.deliveryExceptionId||live?.deliveryExceptionId)&&live?live:stop;})};
+    if(saved&&!(task.id===task.consignmentId&&(saved.status!==task.status||saved.routeStops.length!==task.routeStops.length)))return {...saved,routeStops:saved.routeStops.map(stop=>{const live=task.routeStops.find(s=>s.orderId===stop.orderId);return (stop.deliveryExceptionId||live?.deliveryExceptionId)&&live?live:stop;})};
     return {
       routeHint: task.routeHint || "",
       weightProofName: task.weightProofName || "",
@@ -1948,7 +1948,7 @@ export function DeliveryJobsView({
 
   function updateStopDraft(taskId: string, task: DeliveryTask, orderId: string, updates: Partial<DeliveryTask["routeStops"][number]>) {
     setDrafts((current) => {
-      const draft = task.id===task.consignmentId&&current[taskId]?.status!==task.status?taskDraft(task):current[taskId] || taskDraft(task);
+      const draft = task.id===task.consignmentId&&(current[taskId]?.status!==task.status||current[taskId]?.routeStops.length!==task.routeStops.length)?taskDraft(task):current[taskId] || taskDraft(task);
       const routeStops = draft.routeStops.map((stop) => stop.orderId === orderId ? { ...stop, ...updates } : stop);
       return {
         ...current,
@@ -1963,7 +1963,7 @@ export function DeliveryJobsView({
 
   function moveStopToFront(taskId: string, task: DeliveryTask, orderId: string) {
     setDrafts((current) => {
-      const draft = task.id===task.consignmentId&&current[taskId]?.status!==task.status?taskDraft(task):current[taskId] || taskDraft(task);
+      const draft = task.id===task.consignmentId&&(current[taskId]?.status!==task.status||current[taskId]?.routeStops.length!==task.routeStops.length)?taskDraft(task):current[taskId] || taskDraft(task);
       const target = draft.routeStops.find((stop) => stop.orderId === orderId);
       if (!target) return current;
       const remaining = draft.routeStops.filter((stop) => stop.orderId !== orderId);

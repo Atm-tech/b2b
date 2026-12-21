@@ -283,6 +283,8 @@ body:not(.ana-session) .stock-v2 .content-shell .v2-shared-pages button[class="g
 .dispatch-desk .dispatch-pick{padding:8px 13px;background:#e1f3ef;color:#07665c;font-size:15px;font-weight:700;border-radius:9px;white-space:nowrap}
 .dispatch-desk .dispatch-check{flex:none;display:grid;place-items:center;width:23px;height:23px;border-radius:6px;border:1.5px solid #8ba8a7;font-weight:800}
 .dispatch-desk [aria-pressed=true] .dispatch-check{background:#066e68;border-color:#066e68;color:#fff}
+.dispatch-desk .dispatch-target{display:flex;align-items:center;gap:10px;flex:1 1 100%;min-width:0;font-weight:700}
+.dispatch-desk .dispatch-target select{flex:1;min-width:0;width:0;min-height:42px;font-size:16px}
 .dispatch-desk .dispatch-selection{position:sticky;top:calc(var(--dispatch-offset) + var(--dispatch-tabs-height));z-index:2;background:#def4ed;color:#094f49}
 .dispatch-desk button.dispatch-reset{background:none;color:#066e68;min-height:36px;font-size:14px;font-weight:700;padding:0 10px}
 .dispatch-desk .dispatch-empty{padding:22px 12px 32px;text-align:center;color:#536a72}
