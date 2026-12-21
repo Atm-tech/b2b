@@ -6,11 +6,12 @@ export type ReturnHandover={id:string;orderId:string;category:'Normal'|'Expired'
 const optional=(b:any,keys:string[])=>Object.fromEntries(keys.filter(k=>b?.[k]!==undefined).map(k=>{const value=String(b[k]);if(value.length>2000)throw Error(k+' is too long.');return [k,value];}));
 export function returnPending(s:StockV2,movementId:string,excluding?:string){return (s.returnHandovers||[]).filter(r=>r.id!==excluding&&['Pending SM','Approved','Discrepancy'].includes(r.status)).flatMap(r=>r.lines).filter(l=>l.movementId===movementId).reduce((n,l)=>n+l.quantity,0);}
 export function returnable(s:StockV2,movementId:string,excluding?:string){const m=s.movements.find(m=>m.id===movementId);return m?Math.max(0,Math.abs(m.quantity)-s.movements.filter(r=>r.kind==='Sales return'&&r.reference===m.id).reduce((n,r)=>n+r.quantity,0)-(s.shortages||[]).filter(c=>c.movementId===m.id&&c.status!=='Rejected').reduce((n,c)=>n+c.quantity,0)-returnPending(s,m.id,excluding)):0;}
-function allocateItems(s:StockV2,o:Order,rows:any[]) {
+function allocateItems(s:StockV2,o:Order,rows:any[],shortSupply=false) {
   const lines:ReturnHandover['lines']=[];
   const seen=new Set<string>();
-  for(const row of rows){const line=o.lines.find(l=>l.id===row.linkedOrderLineId);let remaining=Number(row.quantity);if(!line||seen.has(line.id)||!Number.isFinite(remaining)||remaining<=0)throw Error('Choose each return item once and enter a positive quantity.');seen.add(line.id);
-   for(const m of s.movements.filter(m=>m.kind==='Dispatch'&&m.orderId===o.id&&m.lineId===line.id&&s.bills.some(b=>b.movementIds.includes(m.id)))){const q=Math.min(remaining,returnable(s,m.id));if(q>0){lines.push({lineId:line.id,movementId:m.id,variantId:m.variantId,quantity:q,rate:m.rate});remaining-=q;}if(remaining<=1e-8)break;}
+  for(const row of rows){const line=o.lines.find(l=>l.id===row.linkedOrderLineId);let remaining=Number(row.quantity);if(!line||seen.has(line.id)||!Number.isFinite(remaining)||remaining<=0)throw Error('Choose each item once and enter a positive quantity.');seen.add(line.id);
+   for(const m of s.movements.filter(m=>m.kind==='Dispatch'&&m.orderId===o.id&&m.lineId===line.id&&(shortSupply||s.bills.some(b=>b.movementIds.includes(m.id))))){const q=Math.min(remaining,returnable(s,m.id));if(q>0){lines.push({lineId:line.id,movementId:m.id,variantId:m.variantId,quantity:q,rate:m.rate});remaining-=q;}if(remaining<=1e-8)break;}
+   if(remaining>1e-8&&shortSupply)throw Error('Short quantity exceeds the available dispatch balance after returns and shortages.');
    if(remaining>1e-8)throw Error('Return quantity exceeds the billed dispatch balance after pending returns and shortages.');
   }
   return lines;
@@ -19,10 +20,15 @@ function allocateItems(s:StockV2,o:Order,rows:any[]) {
 // A receipt is not a stock movement. Only verified money opens an item claim.
 function collectionBalance(s:StockV2,o:Order){
   const ledger=orderLedger(s,o);
-  if(ledger.billed)return ledger.due;
+  const billed=new Set(s.bills.filter(b=>b.orderId===o.id).flatMap(b=>b.movementIds));
   // A delivery handover can precede the accounts bill. Never collect on booked quantities.
-  const dispatched=s.movements.filter(m=>m.kind==='Dispatch'&&m.orderId===o.id).reduce((n,m)=>n+movementValue(m),0);
-  return money(Math.max(0,dispatched-ledger.paid-ledger.credits));
+  const unbilled=s.movements.filter(m=>m.kind==='Dispatch'&&m.orderId===o.id&&!billed.has(m.id));
+  const approved=(s.shortages||[]).filter(c=>c.orderId===o.id&&c.status==='Approved');
+  const outstanding=unbilled.reduce((sum,m)=>{
+    const credit=approved.filter(c=>c.movementId===m.id).reduce((n,c)=>n+movementValue({...m,quantity:c.quantity}),0);
+    return sum+movementValue(m)-credit;
+  },0);
+  return money(Math.max(0,ledger.billed+outstanding-ledger.paid-ledger.credits));
 }
 
 function processCollection(s:StockV2,o:Order,p:Payment,due:number) {
@@ -38,7 +44,7 @@ function processCollection(s:StockV2,o:Order,p:Payment,due:number) {
   if(!['Short supply','Return'].includes(d.reason))return s;
   const rows=JSON.parse(d.items||'[]');
   if(!Array.isArray(rows)||!rows.length||rows.length>500)throw Error('Enter affected item quantities.');
-  const lines=allocateItems(s,o,rows);
+  const lines=allocateItems(s,o,rows,d.reason==='Short supply');
   d.itemSummary=rows.map(row=>{
     const line=o.lines.find(l=>l.id===row.linkedOrderLineId)!;
     return (s.variants.find(v=>v.id===line.variantId)?.name||line.variantId)+' x '+Number(row.quantity);

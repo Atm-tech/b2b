@@ -27,6 +27,8 @@ body.bconnect-new-version > .cart-overlay:not([data-workspace="new"]),body.bconn
 .stock-v2.v2-legacy-shell .v2-dock{position:fixed;display:grid;grid-template-columns:repeat(var(--dock-columns,4),minmax(0,1fr));gap:4px;left:50%;right:auto;bottom:max(8px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(920px,calc(100% - 32px));margin:0;padding:4px;border:1px solid #dce6ec;border-radius:20px;background:#fafdffed;box-shadow:0 12px 40px #173b4c26;z-index:1000;overflow:visible}
 .stock-v2.v2-legacy-shell .v2-dock button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:56px;border:0;border-radius:16px;background:transparent;color:#597381;padding:8px;white-space:normal}
 .stock-v2.v2-legacy-shell .v2-dock button.active{background:linear-gradient(110deg,#11676b,#008b96);color:#fff;box-shadow:0 4px 14px #087f7b30}
+.v2-dock .dock-icon{position:relative;overflow:visible}
+.app-dock.v2-dock .dock-icon .pending-count-badge{top:-4px;right:auto;left:calc(100% + 2px);min-width:17px;min-height:17px;height:17px;padding:0 4px;font-size:11px;line-height:1;background:#c9232c;color:white;box-shadow:0 0 0 1px white;white-space:nowrap;pointer-events:none}
 .v2-legacy-shell .dock-icon .sidebar-vector-icon{display:block;width:20px;height:20px;margin:0}
 .v2-legacy-shell .dock-label{font-size:13px;font-weight:800}
 .v2-legacy-shell :is(button,summary,input,select):focus-visible{outline:3px solid #168d88;outline-offset:3px}

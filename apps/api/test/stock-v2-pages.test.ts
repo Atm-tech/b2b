@@ -127,6 +127,24 @@ test('part receipts keep remaining due, require a reason, and never change stock
  assert.equal(orderLedger(paid,o).due,0);
  assert.deepEqual(paid.movements,s.movements);
 });
+test('4 dispatched at 80, 3 short and 80 received before billing settles once after approval',()=>{
+ const start=fixture();let s=applyStockV2Page(start,'order',{side:'Sales',party:'Test',details:{cashTiming:'At Delivery',deliveryMode:'Delivery'},lines:[{variantId:start.variants[0].id,quantity:4,rate:80,gstRate:0}]},seller);
+ const o=s.orders[0],line=o.lines[0];
+ s=applyStockV2(s,'dispatch',{orderId:o.id,reference:'TEST',lines:[{lineId:line.id,quantity:4}]},warehouse.id);
+ assert.throws(()=>receipt(s,'Short supply',80,5,'Submitted'),/Short quantity exceeds/);
+ assert.throws(()=>receipt(s,'Return',80,3,'Submitted'),/billed dispatch/);
+ const submitted=receipt(s,'Short supply',80,3,'Submitted');
+ assert.equal(submitted.shortages?.length,0);
+ s=applyStockV2Page(submitted,'payment-review',{paymentId:submitted.payments.at(-1)!.id,status:'Verified',reviewNote:'UPI checked'},accounts);
+ const claim=s.shortages![0];
+ assert.equal(claim.quantity,3);
+ assert.equal(s.payments.at(-1)!.details?.claimValue,'240.00');
+ s=applyStockV2Page(s,'shortage',{claimId:claim.id,decision:'Approved',note:'Confirmed'},accounts);
+ assert.throws(()=>receipt(s,'',240),/outstanding/);
+ s=applyStockV2(s,'bill',{orderId:o.id,reference:'TEST-BILL',movementIds:[claim.movementId]},accounts.id);
+ assert.deepEqual(orderLedger(s,o),{billed:320,paid:80,credits:240,due:0,advance:0});
+ assert.equal(stockOnHand(s,line.variantId),96);
+});
 test('short supply posts credit once after approval without inventing stock',()=>{
  const s=collectionFixture(),o=s.orders[0];
  assert.throws(()=>receipt(s,'Short supply',300,8),/exceeds/);

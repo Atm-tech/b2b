@@ -1,4 +1,4 @@
-import {isSalesTeamManager,type AppUser} from '@aapoorti-b2b/domain';
+import {isAssignedOperationsTask,isSalesTeamManager,type AppUser} from '@aapoorti-b2b/domain';
 import type {State} from './types';
 
 export function productionDemand(s:State){
@@ -14,7 +14,7 @@ export function productionDemand(s:State){
  }).sort((a,b)=>b.shortage-a.shortage);
 }
 
-export function productionAttention(s:State,user:AppUser,modules:string[]){
+export function productionAttention(s:State,user:AppUser,modules:string[],users:AppUser[]=[user]){
  const roles=new Set([user.role,...user.roles||[]]);
  const manager=isSalesTeamManager(user);
  const items:{module:string;title:string;count:number}[]=[];
@@ -33,9 +33,22 @@ export function productionAttention(s:State,user:AppUser,modules:string[]){
  const billed=new Set(s.bills.flatMap(b=>b.movementIds));
  add('Billing','Receipts and dispatches to bill',s.movements.filter(m=>['Receipt','Dispatch'].includes(m.kind)&&!billed.has(m.id)).length);
  if(roles.has('Accounts')||roles.has('Admin'))add('Payments','Payments to verify',s.payments.filter(p=>p.status==='Submitted').length);
- add('Payments','Orders with balances due',s.ledger.filter(l=>l.due>0).length);
+ if(manager)add('Payments','Cheques awaiting approval',(s.chequeRequests||[]).filter(r=>r.status==='Pending').length);
+ const collector=roles.has('Collection Agent')&&!roles.has('Admin')&&!roles.has('Accounts');
+ if(collector){
+  const assigned=new Set(s.orders.filter(o=>o.side==='Sales'&&
+    (o.createdBy===user.id||o.collectorUsername?.toLowerCase()===user.username.toLowerCase())&&
+    ((o.details?.paymentMode||'Cash')!=='Cash'||o.details?.cashTiming==='Later')).map(o=>o.id));
+  const submitted=new Set(s.payments.filter(p=>p.status==='Submitted').map(p=>p.orderId));
+  add('Payments','Collections due',s.ledger.filter(l=>l.due>0&&assigned.has(l.orderId)&&!submitted.has(l.orderId)).length);
+ }else add('Payments','Orders with balances due',s.ledger.filter(l=>l.due>0).length);
  add('Shortages','Shortages to review',(s.shortages||[]).filter(r=>r.status==='Reported').length);
- const tasks=(s.deliveryTasks||[]).filter(t=>t.status!=='Delivered'&&(roles.has('Delivery Manager')||roles.has('Admin')||t.assignedTo===user.username));
+ const side=roles.has('Delivery')?null:roles.has('In Delivery')?'Purchase':roles.has('Out Delivery')?'Sales':null;
+ const tasks=(s.deliveryTasks||[]).filter(t=>t.status!=='Delivered'&&!(t.side==='Purchase'&&t.status==='Handed Over')&&
+  (roles.has('Delivery Manager')||roles.has('Admin')||((!side||side===t.side)&&isAssignedOperationsTask(t.assignedTo,user,users))));
+ if(!manager&&!roles.has('Warehouse Manager')&&!roles.has('Admin')){
+  add('Returns','My open returns',(s.returnHandovers||[]).filter(r=>r.ownerId===user.id&&['Pending SM','Approved','Discrepancy'].includes(r.status)).length);
+ }
  add('NewAssignment','New assignments',tasks.filter(t=>t.status==='Planned').length);
  add('CurrentDelivery','Open delivery tasks',tasks.filter(t=>t.status!=='Planned'||!modules.includes('NewAssignment')).length);
  if(manager)add('Returns','Returns awaiting SM review',(s.returnHandovers||[]).filter(r=>['Pending SM','Discrepancy'].includes(r.status)).length);

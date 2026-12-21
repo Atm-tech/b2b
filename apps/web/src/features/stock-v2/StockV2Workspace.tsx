@@ -4,7 +4,7 @@ import {ReturnConditionButtons} from '../sales/ReturnConditionButtons';
 import {trackAction} from '../../app/pending';
 import {StockApprovals} from './StockApprovals';
 import {productionAttention,productionDemand} from './production';
-import {DataTable} from '../../components/ui';
+import {DataTable,PendingBadge} from '../../components/ui';
 import {BillWorkProgress} from '../../components/BillWorkProgress';
 import {HeaderBillScanner} from '../../components/HeaderBillScanner';
 import {LegacyStockPages,sharedStockPages} from './LegacyStockPages';
@@ -126,7 +126,9 @@ export function StockV2Workspace({cartActions,cartResumes,backControl,accountCon
  const label=(module:string)=>{const entry=navigation.entries.find(entry=>entry.module===module);return entry?displayLabel(entry.view,user)||module:module;};
  const icon=(module:string)=>navigation.entries.find(entry=>entry.module===module)?.view||module;
  const open=(module:string)=>{if(module!==editor.module)onClearBillFocus?.();const entry=navigation.entries.find(entry=>entry.module===module);if(entry&&commonViews.includes(module)&&onSharedOpen){onSharedOpen(entry.view);return;}if(modules.includes(module))setEditor({...editor,module,action:''});};
- const attention=s&&editor.module==='Overview'?productionAttention(s,user,modules):[];
+ const attention=fullState?productionAttention(fullState,user,modules,sharedSnapshot?.users):[];
+ const pendingByModule=new Map<string,number>();
+ for(const item of attention)pendingByModule.set(item.module,(pendingByModule.get(item.module)||0)+item.count);
  const personalHome=editor.module==='Overview'&&(isManagedSalesAccount(user)||roles.includes('Data Analyst'));
  const held=cartActions?.held.filter(cart=>modules.some(m=>m===cart.module)&&(editor.module==='Overview'||editor.module===cart.module))||[];
  return <section className={`stock-v2 app-shell v2-legacy-shell${preferredSimpleMode(user)?' simple-shell':''}`}  aria-label="New version workspace">
@@ -223,6 +225,6 @@ export function StockV2Workspace({cartActions,cartResumes,backControl,accountCon
  {['Sales','Purchases'].includes(editor.module)&&can(editor.module)&&<details><summary>Cancel a pending quantity</summary><form inert={busy} className="v2-editor" onSubmit={e=>{e.preventDefault();void post('cancel',v);}}>{orderSelect(editor.module==='Sales'?'Sales':'Purchase')}<label>Pending line<select value={v.lineId||''} required onChange={e=>set('lineId',e.target.value)}><option value="">Choose line</option>{o?.lines.filter(l=>l.quantity>l.fulfilled+l.cancelled).map(l=><option key={l.id} value={l.id}>{variantLabel(l.variantId)}</option>)}</select></label>{field('quantity','Quantity to cancel','number')}<button disabled={busy}>Cancel pending quantity</button></form></details>}
  </>}
  </section></>} </div></div>
- <nav className="mobile-tab-bar app-dock four-tab-bar v2-dock" style={{'--dock-columns':dock.length} as CSSProperties} aria-label="Primary navigation">{dock.map(m=><button key={m} type="button" disabled={busy} className={editor.module===m?'tab-button active':'tab-button'} aria-current={editor.module===m?'page':undefined} onClick={()=>open(m)}><span className="dock-icon"><SidebarVectorIcon view={icon(m)}/></span><span className="dock-label">{label(m)}</span></button>)}</nav>
+ <nav className="mobile-tab-bar app-dock four-tab-bar v2-dock" style={{'--dock-columns':dock.length} as CSSProperties} aria-label="Primary navigation">{dock.map(m=><button key={m} type="button" disabled={busy} className={editor.module===m?'tab-button active':'tab-button'} aria-current={editor.module===m?'page':undefined} onClick={()=>open(m)}><span className="dock-icon"><SidebarVectorIcon view={icon(m)}/><PendingBadge count={pendingByModule.get(m)||0}/></span><span className="dock-label">{label(m)}</span></button>)}</nav>
  </section>;
 }

@@ -2228,7 +2228,7 @@ export function DeliveryJobsView({
           const amount = draftCollection.mode === "Cash" ? cashTotal : Number(draftCollection.amount || 0);
           const tolerance = customer?.collectionTolerance ?? 5;
           const canFinish = !cheque.blocked(nextStop.orderId,draftCollection.mode,draftCollection.reference)&&amount > 0 && amount<=expectedAmount && (customer?.allowPartialCollection || Math.abs(amount - expectedAmount) <= tolerance);
-          return <article className="list-card top-gap">
+          return <article className="list-card top-gap" style={{display:"grid",gridTemplateColumns:"minmax(0, 1fr)",gap:12}}>
             <strong>Collection - {nextStop.supplierName}</strong>
             <p>Due {expectedAmount.toFixed(2)}. Select collection now or, only for allowed retailers, collection later.</p>
             <div className="payment-card-actions top-gap">

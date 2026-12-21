@@ -26,6 +26,14 @@ import {createElement,act,useState} from 'react';
   assert.equal(m.productionAttention(demandState,userFor('sm'),['Stock Approvals'])[0].count,1);
   assert.equal(m.productionAttention(demandState,userFor('p','Purchaser'),['Demand'])[0].count,1);
   assert.deepEqual(m.productionAttention(demandState,userFor('wh','Warehouse Manager'),['Receipts','Dispatch']),[]);
+  const rider={...userFor('ravi','Out Delivery'),roles:['Out Delivery','Collection Agent']};
+  const delivery={...demandState,deliveryTasks:['Planned','Picked','Handed Over','Delivered'].map(status=>({side:'Sales',assignedTo:'RAVI',status})),
+    orders:['ravi','someone','ravi'].map((collectorUsername,id)=>({id,side:'Sales',collectorUsername,details:{cashTiming:'Later'},lines:[]})),
+    payments:[{orderId:2,status:'Submitted'}],ledger:[0,1,2].map(orderId=>({orderId,due:50})),
+    returnHandovers:[{ownerId:7,status:'Approved'},{ownerId:7,status:'Received'}]};
+  delivery.deliveryTasks.push({side:'Sales',assignedTo:'someone',status:'Planned'},{side:'Purchase',assignedTo:'ravi',status:'Picked'});
+  const counts=m.productionAttention(delivery,rider,['NewAssignment','CurrentDelivery','Payments','Returns']);
+  assert.deepEqual(Object.fromEntries(counts.map(i=>[i.module,i.count])),{NewAssignment:1,CurrentDelivery:2,Payments:1,Returns:1});
   demandState.stockRequests[0].status='Used';demandState.stock[0].reserved=12;
   assert.deepEqual(m.productionDemand(demandState).map(r=>r.shortage),[2]);
   demandState.stock[0].onHand=12;assert.deepEqual(m.productionDemand(demandState),[]);
@@ -55,6 +63,8 @@ import {createElement,act,useState} from 'react';
   assert.ok(cards.some(n=>n.textContent.includes('My analytics')));
   assert.equal(cards.length,salesViews.length-1);
   assert.equal(document.querySelectorAll('.v2-dock button').length,4);
+  assert.equal(document.querySelector('.v2-dock .pending-count-badge')?.textContent,'1');
+  assert.equal(document.querySelectorAll('.v2-dock .pending-count-badge').length,1);
   assert.ok(!calls.includes('/sales-controls/analytics'),'home analytics uses New-version transport');
   await act(async()=>{cards.find(n=>n.textContent.includes('My analytics')).click();await new Promise(r=>setTimeout(r,20));});
   assert.equal(document.querySelector('.app-topbar-copy strong').textContent,'Analytics');
