@@ -12,7 +12,11 @@ export type Bill = { id:string; side:'Purchase'|'Sales'; orderId:string; movemen
 export type Payment = { details?:Record<string,string>;createdBy?:number;id:string; orderId:string; amount:number; kind:'Payment'|'Refund';status:'Submitted'|'Verified'|'Rejected'; reference:string; createdAt:string;reviewNote?:string };
 export type Shortage={id:string;movementId:string;orderId:string;quantity:number;reason:string;status:'Reported'|'Approved'|'Rejected';createdBy:number;decidedBy?:number;note?:string};
 export type StockRequest={urgentAt?:string;reminderCount?:number;id:string;cartId:string;cartLineId:string;variantId:string;requestedTotal:number;availableAtRequest:number;shortageQuantity:number;status:'Pending'|'Approved'|'Rejected'|'Cancelled'|'Used';createdBy:number;createdAt:string;decidedBy?:number;decisionAt?:string;note?:string;orderId?:string};
-export type StockV2 = { notes?:NoteRecord[];specialPrices?:StockOffer[];dockets?:DeliveryDocket[];consignments?:DeliveryConsignment[];deliveryTasks?:DeliveryTask[];returnHandovers?:ReturnHandover[];workClaims?:StockWorkClaim[];stockRequests:StockRequest[];variants:Variant[]; orders:Order[]; movements:Movement[]; bills:Bill[]; payments:Payment[];shortages:Shortage[]; imports:string[]; opening?:{cutoff:string; basis:string;sourceFile?:string;sourceSha256?:string;sourceQuantity?:number;sourceRows?:number}; audit:{at:string; actor:number; action:string; id:string}[] };
+export type ChequeRequest = {
+ id:string; orderId:string; requesterId:number; requester:string; limit:number; createdAt:string;
+ status:'Pending'|'Approved'|'Rejected'|'Used'; decidedBy?:number; decidedAt?:string; paymentId?:string;
+};
+export type StockV2 = { chequeRequests?:ChequeRequest[]; notes?:NoteRecord[];specialPrices?:StockOffer[];dockets?:DeliveryDocket[];consignments?:DeliveryConsignment[];deliveryTasks?:DeliveryTask[];returnHandovers?:ReturnHandover[];workClaims?:StockWorkClaim[];stockRequests:StockRequest[];variants:Variant[]; orders:Order[]; movements:Movement[]; bills:Bill[]; payments:Payment[];shortages:Shortage[]; imports:string[]; opening?:{cutoff:string; basis:string;sourceFile?:string;sourceSha256?:string;sourceQuantity?:number;sourceRows?:number}; audit:{at:string; actor:number; action:string; id:string}[] };
 const orderDate = new Intl.DateTimeFormat('en-US', {
  timeZone: 'Asia/Kolkata', day: '2-digit', month: '2-digit', year: 'numeric'
 });

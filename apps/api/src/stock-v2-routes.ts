@@ -25,7 +25,8 @@ const rights:Record<string,string[]>={
  'work-claim':['Purchaser','Accounts','Admin','Warehouse Manager','In Delivery','Out Delivery','Delivery Manager'],'work-release':['Purchaser','Accounts','Admin','Warehouse Manager','In Delivery','Out Delivery','Delivery Manager'],'work-takeover':['Admin'],
  variant:['Admin','Accounts','Purchaser'],'catalog-import':['Admin','Accounts','Purchaser'],opening:['Admin','Accounts'],order:['Admin','Purchaser','Sales'],
  receipt:['Admin','Warehouse Manager','In Delivery','Delivery Manager'],dispatch:['Admin','Warehouse Manager','Out Delivery','Delivery Manager'],
- bill:['Admin','Accounts'],payment:['Admin','Accounts','Collection Agent','Sales','Purchaser'],'payment-review':['Admin','Accounts'],
+ bill:['Admin','Accounts'],'cheque-request':['Admin','Accounts','Collection Agent','Sales','Out Delivery','Delivery'],'cheque-decision':['Sales'],
+ payment:['Admin','Accounts','Collection Agent','Sales','Purchaser','Out Delivery','Delivery'],'payment-review':['Admin','Accounts'],
  cancel:['Admin','Sales','Purchaser'],return:['Admin','Warehouse Manager','Accounts'],shortage:['Admin','Warehouse Manager','Accounts','Sales'],'stock-request':['Admin','Sales'],'stock-request-cancel':['Admin','Sales'],'stock-request-decision':['Sales']
 };
 const roles=(u:AppUser)=>new Set([u.role,...u.roles||[]]);
@@ -36,7 +37,7 @@ async function visibleState(s:StockV2,u:AppUser,db:Db){
  const full=has(u,['Admin','Accounts','Data Analyst','Warehouse Manager','Delivery Manager','In Delivery','Out Delivery']);
  const orders=full?s.orders:s.orders.filter(o=>o.createdBy===u.id||(o.side==='Sales'&&(isSalesTeamManager(u)||(has(u,['Collection Agent'])&&o.collectorUsername===u.username.toLowerCase()))));
  const ids=new Set(orders.map(o=>o.id));
- const result={...s,orders,stockRequests:(s.stockRequests||[]).filter(r=>r.createdBy===u.id||isSalesTeamManager(u)||(has(u,['Purchaser'])&&['Approved','Used'].includes(r.status))),shortages:(s.shortages||[]).filter(c=>ids.has(c.orderId)),movements:full?s.movements:s.movements.filter(m=>m.orderId&&ids.has(m.orderId)),bills:s.bills.filter(b=>ids.has(b.orderId)),payments:s.payments.filter(p=>ids.has(p.orderId)||(full&&!p.orderId)),audit:full?s.audit:s.audit.filter(a=>a.actor===u.id),imports:[]};
+ const result={...s,orders,chequeRequests:(s.chequeRequests||[]).filter(r=>ids.has(r.orderId)&&(isSalesTeamManager(u)||r.requesterId===u.id)),stockRequests:(s.stockRequests||[]).filter(r=>r.createdBy===u.id||isSalesTeamManager(u)||(has(u,['Purchaser'])&&['Approved','Used'].includes(r.status))),shortages:(s.shortages||[]).filter(c=>ids.has(c.orderId)),movements:full?s.movements:s.movements.filter(m=>m.orderId&&ids.has(m.orderId)),bills:s.bills.filter(b=>ids.has(b.orderId)),payments:s.payments.filter(p=>ids.has(p.orderId)||(full&&!p.orderId)),audit:full?s.audit:s.audit.filter(a=>a.actor===u.id),imports:[]};
  const authors=[...new Set(result.stockRequests.map(r=>r.createdBy))];
  const names=new Map<number,string>();
  if(authors.length){
@@ -81,9 +82,19 @@ export function createStockV2Router(deps:Deps){
    if(action==='delivery-task'&&payload.side==='Sales'&&(!payload.mode||payload.mode==='Delivery'))throw Error('Create a bundle and tag a Wishmaster from Dispatch.');
    if(action==='delivery-task'&&!(await db.query("SELECT id FROM users WHERE active=TRUE AND lower(username)=$1 AND (role=ANY($2) OR roles_json ?| $2)",[String(payload.assignedTo||'').trim().toLowerCase(),['Delivery','In Delivery','Out Delivery','Collection Agent','Warehouse Manager','Delivery Manager']])).rows.length)throw Error('Choose active delivery or warehouse staff.');
    if(action==='delivery-update'&&!has(u,['Admin','Warehouse Manager','Delivery Manager'])){const task=s.deliveryTasks?.find(t=>t.id===payload.taskId);if(!task||task.assignedTo!==u.username)throw Error('This delivery task is not assigned to you.');}
-   if(action==='payment'){payload.status=has(u,['Admin','Accounts'])?'Verified':'Submitted';if(payload.kind==='Refund'&&!has(u,['Admin','Accounts']))throw Error('Accounts must record refunds.');if(has(u,['Collection Agent'])&&!has(u,['Admin','Accounts'])){const o=s.orders.find(o=>o.id===payload.orderId);if(!o||o.side!=='Sales'||o.collectorUsername!==u.username.toLowerCase())throw Error('This collection is not assigned to you.');}}
+   if(['payment','cheque-request'].includes(action)){
+     const order=s.orders.find(o=>o.id===payload.orderId);
+     const assigned=order?.collectorUsername===u.username.toLowerCase();
+     if(has(u,['Delivery','Out Delivery','Collection Agent'])&&!has(u,['Admin','Accounts'])&&(!assigned||order?.side!=='Sales'))throw Error('This collection is not assigned to you.');
+     if(action==='cheque-request'&&!has(u,['Admin','Accounts'])&&!assigned&&order?.createdBy!==u.id)throw Error('Choose your own or assigned SO.');
+     if(action==='cheque-request'||(order?.side==='Sales'&&payload.mode==='Cheque')){
+       const party=await db.query('SELECT allow_cheque_collection FROM counterparties WHERE id=$1 AND type=$2',[order?.details?.partyId,'Shop']);
+       if(!party.rows[0]?.allow_cheque_collection)throw Error('Cheque collection is disabled for this customer.');
+     }
+   }
+   if(action==='payment'){payload.status=has(u,['Admin','Accounts'])?'Verified':'Submitted';if(payload.kind==='Refund'&&!has(u,['Admin','Accounts']))throw Error('Accounts must record refunds.');}
    if(action==='shortage'){if(payload.decision&&!has(u,['Admin','Accounts','Warehouse Manager']))throw Error('Only Accounts or warehouse management can verify a shortage.');if(!has(u,['Admin','Accounts','Warehouse Manager'])){const m=s.movements.find(m=>m.id===payload.movementId);if(!s.orders.some(o=>o.id===m?.orderId&&o.createdBy===u.id))throw Error('Only shortages against your own orders may be reported.');}}
-   if(['cancel','payment'].includes(action)&&!has(u,['Admin','Accounts','Collection Agent'])){const o=s.orders.find(o=>o.id===payload.orderId);if(!o||o.createdBy!==u.id)throw Error('Only your own orders may be changed.');}
+   if(['cancel','payment'].includes(action)&&!has(u,['Admin','Accounts','Collection Agent'])&&!(action==='payment'&&has(u,['Delivery','Out Delivery']))){const o=s.orders.find(o=>o.id===payload.orderId);if(!o||o.createdBy!==u.id)throw Error('Only your own orders may be changed.');}
    const job=workOrderId(s,action,payload);
    if(['dispatch','receipt','return','return-receive','return-discrepancy','order-ready','purchase-return'].includes(action)){if(!job)throw Error('Choose the original SO or PO.');assertStockWork(s,job,u,payload.workClaimId);}
    if(action==='docket-create')for(const id of payload.orderIds||[])assertStockWork(s,id,u,payload.workClaims?.[id]);
@@ -92,18 +103,18 @@ export function createStockV2Router(deps:Deps){
    const next=action.startsWith('work-')?changeStockWork(s,action,payload,u):applyStockV2Page(s,action,payload,u);
    assignOrderNumbers(next.orders);
    if(job)releaseCompletedStockWork(next,action,job);
-   if(action==='stock-request'&&payload.resendRequestId&&deps.push){
+   if((action==='cheque-request'||(action==='stock-request'&&payload.resendRequestId))&&deps.push){
     const managers=await db.query(`SELECT id,username,role,roles_json AS roles,warehouse_ids_json AS "warehouseIds" FROM users WHERE active=TRUE AND lower(username)='sm'`);
     const article=next.variants.find(v=>v.id===payload.variantId);
     for(const manager of managers.rows){
-     if(isSalesTeamManager(manager)&&canWarehouse(manager,w))alerts.push({id:Number(manager.id),body:u.fullName+' requested '+Number(payload.requestedTotal)+' units of '+(article?.name||'an item')+'. Review Stock Approvals.'});
+     if(isSalesTeamManager(manager)&&canWarehouse(manager,w))alerts.push({id:Number(manager.id),body:action==='cheque-request'?u.fullName+' requested cheque collection for '+next.orders.find(o=>o.id===payload.orderId)?.party+'. Review in Payments.':u.fullName+' requested '+Number(payload.requestedTotal)+' units of '+(article?.name||'an item')+'. Review Stock Approvals.'});
     }
    }
    await db.query('UPDATE stock_v2_workspaces SET state=$2::jsonb,revision=revision+1 WHERE warehouse_id=$1',[w,JSON.stringify(next)]);
    return {state:await visibleState(next,u,db),revision:row.revision+1};
   });
   // Only notify after the transaction commits. Push failure must not replay a successful mutation.
-  for(const alert of alerts)void deps.push?.(alert.id,'Urgent stock approval',alert.body,'/?stockRequests=1').catch(()=>console.warn('Stock reminder push unavailable'));
+  for(const alert of alerts)void deps.push?.(alert.id,action==='cheque-request'?'Cheque approval':'Urgent stock approval',alert.body,action==='cheque-request'?'/':'/?stockRequests=1').catch(()=>console.warn('Stock reminder push unavailable'));
   res.json(result);
  }catch(e){res.status(409).json({message:e instanceof Error?e.message:'Operation rejected. Nothing was posted.'});}});
  return router;

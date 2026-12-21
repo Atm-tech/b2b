@@ -17,6 +17,14 @@ function allocateItems(s:StockV2,o:Order,rows:any[]) {
 }
 
 // A receipt is not a stock movement. Only verified money opens an item claim.
+function collectionBalance(s:StockV2,o:Order){
+  const ledger=orderLedger(s,o);
+  if(ledger.billed)return ledger.due;
+  // A delivery handover can precede the accounts bill. Never collect on booked quantities.
+  const dispatched=s.movements.filter(m=>m.kind==='Dispatch'&&m.orderId===o.id).reduce((n,m)=>n+movementValue(m),0);
+  return money(Math.max(0,dispatched-ledger.paid-ledger.credits));
+}
+
 function processCollection(s:StockV2,o:Order,p:Payment,due:number) {
   const d=p.details!;
   const balance=money(due-p.amount);
@@ -65,7 +73,30 @@ export function applyStockV2Page(source:StockV2,action:string,b:any,u:AppUser):S
  if(action==='variant'||action==='catalog-import'){s=applyStockV2(s,action,b,u.id);if(action==='variant')s.variants.at(-1)!.details=optional(b,['brand','division','department','section','category','subCategory','unit','defaultWeightKg','defaultGstRate','defaultTaxMode','isSeasonal','offerLabel','offerPrice','toleranceKg','tolerancePercent']);return s;}
  if(action==='variant-update'||action==='variant-delete'){const v=s.variants.find(v=>v.id===b.variantId);if(!v)throw Error('Article not found.');if(action==='variant-delete'){if(s.movements.some(m=>m.variantId===v.id)||s.orders.some(o=>o.lines.some(l=>l.variantId===v.id)))throw Error('An article with stock history cannot be deleted.');s.variants=s.variants.filter(x=>x.id!==v.id);}else{const additionalBarcodes=validateAdditionalBarcodes(v.barcode,b.additionalBarcodes===undefined?v.additionalBarcodes:b.additionalBarcodes);if(s.variants.some(x=>x.id!==v.id&&x.mrp===Number(b.mrp??v.mrp)&&commonBarcode(x,{barcode:v.barcode,additionalBarcodes})))throw Error('This Barcode + MRP already exists.');if(b.additionalBarcodes!==undefined)v.additionalBarcodes=additionalBarcodes;if(b.mrp!==undefined&&Number(b.mrp)!==v.mrp){const mrp=Number(b.mrp);if(!Number.isFinite(mrp)||mrp<=0||s.variants.some(x=>x.id!==v.id&&x.barcode===v.barcode&&x.mrp===mrp))throw Error('Choose a unique positive barcode/MRP variant.');if(s.movements.some(m=>m.variantId===v.id)||s.orders.some(o=>o.lines.some(l=>l.variantId===v.id)))throw Error('This MRP variant has stock history. Add the new MRP as a separate variant.');v.mrp=mrp;}if(b.name!==undefined)v.name=String(b.name).trim().slice(0,300);if(b.sellingRate!==undefined){const rate=Number(b.sellingRate);if(!Number.isFinite(rate)||rate<0)throw Error('Enter a valid selling rate.');v.sellingRate=rate;}v.details={...v.details,...optional(b,['brand','division','department','section','category','subCategory','unit','defaultWeightKg','defaultGstRate','defaultTaxMode','isSeasonal','offerLabel','offerPrice','toleranceKg','tolerancePercent'])};}return s;}
  if(action==='special-price'||action==='special-price-stop'){s.specialPrices||=[];if(action==='special-price-stop'){const offer=s.specialPrices.find(p=>p.id===b.offerId);if(!offer)throw Error('Offer not found.');offer.active=false;}else{const v=s.variants.find(v=>v.id===b.productSku),rate=Number(b.specialRate);if(!v||typeof b.title!=='string'||!b.title.trim()||b.title.length>160||!Number.isFinite(rate)||rate<=0||!Number.isFinite(Date.parse(b.expiresAt))||Date.parse(b.expiresAt)<=Date.now()||!Array.isArray(b.targetIds)||b.targetIds.some((id:any)=>!Number.isSafeInteger(id)))throw Error('Choose a product, positive rate, audience and future validity.');s.specialPrices.push({id:randomUUID(),productSku:v.id,productName:v.name,title:b.title.trim(),specialRate:rate,targetIds:[...new Set<number>(b.targetIds)],expiresAt:b.expiresAt,active:true,createdAt:now,publisher:u.username});}s.audit.push({at:now,actor:u.id,action,id:b.offerId||b.productSku});return s;}
+ if(['payment-update','payment-review'].includes(action)&&b.referenceNumber){
+   const cheque=s.payments.find(p=>p.id===b.paymentId&&p.details?.chequeApprovalId);
+   if(cheque&&String(b.referenceNumber).trim()!==cheque.reference)throw Error('Reject and re-enter a cheque to change its number.');
+ }
  if(action==='payment-review'&&b.referenceNumber){const p=s.payments.find(p=>p.id===b.paymentId);if(p){if(s.payments.some(other=>other.id!==p.id&&other.reference===String(b.referenceNumber).slice(0,300)))throw Error('This payment reference is already recorded.');p.reference=String(b.referenceNumber).slice(0,300);p.details={...p.details,...optional(b,['proofName'])};}}
+ if(action==='cheque-request'||action==='cheque-decision'){
+   const requests=s.chequeRequests||=[];
+   if(action==='cheque-request'){
+     const o=findOrder(b.orderId);
+     const due=collectionBalance(s,o);
+     if(o.side!=='Sales'||due<=0)throw Error('Choose a dispatched SO with an outstanding balance.');
+     if(s.payments.some(p=>p.orderId===o.id&&p.status==='Submitted'))throw Error('Review the previous receipt first.');
+     if(requests.some(r=>r.orderId===o.id&&r.requesterId===u.id&&['Pending','Approved'].includes(r.status)))throw Error('A cheque request already exists. Refresh the status.');
+     requests.push({id:randomUUID(),orderId:o.id,requesterId:u.id,requester:u.fullName,limit:due,createdAt:now,status:'Pending'});
+   }else{
+     if(!isSalesTeamManager(u))throw Error('Only SM can decide cheque requests.');
+     const r=requests.find(x=>x.id===b.requestId);
+     if(!r||r.status!=='Pending'||!['Approved','Rejected'].includes(b.decision))throw Error('Choose a pending cheque request.');
+     if(b.decision==='Approved'&&!collectionBalance(s,findOrder(r.orderId)))throw Error('This bill has been settled.');
+     r.status=b.decision;r.decidedBy=u.id;r.decidedAt=now;
+   }
+   s.audit.push({at:now,actor:u.id,action,id:action==='cheque-request'?requests.at(-1)!.id:b.requestId});
+   return s;
+ }
  if(action==='payment'){
    const o=findOrder(b.orderId);
    s=applyStockV2(s,action,b,u.id);
@@ -73,8 +104,16 @@ export function applyStockV2Page(source:StockV2,action:string,b:any,u:AppUser):S
    p.createdBy=u.id;
    p.details=optional(b,['mode','cashTiming','proofName','verificationNote','voucherNumber','utrNumber','operationDate']);
    if(o.side!=='Sales'||p.kind!=='Payment')return s;
-   const due=orderLedger(source,o).due;
-   if(!due&&!b.collection&&!orderLedger(source,o).billed)return s; // Separate advance payment flow.
+   const due=collectionBalance(source,o);
+   if(p.details.mode==='Cheque'){
+     const approval=s.chequeRequests?.find(r=>r.orderId===o.id&&r.requesterId===u.id&&r.status==='Approved');
+     if(!approval||p.amount>approval.limit||!due)throw Error('SM approval is required for this SO and collector before cheque collection.');
+     const number=String(b.referenceNumber||'').trim();
+     if(!number||number!==p.reference)throw Error('Enter the cheque number as the receipt reference.');
+     approval.status='Used';approval.paymentId=p.id;
+     p.details.chequeApprovalId=approval.id;
+   }
+   if(!due&&!b.collection&&!orderLedger(source,o).billed&&!source.movements.some(m=>m.orderId===o.id&&m.kind==='Dispatch'))return s; // Separate advance payment flow.
    const submitted=source.payments.filter(x=>x.orderId===o.id&&x.status==='Submitted'&&x.kind==='Payment').reduce((n,x)=>n+x.amount,0);
    if(submitted>0)throw Error('Verify or reject the previous receipt before adding another.');
    p.details={...p.details,...optional(b.collection,['reason','reasonNote','condition']),items:JSON.stringify(b.collection?.items||[]),collectedBy:u.fullName,collection:'yes'};
@@ -85,7 +124,7 @@ export function applyStockV2Page(source:StockV2,action:string,b:any,u:AppUser):S
    if(pending?.details?.collection==='yes'){
      const o=findOrder(pending.orderId);
      const updated=applyStockV2(s,action,b,u.id);
-     return processCollection(updated,o,updated.payments.find(x=>x.id===pending.id)!,orderLedger(s,o).due);
+     return processCollection(updated,o,updated.payments.find(x=>x.id===pending.id)!,collectionBalance(s,o));
    }
  }
  if(action==='order'){
@@ -93,7 +132,7 @@ export function applyStockV2Page(source:StockV2,action:string,b:any,u:AppUser):S
   for(const line of b.lines||[])if(line.specialPriceId){const offer=s.specialPrices?.find(o=>o.id===line.specialPriceId&&o.active&&Date.parse(o.expiresAt)>Date.now()&&o.productSku===line.variantId&&(!o.targetIds.length||o.targetIds.includes(u.id)));if(!offer||Math.abs(Number(line.rate)-offer.specialRate)>0.00001)throw Error('The special price changed or does not apply to this cart. Refresh it.');}
   s=applyStockV2(s,action,b,u.id);const o=s.orders.at(-1)!;o.details=optional(b.details,['partyId','billingType','paymentMode','cashTiming','deliveryMode','note','operationDate','locationAddress','locationCity']);
   o.lines.forEach((l,i)=>{l.details=optional(b.lines[i].details,['rate','cdTodRate','cdAmount','todAmount','taxMode','mrp']);});
-  if(b.advancePayment){const a=b.advancePayment;s=applyStockV2(s,'payment',{orderId:o.id,kind:'Payment',amount:a.amount,reference:a.referenceNumber||randomUUID(),status:[u.role,...u.roles].some(r=>['Admin','Accounts'].includes(r))?'Verified':'Submitted'},u.id);const p=s.payments.at(-1)!;p.createdBy=u.id;p.details=optional(a,['mode','cashTiming','proofName','verificationNote','voucherNumber','utrNumber']);}
+  if(b.advancePayment){const a=b.advancePayment;if(o.side==='Sales'&&a.mode==='Cheque')throw Error('Use Payments after billing for SM-approved cheques.');s=applyStockV2(s,'payment',{orderId:o.id,kind:'Payment',amount:a.amount,reference:a.referenceNumber||randomUUID(),status:[u.role,...u.roles].some(r=>['Admin','Accounts'].includes(r))?'Verified':'Submitted'},u.id);const p=s.payments.at(-1)!;p.createdBy=u.id;p.details=optional(a,['mode','cashTiming','proofName','verificationNote','voucherNumber','utrNumber']);}
   return s;
  }
  if(action==='order-update'){
@@ -163,7 +202,7 @@ export function applyStockV2Page(source:StockV2,action:string,b:any,u:AppUser):S
     const lines=o.lines.filter(l=>l.quantity>l.cancelled+l.fulfilled);
     const ledger=orderLedger(s,o);
     const due=money(Math.max(0,lines.reduce((n,l)=>n+(l.quantity-l.cancelled-l.fulfilled)*l.rate*(1+l.gstRate/100),0)-ledger.advance));
-    const collect=(o.details?.paymentMode||'Cash')==='Cash'&&o.details?.cashTiming==='At Delivery'&&due>0;
+    const collect=due>0&&(o.details?.paymentMode==='Cheque'||((o.details?.paymentMode||'Cash')==='Cash'&&o.details?.cashTiming==='At Delivery'));
     const customer=b.customers?.[o.id];
     return {orderId:o.id,supplierId:o.details?.partyId,supplierName:o.party,warehouseId:b.warehouseId,warehouseName:b.warehouseId,
      productSummary:lines.map(l=>(s.variants.find(v=>v.id===l.variantId)?.name||l.variantId)+' x '+(l.quantity-l.cancelled-l.fulfilled)).join(', '),
@@ -205,6 +244,12 @@ export function applyStockV2Page(source:StockV2,action:string,b:any,u:AppUser):S
     if(bundle)bundle.status='Delivered';
     for(const d of s.dockets||[])if(d.consignmentId===task.consignmentId)d.status='Delivered';
    }
+  }
+  if(task.side==='Sales'&&b.routeStops){
+    for(const stop of b.routeStops)if(stop.collectionMode==='Cheque'){
+      const receipt=s.payments.find(p=>p.orderId===stop.orderId&&p.details?.chequeApprovalId&&p.status!=='Rejected'&&p.reference===stop.collectionReference&&p.amount===Number(stop.collectionAmount));
+      if(!receipt||!task.routeStops.some(x=>x.orderId===stop.orderId))throw Error('Record an SM-approved cheque for this stop first.');
+    }
   }
   if(b.expectedStatus&&b.expectedStatus!==task.status)throw Error('DCO status changed. Refresh before handover.');if(b.expectedStatus&&b.status==='Handed Over'&&task.side==='Sales'&&s.orders.some(o=>[task.linkedOrderId,...task.linkedOrderIds||[]].includes(o.id)&&o.lines.some(l=>l.quantity>l.fulfilled+l.cancelled)))throw Error('Record actual dispatch for every bill in this DCO before handover.');if(!['Planned','Picked','Handed Over','Delivered'].includes(b.status))throw Error('Choose a valid delivery status.');if(b.assignedTo!==undefined&&String(b.assignedTo).trim().toLowerCase()!==task.assignedTo){if(![u.role,...u.roles||[]].some(r=>['Admin','Warehouse Manager','Delivery Manager'].includes(r)))throw Error('Only warehouse or delivery management can reassign this DCO.');if(!String(b.assignedTo).trim())throw Error('Choose a delivery agent.');task.assignedTo=String(b.assignedTo).trim().toLowerCase();}task.status=b.status;task.lastActionAt=now;for(const key of ['pickupAt','dropAt','routeHint','weightProofName','cashProofName'] as const)if(b[key]!==undefined)task[key]=String(b[key]).slice(0,2000);if(b.routeStops)task.routeStops=b.routeStops;if(b.cashHandoverMarked!==undefined)task.cashHandoverMarked=Boolean(b.cashHandoverMarked);
  }else if(action==='payment-update'){

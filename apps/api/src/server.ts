@@ -588,8 +588,8 @@ app.post("/counterparties", async (req, res) => wrap(res, async () => {
       longitude: optionalNumber(req.body?.longitude),
       locationLabel: optionalString(req.body?.locationLabel),
       allowLaterCollection: Boolean(req.body?.allowLaterCollection),
-      allowPartialCollection: Boolean(req.body?.allowPartialCollection),
-      allowChequeCollection: Boolean(req.body?.allowChequeCollection),
+      allowPartialCollection: req.body?.allowPartialCollection !== false,
+      allowChequeCollection: req.body?.allowChequeCollection !== false,
       collectionTolerance: optionalNumber(req.body?.collectionTolerance)
     },
     currentUser
@@ -1647,7 +1647,7 @@ app.post("/whatsapp/retailers/create", async (req, res) => wrap(res, async () =>
   const created = await createCounterparty({
     type: "Shop", name, gstNumber: optionalString(req.body?.gstNumber) || "N/A", bankName: "N/A", bankAccountNumber: "N/A", ifscCode: "N/A",
     mobileNumber, address: optionalString(req.body?.address) || "WhatsApp onboarding", city: optionalString(req.body?.city) || "", contactPerson: optionalString(req.body?.contactPerson) || name,
-    allowLaterCollection: Boolean(req.body?.allowLaterCollection), allowPartialCollection: Boolean(req.body?.allowPartialCollection), allowChequeCollection: Boolean(req.body?.allowChequeCollection), collectionTolerance: optionalNumber(req.body?.collectionTolerance)
+    allowLaterCollection: Boolean(req.body?.allowLaterCollection), allowPartialCollection: req.body?.allowPartialCollection !== false, allowChequeCollection: req.body?.allowChequeCollection !== false, collectionTolerance: optionalNumber(req.body?.collectionTolerance)
   }, currentUser);
   const retailer = created.counterparties.find((item) => item.type === "Shop" && item.name === name && item.mobileNumber === mobileNumber);
   if (!retailer) throw new Error("Retailer was created but could not be mapped.");

@@ -1798,6 +1798,8 @@ export function WarehouseOperationsViewV2({
   return <WorkPageHome.Provider value={{label:moduleHomeLabel,onHome:moduleHome,onRefresh:()=>void refreshQueue()}}>{!billFocus&&!stagePage&&<div className="payment-card-actions"><button type="button" className="ghost-button" onClick={moduleHome}>{moduleHomeLabel}</button><button type="button" className="ghost-button" disabled={refreshingQueue||!onRefreshQueue} onClick={()=>void refreshQueue()}>{refreshingQueue?'Refreshing queue...':'Refresh queue'}</button><small>Unfinished entries are kept as drafts on this device.</small></div>}{queueRefreshError&&<p role="alert">{queueRefreshError}</p>}{stagePage?<WorkPage open title={outboundStep==='bundle'?'Create DCO':'Assign delivery agent'} reference={billFocus?.id||'Outbound dispatch'} onBack={()=>{setStagePage(false);setOutboundStep('check');window.dispatchEvent(new CustomEvent('bconnect-work-page-back'));}}>{content}</WorkPage>:content}</WorkPageHome.Provider>;
 }
 
+import {useChequeApproval} from '../stock-v2/ChequeApproval';
+import {ReceiptDifference,readCollection} from '../payments/ReceiptDifference';
 export function DeliveryJobsView({
   snapshot,
   currentUser,
@@ -1827,9 +1829,10 @@ export function DeliveryJobsView({
     cashProofName?: string;
     lastActionAt?: string;
   }) => Promise<void>;
-  onCreatePayment: (body: { side: "Sales"; linkedOrderId: string; amount: number; mode: PaymentMode; referenceNumber: string; proofName?: string; verificationStatus: "Submitted"; verificationNote?: string }) => Promise<void | boolean>;
+  onCreatePayment: (body: { collection?:ReturnType<typeof readCollection>; side: "Sales"; linkedOrderId: string; amount: number; mode: PaymentMode; referenceNumber: string; proofName?: string; verificationStatus: "Submitted"; verificationNote?: string }) => Promise<void | boolean>;
 }) {
  const {selectWorkflowInApp}=useOperationsClient();
+  const cheque=useChequeApproval();
   const scannedIds=useScannedBillIds();
   const [queueSearch,setQueueSearch]=useState(''),[queueFrom,setQueueFrom]=useState(''),[queueTo,setQueueTo]=useState(''),[queueSort,setQueueSort]=useState<BillQueueSort>('oldest');
   const rangeLoad=useBillQueueRange(queueFrom,queueTo,!scannedIds.size);
@@ -2218,12 +2221,13 @@ export function DeliveryJobsView({
         {!allPicked && nextStop?.deliveryExceptionId ? <p className="helper-text">Use Delivery exceptions above to review the report and collect after seller approval. Returned goods remain assigned to you until warehouse receipt.</p> : null}
         {!allPicked && task.side === "Sales" && nextStop && !nextStop.deliveryExceptionId && nextStop.delivered && nextStop.collectionStatus !== "Collected" && nextStop.collectionStatus !== "Later" ? (() => {
           const customer = customerById.get(nextStop.supplierId || "");
-          const expectedAmount = Math.max(0, nextStop.amountToPay || 0);
+          const due=cheque.enabled?snapshot.ledgerEntries.find(l=>l.side==='Sales'&&l.linkedOrderId===nextStop.orderId)?.pendingAmount:undefined;
+          const expectedAmount = Math.max(0, due || nextStop.amountToPay || 0);
           const draftCollection = collectionDraft(task.id, nextStop.orderId, expectedAmount);
           const cashTotal = Object.entries(draftCollection.denominations).reduce((sum, [denomination, count]) => sum + (Number(denomination === "coins" ? 1 : denomination) * Number(count || 0)), 0);
           const amount = draftCollection.mode === "Cash" ? cashTotal : Number(draftCollection.amount || 0);
           const tolerance = customer?.collectionTolerance ?? 5;
-          const canFinish = amount > 0 && (customer?.allowPartialCollection || Math.abs(amount - expectedAmount) <= tolerance);
+          const canFinish = !cheque.blocked(nextStop.orderId,draftCollection.mode,draftCollection.reference)&&amount > 0 && amount<=expectedAmount && (customer?.allowPartialCollection || Math.abs(amount - expectedAmount) <= tolerance);
           return <article className="list-card top-gap">
             <strong>Collection - {nextStop.supplierName}</strong>
             <p>Due {expectedAmount.toFixed(2)}. Select collection now or, only for allowed retailers, collection later.</p>
@@ -2232,17 +2236,23 @@ export function DeliveryJobsView({
               <span className="small-label">{customer?.allowPartialCollection ? "Partial collection allowed" : `Full collection required (tolerance ${tolerance.toFixed(2)})`}</span>
             </div>
             <div className="form-grid top-gap">
-              <label>Mode<select value={draftCollection.mode} onChange={(e) => updateCollectionDraft(task.id, nextStop.orderId, { mode: e.target.value as PaymentMode })}><option>UPI</option><option>Cash</option>{customer?.allowChequeCollection ? <option>Cheque</option> : null}</select></label>
+              <label>Mode<select value={draftCollection.mode} onChange={(e) => {cheque.select(nextStop.orderId,e.target.value);updateCollectionDraft(task.id, nextStop.orderId, { mode: e.target.value as PaymentMode,amount:draftCollection.amount,reference:"" });}}><option>UPI</option><option>Cash</option>{customer?.allowChequeCollection ? <option>Cheque</option> : null}</select></label>
               {draftCollection.mode !== "Cash" ? <label>Amount<input type="number" min="0" step="0.01" value={draftCollection.amount} onChange={(e) => updateCollectionDraft(task.id, nextStop.orderId, { amount: e.target.value })} /></label> : <div><span className="small-label">Cash total</span><strong>{cashTotal.toFixed(2)}</strong></div>}
               {draftCollection.mode === "UPI" ? <label>UPI screenshot (optional)<input type="file" accept="image/*" onChange={async (e) => { const file = e.target.files?.[0]; if (!file) return; const uploaded = await onUploadProof(file); if (uploaded && typeof uploaded === "object" && "fileName" in uploaded) updateCollectionDraft(task.id, nextStop.orderId, { proofName: String((uploaded as { fileName: string }).fileName) }); }} /></label> : null}
               {draftCollection.mode !== "Cash" ? <label>Reference / cheque no.<input value={draftCollection.reference} onChange={(e) => updateCollectionDraft(task.id, nextStop.orderId, { reference: e.target.value })} /></label> : null}
               {draftCollection.mode === "Cash" ? <div className="wide-field form-grid">{["500", "200", "100", "50", "20", "10", "coins"].map((denomination) => <label key={denomination}>{denomination === "coins" ? "Coins value" : `Rs ${denomination} notes`}<input type="number" min="0" value={draftCollection.denominations[denomination] || ""} onChange={(e) => updateCollectionDraft(task.id, nextStop.orderId, { denominations: { ...draftCollection.denominations, [denomination]: e.target.value } })} /></label>)}</div> : null}
             </div>
-            <div className="payment-card-actions top-gap"><button className="primary-button" type="button" disabled={!canFinish} onClick={async () => {
-              const savedPayment=await onCreatePayment({ side: "Sales", linkedOrderId: nextStop.orderId, amount, mode: draftCollection.mode, referenceNumber: draftCollection.reference || `${draftCollection.mode}-${nextStop.orderId}`, proofName: draftCollection.proofName || undefined, verificationStatus: "Submitted", verificationNote: `Collected by delivery agent from ${nextStop.supplierName}.` });
+            {cheque.notice(nextStop.orderId,draftCollection.mode)}
+            <form key={nextStop.orderId} onSubmit={async event=>{
+              event.preventDefault();
+              if(!canFinish)return;
+              const savedPayment=await onCreatePayment({ collection:cheque.enabled&&amount<expectedAmount?readCollection(event.currentTarget):undefined,side: "Sales", linkedOrderId: nextStop.orderId, amount, mode: draftCollection.mode, referenceNumber: draftCollection.reference.trim() || `${draftCollection.mode}-${nextStop.orderId}-${crypto.randomUUID()}`, proofName: draftCollection.proofName || undefined, verificationStatus: "Submitted", verificationNote: `Collected by delivery agent from ${nextStop.supplierName}.` });
               if(savedPayment===false)return;
-              updateStopDraft(task.id, task, nextStop.orderId, { collectionStatus: "Collected", collectionMode: draftCollection.mode, collectionAmount: amount, collectionReference: draftCollection.reference, collectionProofName: draftCollection.proofName, cashDenominations: Object.fromEntries(Object.entries(draftCollection.denominations).map(([key, value]) => [key, Number(value || 0)])), paid: true, picked: true });
-            }}>Save collection and next delivery</button></div>
+              updateStopDraft(task.id, task, nextStop.orderId, { collectionStatus: "Collected", collectionMode: draftCollection.mode, collectionAmount: amount, collectionReference: draftCollection.reference.trim(), collectionProofName: draftCollection.proofName, cashDenominations: Object.fromEntries(Object.entries(draftCollection.denominations).map(([key, value]) => [key, Number(value || 0)])), paid: true, picked: true });
+            }}>
+              {cheque.enabled&&<ReceiptDifference snapshot={snapshot} orderId={nextStop.orderId} amount={String(amount)} due={expectedAmount}/>}
+              <button className="primary-button top-gap" type="submit" disabled={!canFinish}>Save collection and next delivery</button>
+            </form>
           </article>;
         })() : null}
         {!allPicked && task.side !== "Sales" && nextStop && nextStop.checked && (!nextStop.paymentRequired || nextStop.paymentMode !== "Cash" || nextStop.paid) ? <article className="list-card top-gap">

@@ -342,8 +342,8 @@ async function ensureCompatibilityColumns() {
     ALTER TABLE counterparties ADD COLUMN IF NOT EXISTS ifsc_code TEXT NOT NULL DEFAULT '';
     ALTER TABLE counterparties ADD COLUMN IF NOT EXISTS channel_scope TEXT NOT NULL DEFAULT 'All';
     ALTER TABLE counterparties ADD COLUMN IF NOT EXISTS allow_later_collection BOOLEAN NOT NULL DEFAULT FALSE;
-    ALTER TABLE counterparties ADD COLUMN IF NOT EXISTS allow_partial_collection BOOLEAN NOT NULL DEFAULT FALSE;
-    ALTER TABLE counterparties ADD COLUMN IF NOT EXISTS allow_cheque_collection BOOLEAN NOT NULL DEFAULT FALSE;
+    ALTER TABLE counterparties ADD COLUMN IF NOT EXISTS allow_partial_collection BOOLEAN NOT NULL DEFAULT TRUE;
+    ALTER TABLE counterparties ADD COLUMN IF NOT EXISTS allow_cheque_collection BOOLEAN NOT NULL DEFAULT TRUE;
     ALTER TABLE counterparties ADD COLUMN IF NOT EXISTS collection_tolerance DOUBLE PRECISION NOT NULL DEFAULT 5;
     ALTER TABLE counterparties ALTER COLUMN collection_tolerance SET DEFAULT 5;
     ALTER TABLE whatsapp_retailers ADD COLUMN IF NOT EXISTS marketing_opt_in BOOLEAN NOT NULL DEFAULT TRUE;
@@ -1441,6 +1441,7 @@ const snapshotSectionLoaders: { [Section in SnapshotSection]: () => Promise<AppS
 const allSnapshotSections = Object.keys(snapshotSectionLoaders) as SnapshotSection[];
 const snapshotSectionCache: Partial<SnapshotSections> = {};
 const dirtySnapshotSections = new Set<SnapshotSection>(allSnapshotSections);
+let partiesLoadedAt = 0;
 let snapshotRefresh: Promise<void> | null = null;
 
 const snapshotDependenciesByTable: Record<string, SnapshotSection[]> = {
@@ -1489,6 +1490,7 @@ async function refreshDirtySnapshotSections() {
     snapshotSectionCache,
     Object.fromEntries(sections.map((section, index) => [section, values[index]]))
   );
+  if (sections.includes("counterparties")) partiesLoadedAt = Date.now();
   const durationMs = Date.now() - startedAt;
   if (durationMs >= 100) {
     console.log(JSON.stringify({
@@ -1501,6 +1503,10 @@ async function refreshDirtySnapshotSections() {
 }
 
 async function getCachedSnapshotSections() {
+  // Imports and other API instances do not invalidate this process's cache.
+  if (Date.now() - partiesLoadedAt >= 30_000 && !snapshotRefresh) {
+    dirtySnapshotSections.add("counterparties");
+  }
   await waitForSnapshotRefresh({
     dirty:()=>dirtySnapshotSections.size>0,
     current:()=>snapshotRefresh,
@@ -2172,7 +2178,7 @@ export async function createCounterparty(payload: Omit<Counterparty, "id" | "cre
   await query(
     `INSERT INTO counterparties (id, type, name, gst_number, bank_name, bank_account_number, ifsc_code, mobile_number, address, city, delivery_address, delivery_city, contact_person, latitude, longitude, location_label, allow_later_collection, allow_partial_collection, allow_cheque_collection, collection_tolerance, created_by, created_at)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)`,
-    [makeId(payload.type === "Supplier" ? "SUP" : "SHP"), payload.type, name, gstNumber, bankName, bankAccountNumber, ifscCode, payload.mobileNumber.trim(), payload.address.trim(), payload.city.trim(), deliveryPayload.deliveryAddress?.trim() || payload.address.trim(), deliveryPayload.deliveryCity?.trim() || payload.city.trim(), payload.contactPerson.trim(), payload.latitude ?? null, payload.longitude ?? null, payload.locationLabel?.trim() || null, Boolean(payload.allowLaterCollection), Boolean(payload.allowPartialCollection), Boolean(payload.allowChequeCollection), payload.collectionTolerance === undefined ? 5 : Math.max(0, Number(payload.collectionTolerance)), currentUser.username, now()]
+    [makeId(payload.type === "Supplier" ? "SUP" : "SHP"), payload.type, name, gstNumber, bankName, bankAccountNumber, ifscCode, payload.mobileNumber.trim(), payload.address.trim(), payload.city.trim(), deliveryPayload.deliveryAddress?.trim() || payload.address.trim(), deliveryPayload.deliveryCity?.trim() || payload.city.trim(), payload.contactPerson.trim(), payload.latitude ?? null, payload.longitude ?? null, payload.locationLabel?.trim() || null, Boolean(payload.allowLaterCollection), payload.allowPartialCollection !== false, payload.allowChequeCollection !== false, payload.collectionTolerance === undefined ? 5 : Math.max(0, Number(payload.collectionTolerance)), currentUser.username, now()]
   );
   return getSnapshot();
 }

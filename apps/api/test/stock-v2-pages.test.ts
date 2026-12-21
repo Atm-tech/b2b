@@ -114,3 +114,39 @@ test('rejected receipts open no returns and verified return restores stock only 
  assert.equal(stockOnHand(next,o.lines[0].variantId),94);
  assert.equal(orderLedger(next,o).due,166.4);
 });
+
+test('delivery cheque needs one SM approval per collector and receipt, then accounts verification',()=>{
+ let s=collectionFixture();
+ const o=s.orders[0],orderId=o.id;
+ const collect=(actor=seller)=>applyStockV2Page(s,'payment',{orderId,kind:'Payment',mode:'Cheque',status:'Submitted',
+   amount:200,reference:'123456',referenceNumber:'123456',collection:{reason:'Part payment'}},actor);
+ assert.throws(()=>collect(),/SM approval/);
+ s=applyStockV2Page(s,'cheque-request',{orderId},seller);
+ const request=s.chequeRequests![0];
+ assert.equal(request.limit,560.8);
+ assert.throws(()=>applyStockV2Page(s,'cheque-request',{orderId},seller),/already exists/);
+ assert.throws(()=>collect(),/SM approval/);
+ const decide=(actor:any)=>applyStockV2Page(s,'cheque-decision',{requestId:request.id,decision:'Approved'},actor);
+ assert.throws(()=>decide(accounts),/Only SM/);
+ s=decide(sm);
+ assert.throws(()=>decide(sm),/pending/);
+ assert.throws(()=>collect(warehouse),/SM approval/);
+ assert.throws(()=>applyStockV2Page(s,'payment',{orderId,kind:'Payment',mode:'Cheque',amount:200,reference:'auto'},seller),/cheque number/);
+ s=collect();
+ assert.equal(s.chequeRequests![0].status,'Used');
+ assert.equal(orderLedger(s,o).due,560.8);
+ s=applyStockV2Page(s,'payment-review',{paymentId:s.payments.at(-1)!.id,status:'Verified',reviewNote:'Cleared'},accounts);
+ assert.equal(orderLedger(s,o).due,360.8);
+ assert.throws(()=>applyStockV2Page(s,'payment',{orderId,kind:'Payment',mode:'Cheque',amount:360.8,reference:'654321',referenceNumber:'654321'},seller),/SM approval/);
+});
+test('pre-bill cheque uses dispatched value only and rejection blocks payment',()=>{
+ let s=collectionFixture();
+ s.bills=[];
+ const orderId=s.orders[0].id;
+ s=applyStockV2Page(s,'cheque-request',{orderId},seller);
+ assert.equal(s.chequeRequests![0].limit,560.8);
+ s=applyStockV2Page(s,'cheque-decision',{requestId:s.chequeRequests![0].id,decision:'Rejected'},sm);
+ assert.throws(()=>applyStockV2Page(s,'payment',{orderId,kind:'Payment',mode:'Cheque',amount:560.8,reference:'654321',referenceNumber:'654321'},seller),/SM approval/);
+ const fresh=booked();
+ assert.throws(()=>applyStockV2Page(fresh,'cheque-request',{orderId:fresh.orders[0].id},seller),/dispatched/);
+});
