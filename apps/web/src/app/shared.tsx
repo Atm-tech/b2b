@@ -587,10 +587,29 @@ export function escapeHtml(value: string) {
     .replace(/'/g, "&#39;");
 }
 
-export function printInvoiceDocument(title: string, bodyHtml: string) {
-  if (typeof window === "undefined") return;
-  const popup = window.open("", "_blank", "noopener,noreferrer,width=900,height=1200");
+function openInvoiceWindow() {
+  const popup = window.open("", "_blank", "width=900,height=1200");
+  if (!popup) {
+    notify("Allow pop-ups to print this invoice.", "error");
+    return null;
+  }
+  popup.opener = null;
+  return popup;
+}
+
+async function prepareInvoicePrint(render: (popup: Window) => Promise<void>) {
+  const popup = openInvoiceWindow();
   if (!popup) return;
+  try {
+    await trackAction(() => render(popup));
+  } catch (error) {
+    popup.close();
+    throw error;
+  }
+}
+
+export function printInvoiceDocument(title: string, bodyHtml: string, popup = openInvoiceWindow()) {
+  if (!popup || popup.closed) return;
   popup.document.write(`<!doctype html>
 <html>
   <head>
@@ -1131,7 +1150,11 @@ export async function buildInvoicePdfBlob(config: InvoicePdfConfig) {
 
   const drawMetaCard = (x: number, y: number, width: number, label: string, value: string) => {
     doc.setDrawColor(215, 222, 231);
-    doc.roundedRect(x, y, width, 16, 3, 3);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(11);
+    const lines = doc.splitTextToSize(value || "-", width - 6);
+    const extra = Math.max(0, lines.length - 2) * 5;
+    doc.roundedRect(x, y, width, 16 + extra, 3, 3);
     doc.setFont("helvetica", "normal");
     doc.setFontSize(8);
     doc.setTextColor(100, 116, 139);
@@ -1139,8 +1162,8 @@ export async function buildInvoicePdfBlob(config: InvoicePdfConfig) {
     doc.setFont("helvetica", "bold");
     doc.setFontSize(11);
     doc.setTextColor(15, 23, 42);
-    const lines = doc.splitTextToSize(value || "-", width - 6);
-    doc.text(lines.slice(0, 2), x + 3, y + 10);
+    doc.text(lines, x + 3, y + 10);
+    return extra;
   };
 
   const drawTableHeader = (y: number) => {
@@ -1190,17 +1213,19 @@ export async function buildInvoicePdfBlob(config: InvoicePdfConfig) {
   cursorY += 30;
 
   const metaWidth = (contentWidth - 6) / 2;
-  drawMetaCard(margin, cursorY, metaWidth, config.partyLabel, config.partyName);
-  drawMetaCard(margin + metaWidth + 6, cursorY, metaWidth, "Warehouse", config.warehouseName);
-  cursorY += 20;
-  drawMetaCard(margin, cursorY, metaWidth, "Date", formatShortDate(config.createdAt));
-  drawMetaCard(margin + metaWidth + 6, cursorY, metaWidth, "AAPOORTI GSTIN", invoiceValue(config.companyGstNumber));
-  cursorY += 20;
-  drawMetaCard(margin, cursorY, metaWidth, "Contact", config.contactName);
-  drawMetaCard(margin + metaWidth + 6, cursorY, metaWidth, "Mobile", config.mobileNumber);
-  cursorY += 20;
-  drawMetaCard(margin, cursorY, contentWidth, "Address", config.address);
-  cursorY += 24;
+  cursorY += 20 + Math.max(
+    drawMetaCard(margin, cursorY, metaWidth, config.partyLabel, config.partyName),
+    drawMetaCard(margin + metaWidth + 6, cursorY, metaWidth, "Warehouse", config.warehouseName)
+  );
+  cursorY += 20 + Math.max(
+    drawMetaCard(margin, cursorY, metaWidth, "Date", formatShortDate(config.createdAt)),
+    drawMetaCard(margin + metaWidth + 6, cursorY, metaWidth, "AAPOORTI GSTIN", invoiceValue(config.companyGstNumber))
+  );
+  cursorY += 20 + Math.max(
+    drawMetaCard(margin, cursorY, metaWidth, "Contact", config.contactName),
+    drawMetaCard(margin + metaWidth + 6, cursorY, metaWidth, "Mobile", config.mobileNumber)
+  );
+  cursorY += 24 + drawMetaCard(margin, cursorY, contentWidth, "Address", config.address);
 
   drawTableHeader(cursorY);
   cursorY += 12;
@@ -1313,6 +1338,27 @@ function invoiceArticleHtml(snapshot: Pick<AppSnapshot,"products">, sku: string)
   return `<strong>${escapeHtml(article.name)}</strong>${article.details?`<br><small>${escapeHtml(article.details)}</small>`:""}`;
 }
 
+async function refreshInvoiceParty(snapshot: AppSnapshot, id: string, type: Counterparty["type"]): Promise<AppSnapshot> {
+  const token = window.localStorage.getItem(TOKEN_KEY);
+  if (!token || !id || id.startsWith("new-party-")) return snapshot;
+  const { data } = await api.get<Counterparty>(`/counterparties/${encodeURIComponent(id)}/invoice`, {
+    headers: { authorization: `Bearer ${token}` }
+  });
+  if (data?.id !== id || data.type !== type || !data.name || window.localStorage.getItem(TOKEN_KEY) !== token) {
+    const message = "Could not verify the current party. Refresh and try again.";
+    notify(message, "error");
+    throw new Error(message);
+  }
+  return { ...snapshot, counterparties: [data, ...snapshot.counterparties.filter(p => p.id !== id)] };
+}
+
+function invoiceAddress(party?: Counterparty) {
+  const billing = [party?.address, party?.city].filter(Boolean).join(", ");
+  if (!party?.deliveryAddress && !party?.deliveryCity) return billing;
+  const delivery = [party.deliveryAddress || party.address, party.deliveryCity || party.city].filter(Boolean).join(", ");
+  return billing && billing !== delivery ? `Billing: ${billing} | Delivery: ${delivery}` : delivery;
+}
+
 function completePurchaseInvoiceGroup(snapshot: AppSnapshot, group: { id: string; lines: PurchaseOrder[] }) {
   const lines=snapshot.purchaseOrders.filter(line=>orderPublicId(line)===group.id);
   if(!lines.length)throw new Error("Order unavailable. Refresh before generating the invoice.");
@@ -1321,6 +1367,7 @@ function completePurchaseInvoiceGroup(snapshot: AppSnapshot, group: { id: string
 
 export async function buildPurchaseInvoicePdf(snapshot: AppSnapshot, group: { id: string; lines: PurchaseOrder[] }) {
   group=completePurchaseInvoiceGroup(snapshot,group);
+  snapshot = await refreshInvoiceParty(snapshot, group.lines[0].supplierId, "Supplier");
   const first = group.lines[0];
   const warehouseName = Array.from(new Set(group.lines.map((line) => snapshot.warehouses.find((item) => item.id === line.warehouseId)?.name || line.warehouseId))).join(", ");
   const supplier = purchaseInvoiceCounterparty(snapshot, group);
@@ -1330,11 +1377,11 @@ export async function buildPurchaseInvoicePdf(snapshot: AppSnapshot, group: { id
     documentTitle: "Purchase Tax Invoice",
     cancelled: group.lines.every((line) => line.status === "Cancelled"),
     partyLabel: "Supplier",
-    partyName: `${invoiceValue(first?.supplierName || supplier?.name)} | GST ${invoiceValue(supplier?.gstNumber)}`,
+    partyName: `${invoiceValue(supplier?.name || first?.supplierName)} | GST ${invoiceValue(supplier?.gstNumber)}`,
     warehouseName,
     contactName: invoiceValue(supplier?.contactPerson),
     mobileNumber: invoiceValue(supplier?.mobileNumber),
-    address: invoiceValue([supplier?.deliveryAddress || supplier?.address, supplier?.deliveryCity || supplier?.city].filter(Boolean).join(", ")),
+    address: invoiceValue(invoiceAddress(supplier)),
     createdAt: first?.createdAt,
     statusLabel: purchaseWorkflowStatus(snapshot, group.id),
     qrDataUrl,
@@ -1373,6 +1420,7 @@ export function salesInvoiceTimestamps(group: { lines: SalesOrder[] }) {
 
 export async function buildSalesInvoicePdf(snapshot: AppSnapshot, group: { id: string; lines: SalesOrder[] }) {
   group = completeSalesInvoiceGroup(snapshot, group);
+  snapshot = await refreshInvoiceParty(snapshot, group.lines[0].shopId, "Shop");
   const first = group.lines[0];
   const warehouseName = Array.from(new Set(group.lines.map((line) => snapshot.warehouses.find((item) => item.id === line.warehouseId)?.name || line.warehouseId))).join(", ");
   const customer = salesInvoiceCounterparty(snapshot, group);
@@ -1383,11 +1431,11 @@ export async function buildSalesInvoicePdf(snapshot: AppSnapshot, group: { id: s
     documentTitle: "Sales Tax Invoice",
     cancelled: group.lines.every((line) => line.status === "Cancelled"),
     partyLabel: "Customer",
-    partyName: `${invoiceValue(first?.shopName || customer?.name)} | ${first?.billingType || "B2C"} | GST ${invoiceValue(customer?.gstNumber)}`,
+    partyName: `${invoiceValue(customer?.name || first?.shopName)} | ${first?.billingType || "B2C"} | GST ${invoiceValue(customer?.gstNumber)}`,
     warehouseName,
     contactName: invoiceValue(customer?.contactPerson),
     mobileNumber: invoiceValue(customer?.mobileNumber),
-    address: invoiceValue([customer?.deliveryAddress || customer?.address, customer?.deliveryCity || customer?.city].filter(Boolean).join(", ")),
+    address: invoiceValue(invoiceAddress(customer)),
     createdAt: first?.createdAt,
     statusLabel: `${salesFulfillmentStatus(group.lines)} / Payment ${salesPaymentStatus(snapshot, group.id)}`,
     qrDataUrl,
@@ -1444,16 +1492,20 @@ export async function shareSalesInvoicePdf(snapshot: AppSnapshot, group: { id: s
 }
 
 export async function printPurchaseInvoice(snapshot: AppSnapshot, group: { id: string; lines: PurchaseOrder[] }) {
-  return trackAction(async()=>{
-  const qrDataUrl = await QRCode.toDataURL(buildOrderStatusUrl({ side: "Purchase", orderId: group.id }), { width: 180, margin: 1 });
-  printInvoiceDocument(`PO ${group.id}`, purchaseInvoiceHtml(snapshot, group, qrDataUrl));
+  return prepareInvoicePrint(async (popup) => {
+    group = completePurchaseInvoiceGroup(snapshot, group);
+    snapshot = await refreshInvoiceParty(snapshot, group.lines[0].supplierId, "Supplier");
+    const qrDataUrl = await QRCode.toDataURL(buildOrderStatusUrl({ side: "Purchase", orderId: group.id }), { width: 180, margin: 1 });
+    printInvoiceDocument(`PO ${group.id}`, purchaseInvoiceHtml(snapshot, group, qrDataUrl), popup);
   });
 }
 
 export async function printSalesInvoice(snapshot: AppSnapshot, group: { id: string; lines: SalesOrder[] }) {
-  return trackAction(async()=>{
-  const qrDataUrl = await QRCode.toDataURL(buildOrderStatusUrl({ side: "Sales", orderId: group.id }), { width: 180, margin: 1 });
-  printInvoiceDocument(`SO ${group.id}`, salesInvoiceHtml(snapshot, group, qrDataUrl));
+  return prepareInvoicePrint(async (popup) => {
+    group = completeSalesInvoiceGroup(snapshot, group);
+    snapshot = await refreshInvoiceParty(snapshot, group.lines[0].shopId, "Shop");
+    const qrDataUrl = await QRCode.toDataURL(buildOrderStatusUrl({ side: "Sales", orderId: group.id }), { width: 180, margin: 1 });
+    printInvoiceDocument(`SO ${group.id}`, salesInvoiceHtml(snapshot, group, qrDataUrl), popup);
   });
 }
 
@@ -1495,7 +1547,7 @@ export function purchaseInvoiceHtml(snapshot: AppSnapshot, group: { id: string; 
           </div>
         </div>
         <div class="invoice-meta invoice-meta-wide">
-          <div><span>Supplier</span><strong>${escapeHtml(invoiceValue(first?.supplierName || supplier?.name))}</strong></div>
+          <div><span>Supplier</span><strong>${escapeHtml(invoiceValue(supplier?.name || first?.supplierName))}</strong></div>
           <div><span>Warehouse</span><strong>${escapeHtml(warehouseNames.join(", "))}</strong></div>
           <div><span>Created</span><strong>${escapeHtml(formatShortDate(first?.createdAt))}</strong></div>
           <div><span>Delivery Mode</span><strong>${escapeHtml(invoiceValue(first?.deliveryMode))}</strong></div>
@@ -1504,7 +1556,7 @@ export function purchaseInvoiceHtml(snapshot: AppSnapshot, group: { id: string; 
           <div><span>Purchaser</span><strong>${escapeHtml(invoiceValue(first?.purchaserName))}</strong></div>
           <div><span>Contact</span><strong>${escapeHtml(invoiceValue(supplier?.contactPerson))}</strong></div>
           <div><span>Mobile</span><strong>${escapeHtml(invoiceValue(supplier?.mobileNumber))}</strong></div>
-          <div class="wide"><span>Address</span><strong>${escapeHtml(invoiceValue([supplier?.deliveryAddress || supplier?.address, supplier?.deliveryCity || supplier?.city].filter(Boolean).join(", ")))}</strong></div>
+          <div class="wide"><span>Address</span><strong>${escapeHtml(invoiceValue(invoiceAddress(supplier)))}</strong></div>
         </div>
         ${orderDeliveryNotes(group.lines) ? `<div class="invoice-note" style="white-space: pre-wrap; overflow-wrap: anywhere"><strong>Delivery / Order Note</strong><br>${escapeHtml(orderDeliveryNotes(group.lines))}</div>` : ""}
         <table class="invoice-line-table">
@@ -1574,7 +1626,7 @@ export function salesInvoiceHtml(snapshot: AppSnapshot, group: { id: string; lin
           </div>
         </div>
         <div class="invoice-meta invoice-meta-wide">
-          <div><span>Customer</span><strong>${escapeHtml(invoiceValue(first?.shopName || customer?.name))}</strong></div>
+          <div><span>Customer</span><strong>${escapeHtml(invoiceValue(customer?.name || first?.shopName))}</strong></div>
           <div><span>Warehouse</span><strong>${escapeHtml(warehouseNames.join(", "))}</strong></div>
           <div><span>Created</span><strong>${escapeHtml(formatShortDate(first?.createdAt))}</strong></div>
           <div><span>Delivery Mode</span><strong>${escapeHtml(invoiceValue(first?.deliveryMode))}</strong></div>
@@ -1583,7 +1635,7 @@ export function salesInvoiceHtml(snapshot: AppSnapshot, group: { id: string; lin
           <div><span>Salesman</span><strong>${escapeHtml(invoiceValue(first?.salesmanName))}</strong></div>
           <div><span>Contact</span><strong>${escapeHtml(invoiceValue(customer?.contactPerson))}</strong></div>
           <div><span>Mobile</span><strong>${escapeHtml(invoiceValue(customer?.mobileNumber))}</strong></div>
-          <div class="wide"><span>Address</span><strong>${escapeHtml(invoiceValue([customer?.deliveryAddress || customer?.address, customer?.deliveryCity || customer?.city].filter(Boolean).join(", ")))}</strong></div>
+          <div class="wide"><span>Address</span><strong>${escapeHtml(invoiceValue(invoiceAddress(customer)))}</strong></div>
         </div>
         ${orderDeliveryNotes(group.lines) ? `<div class="invoice-note" style="white-space: pre-wrap; overflow-wrap: anywhere"><strong>Delivery / Order Note</strong><br>${escapeHtml(orderDeliveryNotes(group.lines))}</div>` : ""}
         <table class="invoice-line-table">

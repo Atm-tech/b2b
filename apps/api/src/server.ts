@@ -596,6 +596,20 @@ app.post("/counterparties", async (req, res) => wrap(res, async () => {
   );
 }));
 
+app.get("/counterparties/:id/invoice", async (req, res) => wrap(res, async () => {
+  await getCurrentUser(req);
+  res.set("Cache-Control", "no-store");
+  const result = await executeDatabaseQuery(
+    `SELECT id, type, name, gst_number AS "gstNumber", contact_person AS "contactPerson",
+            mobile_number AS "mobileNumber", address, city,
+            delivery_address AS "deliveryAddress", delivery_city AS "deliveryCity"
+       FROM counterparties WHERE id = $1 AND channel_scope <> 'WhatsApp'`,
+    [req.params.id]
+  );
+  if (!result.rows.length) throw new Error("Invoice party unavailable. Check the linked party.");
+  return result.rows[0];
+}));
+
 app.patch("/counterparties/:id", async (req, res) => wrap(res, async () => {
   const actor = await requireRole(req, ["Admin", "Accounts", "Purchaser", "Sales"]);
   return updateCounterparty(req.params.id, actor, {
