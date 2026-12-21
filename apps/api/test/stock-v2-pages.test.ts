@@ -63,3 +63,54 @@ test('picked SOs form one unassigned bundle, then a single Wishmaster trip and a
  s=applyStockV2Page(s,'delivery-update',{taskId:trip.id,status:'Delivered'},warehouse);
  assert.equal(s.consignments![0].status,'Delivered');
 });
+
+const accounts:any={id:1,username:'accounts',fullName:'Accounts',role:'Accounts',roles:['Accounts']};
+function collectionFixture(){
+ const s=dispatched();
+ return applyStockV2Page(s,'payment-review',{paymentId:s.payments[0].id,status:'Verified',reviewNote:'Advance verified'},accounts);
+}
+function receipt(s:StockV2,reason:string,amount=300,quantity=1,status='Verified'){
+ const o=s.orders[0];
+ return applyStockV2Page(s,'payment',{orderId:o.id,kind:'Payment',amount,reference:'CASH-'+s.payments.length,status,
+  collection:{reason,items:[{linkedOrderLineId:o.lines[0].id,quantity}]}},status==='Submitted'?seller:accounts);
+}
+test('part receipts keep remaining due, require a reason, and never change stock',()=>{
+ const s=collectionFixture(),o=s.orders[0];
+ assert.throws(()=>receipt(s,''),/why less/);
+ assert.throws(()=>receipt(s,'Other'),/Explain/);
+ assert.throws(()=>receipt(s,'Part payment',600),/outstanding/);
+ const part=receipt(s,'Part payment');
+ assert.deepEqual(orderLedger(part,o),{billed:660.8,paid:400,due:260.8,advance:0,credits:0});
+ const paid=receipt(part,'',260.8);
+ assert.equal(orderLedger(paid,o).due,0);
+ assert.deepEqual(paid.movements,s.movements);
+});
+test('short supply posts credit once after approval without inventing stock',()=>{
+ const s=collectionFixture(),o=s.orders[0];
+ assert.throws(()=>receipt(s,'Short supply',300,8),/exceeds/);
+ assert.throws(()=>receipt(s,'Short supply',300,3),/value exceeds/);
+ let next=receipt(s,'Short supply',300,2);
+ const claimId=next.shortages![0].id;
+ assert.equal(orderLedger(next,o).credits,0);
+ assert.equal(next.payments.at(-1)?.details?.shortageIds,claimId);
+ next=applyStockV2Page(next,'shortage',{claimId,decision:'Approved',note:'Confirmed'},accounts);
+ assert.equal(orderLedger(next,o).due,72);
+ assert.deepEqual(next.movements,s.movements);
+ assert.throws(()=>applyStockV2Page(next,'shortage',{claimId,decision:'Approved',note:'Again'},accounts));
+});
+test('rejected receipts open no returns and verified return restores stock only after inspection',()=>{
+ const s=collectionFixture(),o=s.orders[0],submitted=receipt(s,'Return',300,1,'Submitted');
+ const paymentId=submitted.payments.at(-1)!.id;
+ const review=(status:string)=>applyStockV2Page(submitted,'payment-review',{paymentId,status,reviewNote:'Reviewed'},accounts);
+ assert.equal(review('Rejected').returnHandovers?.length,0);
+ assert.throws(()=>receipt(submitted,'Part payment'),/previous receipt/);
+ let next=review('Verified');
+ const returnId=next.returnHandovers![0].id;
+ assert.equal(next.payments.at(-1)?.details?.returnId,returnId);
+ next=applyStockV2Page(next,'return-decision',{returnId,decision:'Approved'},sm);
+ assert.equal(orderLedger(next,o).credits,0);
+ assert.equal(stockOnHand(next,o.lines[0].variantId),93);
+ next=applyStockV2Page(next,'return-receive',{returnId,inspected:true,lines:[{linkedOrderLineId:o.lines[0].id,quantity:1}]},warehouse);
+ assert.equal(stockOnHand(next,o.lines[0].variantId),94);
+ assert.equal(orderLedger(next,o).due,166.4);
+});

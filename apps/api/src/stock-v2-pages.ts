@@ -1,11 +1,59 @@
 import {randomUUID} from 'node:crypto';
 import {validateAdditionalBarcodes,commonBarcode,isSalesTeamManager,type AppUser,type DeliveryTask} from '@aapoorti-b2b/domain';
-import {applyStockV2,orderLedger,money,type StockV2,type Order} from './stock-v2.js';
+import {applyStockV2,orderLedger,money,movementValue,type Payment,type StockV2,type Order} from './stock-v2.js';
 export type StockOffer={id:string;productSku:string;productName:string;title:string;specialRate:number;targetIds:number[];expiresAt:string;active:boolean;createdAt:string;publisher:string};
 export type ReturnHandover={id:string;orderId:string;category:'Normal'|'Expired'|'Damage';status:'Pending SM'|'Approved'|'Rejected'|'Received'|'Discrepancy';ownerId:number;ownerName:string;createdAt:string;note:string;decisionNote?:string;warehouseNote?:string;receivedAt?:string;lines:{lineId:string;movementId:string;variantId:string;quantity:number;rate:number}[]};
 const optional=(b:any,keys:string[])=>Object.fromEntries(keys.filter(k=>b?.[k]!==undefined).map(k=>{const value=String(b[k]);if(value.length>2000)throw Error(k+' is too long.');return [k,value];}));
 export function returnPending(s:StockV2,movementId:string,excluding?:string){return (s.returnHandovers||[]).filter(r=>r.id!==excluding&&['Pending SM','Approved','Discrepancy'].includes(r.status)).flatMap(r=>r.lines).filter(l=>l.movementId===movementId).reduce((n,l)=>n+l.quantity,0);}
 export function returnable(s:StockV2,movementId:string,excluding?:string){const m=s.movements.find(m=>m.id===movementId);return m?Math.max(0,Math.abs(m.quantity)-s.movements.filter(r=>r.kind==='Sales return'&&r.reference===m.id).reduce((n,r)=>n+r.quantity,0)-(s.shortages||[]).filter(c=>c.movementId===m.id&&c.status!=='Rejected').reduce((n,c)=>n+c.quantity,0)-returnPending(s,m.id,excluding)):0;}
+function allocateItems(s:StockV2,o:Order,rows:any[]) {
+  const lines:ReturnHandover['lines']=[];
+  const seen=new Set<string>();
+  for(const row of rows){const line=o.lines.find(l=>l.id===row.linkedOrderLineId);let remaining=Number(row.quantity);if(!line||seen.has(line.id)||!Number.isFinite(remaining)||remaining<=0)throw Error('Choose each return item once and enter a positive quantity.');seen.add(line.id);
+   for(const m of s.movements.filter(m=>m.kind==='Dispatch'&&m.orderId===o.id&&m.lineId===line.id&&s.bills.some(b=>b.movementIds.includes(m.id)))){const q=Math.min(remaining,returnable(s,m.id));if(q>0){lines.push({lineId:line.id,movementId:m.id,variantId:m.variantId,quantity:q,rate:m.rate});remaining-=q;}if(remaining<=1e-8)break;}
+   if(remaining>1e-8)throw Error('Return quantity exceeds the billed dispatch balance after pending returns and shortages.');
+  }
+  return lines;
+}
+
+// A receipt is not a stock movement. Only verified money opens an item claim.
+function processCollection(s:StockV2,o:Order,p:Payment,due:number) {
+  const d=p.details!;
+  const balance=money(due-p.amount);
+  if(p.amount<=0||balance<0)throw Error('Enter a positive receipt within the outstanding amount.');
+  if(!balance){
+    if(d.reason)throw Error('Balance changed. Refresh the order before collecting.');
+    return s;
+  }
+  if(!['Part payment','Short supply','Return','Other'].includes(d.reason))throw Error('Choose why less payment was received.');
+  if(d.reason==='Other'&&!d.reasonNote?.trim())throw Error('Explain the payment difference.');
+  if(!['Short supply','Return'].includes(d.reason))return s;
+  const rows=JSON.parse(d.items||'[]');
+  if(!Array.isArray(rows)||!rows.length||rows.length>500)throw Error('Enter affected item quantities.');
+  const lines=allocateItems(s,o,rows);
+  d.itemSummary=rows.map(row=>{
+    const line=o.lines.find(l=>l.id===row.linkedOrderLineId)!;
+    return (s.variants.find(v=>v.id===line.variantId)?.name||line.variantId)+' x '+Number(row.quantity);
+  }).join(', ');
+  const credit=money(lines.reduce((sum,line)=>sum+movementValue({...s.movements.find(m=>m.id===line.movementId)!,quantity:line.quantity}),0));
+  if(credit>balance)throw Error('Item value exceeds the unpaid balance. Check quantities and amount.');
+  d.claimValue=credit.toFixed(2);
+  if(p.status!=='Verified')return s;
+  const note=[d.reason,p.reference,d.reasonNote].filter(Boolean).join(' - ');
+  if(d.reason==='Return'){
+    const id='RET2-'+randomUUID();
+    d.returnId=id;
+    s.returnHandovers!.push({id,orderId:o.id,ownerId:p.createdBy!,ownerName:d.collectedBy,category:d.condition==='Damage'?'Damage':d.condition==='Expired'?'Expired':'Normal',status:'Pending SM',note,createdAt:new Date().toISOString(),lines});
+  }else{
+    const ids:string[]=[];
+    for(const line of lines){
+      s=applyStockV2(s,'shortage',{movementId:line.movementId,quantity:line.quantity,reason:note},p.createdBy!);
+      ids.push(s.shortages!.at(-1)!.id);
+    }
+    s.payments.find(x=>x.id===p.id)!.details!.shortageIds=ids.join(',');
+  }
+  return s;
+}
 export function applyStockV2Page(source:StockV2,action:string,b:any,u:AppUser):StockV2{
  const now=new Date().toISOString();let s=structuredClone(source);s.returnHandovers||=[];
  const findOrder=(id:string)=>{const o=s.orders.find(o=>o.id===id);if(!o)throw Error('Order not found in New version.');return o;};
@@ -18,7 +66,28 @@ export function applyStockV2Page(source:StockV2,action:string,b:any,u:AppUser):S
  if(action==='variant-update'||action==='variant-delete'){const v=s.variants.find(v=>v.id===b.variantId);if(!v)throw Error('Article not found.');if(action==='variant-delete'){if(s.movements.some(m=>m.variantId===v.id)||s.orders.some(o=>o.lines.some(l=>l.variantId===v.id)))throw Error('An article with stock history cannot be deleted.');s.variants=s.variants.filter(x=>x.id!==v.id);}else{const additionalBarcodes=validateAdditionalBarcodes(v.barcode,b.additionalBarcodes===undefined?v.additionalBarcodes:b.additionalBarcodes);if(s.variants.some(x=>x.id!==v.id&&x.mrp===Number(b.mrp??v.mrp)&&commonBarcode(x,{barcode:v.barcode,additionalBarcodes})))throw Error('This Barcode + MRP already exists.');if(b.additionalBarcodes!==undefined)v.additionalBarcodes=additionalBarcodes;if(b.mrp!==undefined&&Number(b.mrp)!==v.mrp){const mrp=Number(b.mrp);if(!Number.isFinite(mrp)||mrp<=0||s.variants.some(x=>x.id!==v.id&&x.barcode===v.barcode&&x.mrp===mrp))throw Error('Choose a unique positive barcode/MRP variant.');if(s.movements.some(m=>m.variantId===v.id)||s.orders.some(o=>o.lines.some(l=>l.variantId===v.id)))throw Error('This MRP variant has stock history. Add the new MRP as a separate variant.');v.mrp=mrp;}if(b.name!==undefined)v.name=String(b.name).trim().slice(0,300);if(b.sellingRate!==undefined){const rate=Number(b.sellingRate);if(!Number.isFinite(rate)||rate<0)throw Error('Enter a valid selling rate.');v.sellingRate=rate;}v.details={...v.details,...optional(b,['brand','division','department','section','category','subCategory','unit','defaultWeightKg','defaultGstRate','defaultTaxMode','isSeasonal','offerLabel','offerPrice','toleranceKg','tolerancePercent'])};}return s;}
  if(action==='special-price'||action==='special-price-stop'){s.specialPrices||=[];if(action==='special-price-stop'){const offer=s.specialPrices.find(p=>p.id===b.offerId);if(!offer)throw Error('Offer not found.');offer.active=false;}else{const v=s.variants.find(v=>v.id===b.productSku),rate=Number(b.specialRate);if(!v||typeof b.title!=='string'||!b.title.trim()||b.title.length>160||!Number.isFinite(rate)||rate<=0||!Number.isFinite(Date.parse(b.expiresAt))||Date.parse(b.expiresAt)<=Date.now()||!Array.isArray(b.targetIds)||b.targetIds.some((id:any)=>!Number.isSafeInteger(id)))throw Error('Choose a product, positive rate, audience and future validity.');s.specialPrices.push({id:randomUUID(),productSku:v.id,productName:v.name,title:b.title.trim(),specialRate:rate,targetIds:[...new Set<number>(b.targetIds)],expiresAt:b.expiresAt,active:true,createdAt:now,publisher:u.username});}s.audit.push({at:now,actor:u.id,action,id:b.offerId||b.productSku});return s;}
  if(action==='payment-review'&&b.referenceNumber){const p=s.payments.find(p=>p.id===b.paymentId);if(p){if(s.payments.some(other=>other.id!==p.id&&other.reference===String(b.referenceNumber).slice(0,300)))throw Error('This payment reference is already recorded.');p.reference=String(b.referenceNumber).slice(0,300);p.details={...p.details,...optional(b,['proofName'])};}}
- if(action==='payment'){s=applyStockV2(s,action,b,u.id);const p=s.payments.at(-1)!;p.createdBy=u.id;p.details=optional(b,['mode','cashTiming','proofName','verificationNote','voucherNumber','utrNumber']);return s;}
+ if(action==='payment'){
+   const o=findOrder(b.orderId);
+   s=applyStockV2(s,action,b,u.id);
+   const p=s.payments.at(-1)!;
+   p.createdBy=u.id;
+   p.details=optional(b,['mode','cashTiming','proofName','verificationNote','voucherNumber','utrNumber','operationDate']);
+   if(o.side!=='Sales'||p.kind!=='Payment')return s;
+   const due=orderLedger(source,o).due;
+   if(!due&&!b.collection&&!orderLedger(source,o).billed)return s; // Separate advance payment flow.
+   const submitted=source.payments.filter(x=>x.orderId===o.id&&x.status==='Submitted'&&x.kind==='Payment').reduce((n,x)=>n+x.amount,0);
+   if(submitted>0)throw Error('Verify or reject the previous receipt before adding another.');
+   p.details={...p.details,...optional(b.collection,['reason','reasonNote','condition']),items:JSON.stringify(b.collection?.items||[]),collectedBy:u.fullName,collection:'yes'};
+   return processCollection(s,o,p,due);
+ }
+ if(action==='payment-review'&&b.status==='Verified'){
+   const pending=s.payments.find(x=>x.id===b.paymentId);
+   if(pending?.details?.collection==='yes'){
+     const o=findOrder(pending.orderId);
+     const updated=applyStockV2(s,action,b,u.id);
+     return processCollection(updated,o,updated.payments.find(x=>x.id===pending.id)!,orderLedger(s,o).due);
+   }
+ }
  if(action==='order'){
   if(b.side==='Sales'&&b.details?.deliveryMode!=='Self Collection')b={...b,collectorUsername:undefined};
   for(const line of b.lines||[])if(line.specialPriceId){const offer=s.specialPrices?.find(o=>o.id===line.specialPriceId&&o.active&&Date.parse(o.expiresAt)>Date.now()&&o.productSku===line.variantId&&(!o.targetIds.length||o.targetIds.includes(u.id)));if(!offer||Math.abs(Number(line.rate)-offer.specialRate)>0.00001)throw Error('The special price changed or does not apply to this cart. Refresh it.');}
@@ -43,11 +112,7 @@ export function applyStockV2Page(source:StockV2,action:string,b:any,u:AppUser):S
  }else if(action==='return-request'){
   const o=findOrder(b.linkedOrderId);if(o.side!=='Sales'||!Array.isArray(b.lines)||!b.lines.length||b.lines.length>500)throw Error('Choose a sales order and its return items.');
   if(!['Normal','Expired','Damage'].includes(b.category))throw Error('Choose the return condition.');
-  const handover:ReturnHandover={id:'RET2-'+randomUUID(),orderId:o.id,ownerId:u.id,ownerName:u.fullName,category:b.category,status:'Pending SM',note:String(b.note||'').slice(0,2000),createdAt:now,lines:[]};const seen=new Set<string>();
-  for(const row of b.lines){const line=o.lines.find(l=>l.id===row.linkedOrderLineId);let remaining=Number(row.quantity);if(!line||seen.has(line.id)||!Number.isFinite(remaining)||remaining<=0)throw Error('Choose each return item once and enter a positive quantity.');seen.add(line.id);
-   for(const m of s.movements.filter(m=>m.kind==='Dispatch'&&m.orderId===o.id&&m.lineId===line.id&&s.bills.some(b=>b.movementIds.includes(m.id)))){const q=Math.min(remaining,returnable(s,m.id));if(q>0){handover.lines.push({lineId:line.id,movementId:m.id,variantId:m.variantId,quantity:q,rate:m.rate});remaining-=q;}if(remaining<=1e-8)break;}
-   if(remaining>1e-8)throw Error('Return quantity exceeds the billed dispatch balance after pending returns and shortages.');
-  }s.returnHandovers!.push(handover);
+  const handover:ReturnHandover={id:'RET2-'+randomUUID(),orderId:o.id,ownerId:u.id,ownerName:u.fullName,category:b.category,status:'Pending SM',note:String(b.note||'').slice(0,2000),createdAt:now,lines:[]};handover.lines=allocateItems(s,o,b.lines);s.returnHandovers!.push(handover);
  }else if(['return-decision','return-discrepancy','return-receive'].includes(action)){
   const r=s.returnHandovers!.find(r=>r.id===b.returnId);if(!r)throw Error('Return handover not found.');
   if(action==='return-decision'){if(!['Pending SM','Discrepancy'].includes(r.status)||!['Approved','Rejected'].includes(b.decision)||r.status==='Discrepancy'&&b.decision!=='Rejected')throw Error('Refresh the current return decision.');if(b.decision==='Rejected'&&!String(b.note||'').trim())throw Error('Enter a rejection note.');r.status=b.decision;r.decisionNote=String(b.note||'').slice(0,2000);}
@@ -143,7 +208,7 @@ export function applyStockV2Page(source:StockV2,action:string,b:any,u:AppUser):S
   }
   if(b.expectedStatus&&b.expectedStatus!==task.status)throw Error('DCO status changed. Refresh before handover.');if(b.expectedStatus&&b.status==='Handed Over'&&task.side==='Sales'&&s.orders.some(o=>[task.linkedOrderId,...task.linkedOrderIds||[]].includes(o.id)&&o.lines.some(l=>l.quantity>l.fulfilled+l.cancelled)))throw Error('Record actual dispatch for every bill in this DCO before handover.');if(!['Planned','Picked','Handed Over','Delivered'].includes(b.status))throw Error('Choose a valid delivery status.');if(b.assignedTo!==undefined&&String(b.assignedTo).trim().toLowerCase()!==task.assignedTo){if(![u.role,...u.roles||[]].some(r=>['Admin','Warehouse Manager','Delivery Manager'].includes(r)))throw Error('Only warehouse or delivery management can reassign this DCO.');if(!String(b.assignedTo).trim())throw Error('Choose a delivery agent.');task.assignedTo=String(b.assignedTo).trim().toLowerCase();}task.status=b.status;task.lastActionAt=now;for(const key of ['pickupAt','dropAt','routeHint','weightProofName','cashProofName'] as const)if(b[key]!==undefined)task[key]=String(b[key]).slice(0,2000);if(b.routeStops)task.routeStops=b.routeStops;if(b.cashHandoverMarked!==undefined)task.cashHandoverMarked=Boolean(b.cashHandoverMarked);
  }else if(action==='payment-update'){
-  const p=s.payments.find(p=>p.id===b.paymentId);if(!p||p.status!=='Submitted'||p.createdBy&&p.createdBy!==u.id)throw Error('Only your unverified payment may be edited.');const amount=Number(b.amount);if(!Number.isFinite(amount)||amount<=0)throw Error('Enter a positive amount.');p.amount=money(amount);if(typeof b.referenceNumber==='string'&&b.referenceNumber.trim()&&b.referenceNumber.trim()!==p.reference){const reference=b.referenceNumber.trim(),key='payment:'+reference.toLowerCase();if(s.imports.includes(key)||s.payments.some(x=>x.id!==p.id&&x.reference.toLowerCase()===reference.toLowerCase()))throw Error('Payment reference is already used.');s.imports.push(key);p.reference=reference;}p.details={...p.details,...optional(b,['proofName','verificationNote','voucherNumber','utrNumber'])};
+  const p=s.payments.find(p=>p.id===b.paymentId);if(!p||p.status!=='Submitted'||p.createdBy&&p.createdBy!==u.id)throw Error('Only your unverified payment may be edited.');const amount=Number(b.amount);if(!Number.isFinite(amount)||amount<=0)throw Error('Enter a positive amount.');if(p.details?.collection==='yes'&&money(amount)!==p.amount)throw Error('Reject and re-enter this receipt to change the amount and reason.');p.amount=money(amount);if(typeof b.referenceNumber==='string'&&b.referenceNumber.trim()&&b.referenceNumber.trim()!==p.reference){const reference=b.referenceNumber.trim(),key='payment:'+reference.toLowerCase();if(s.imports.includes(key)||s.payments.some(x=>x.id!==p.id&&x.reference.toLowerCase()===reference.toLowerCase()))throw Error('Payment reference is already used.');s.imports.push(key);p.reference=reference;}p.details={...p.details,...optional(b,['proofName','verificationNote','voucherNumber','utrNumber'])};
  }else return applyStockV2(s,action,b,u.id);
  s.audit.push({at:now,actor:u.id,action,id:String(b.orderId||b.returnId||b.linkedOrderId||b.paymentId||'')});return s;
 }

@@ -788,6 +788,8 @@ export function AccountsLedgerWorkspace({ snapshot }: { snapshot: AppSnapshot })
                 <div><span className="small-label">Goods</span><strong>{formatCurrencyInr(entry.goodsValue)}</strong></div>
                 <div><span className="small-label">Paid</span><strong>{formatCurrencyInr(entry.paidAmount)}</strong></div>
                 <div><span className="small-label">Pending</span><strong>{formatCurrencyInr(entry.pendingAmount)}</strong></div>
+                {entry.side==="Sales" && snapshot.payments.filter(p=>p.linkedOrderId===entry.linkedOrderId && p.side==="Sales" && p.verificationNote).map(p=>
+                  <div key={p.id} className="wide-field"><span className="small-label">{formatCurrencyInr(p.amount)} / {p.verificationStatus}</span><strong>{p.verificationNote}</strong></div>)}
               </div>
             </article>)}
           </div> : null}

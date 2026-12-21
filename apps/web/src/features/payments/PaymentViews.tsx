@@ -418,18 +418,57 @@ export function PurchaserPaymentsView({
   );
 }
 
+function readCollection(form: HTMLFormElement) {
+  const data = new FormData(form);
+  return {
+    reason: String(data.get("receiptReason") || ""),
+    reasonNote: String(data.get("reasonNote") || "").trim(),
+    condition: String(data.get("condition") || "Normal"),
+    items: Array.from(data.entries()).flatMap(([key, value]) =>
+      key.startsWith("item:") && Number(value) > 0 ? [{ linkedOrderLineId: key.slice(5), quantity: Number(value) }] : [])
+  };
+}
+
+function ReceiptDifference({snapshot, orderId, amount, due}: {
+  snapshot: AppSnapshot; orderId: string; amount: string; due: number;
+}) {
+  const [reason, setReason] = useState("");
+  const remaining = Math.round((due - Number(amount)) * 100) / 100;
+  if (!(Number(amount) > 0) || remaining <= 0) return null;
+  const goods = reason === "Short supply" || reason === "Return";
+  return <fieldset className="form-grid wide-field">
+    <legend>Balance after verification {formatCurrencyInr(remaining)}</legend>
+    <label>Reason for less payment
+      <select name="receiptReason" required value={reason} onChange={e=>setReason(e.target.value)}>
+        <option value="">Choose reason</option>
+        <option>Part payment</option><option>Short supply</option><option>Return</option><option>Other</option>
+      </select>
+    </label>
+    {reason === "Return" && <label>Condition<select name="condition"><option>Normal</option><option>Damage</option><option>Expired</option></select></label>}
+    {goods && <>
+      <p className="wide-field">{reason === "Return" ? "Credit follows SM approval and warehouse receipt." : "Credit follows shortage approval. No stock is added."} Enter affected quantities only.</p>
+      {snapshot.salesOrders.filter(line=>(line.cartId || line.id) === orderId).map(line=>
+        <label key={line.id}>{productNameBySku(snapshot.products,line.productSku)} (qty {line.quantity})
+          <input type="number" name={"item:"+line.id} min="0" max={line.quantity} step="any" placeholder="0"/>
+        </label>)}
+    </>}
+    <label className="wide-field">Note<input name="reasonNote" required={reason==="Other"} maxLength={500} placeholder={reason==="Other"?"Explain the difference":"Optional details"}/></label>
+  </fieldset>;
+}
+
 export function SalesPaymentsView({
-  snapshot,
+  snapshot, itemClaims = false,
   currentUser,
   onUploadProof,
   onCreatePayment,
   onUpdatePayment,
   scope
 }: {
-  snapshot: AppSnapshot;
+  snapshot: AppSnapshot; itemClaims?: boolean;
   currentUser: AppUser;
   onUploadProof: (file: File) => Promise<unknown>;
   onCreatePayment: (body: {
+    collection?: ReturnType<typeof readCollection>;
     side: "Purchase" | "Sales";
     linkedOrderId: string;
     amount: number;
@@ -562,9 +601,10 @@ export function SalesPaymentsView({
               </div>
               {expanded ? <WorkPage open title="Collect / update payment" reference={group.id} onBack={()=>{setExpandedOrderId('');window.dispatchEvent(new CustomEvent('bconnect-work-page-back'));}}><form className="form-grid top-gap" onSubmit={async (event) => {
                 event.preventDefault();
-                await onCreatePayment({
+                const saved = await onCreatePayment({
                   side: "Sales",
                   linkedOrderId: group.id,
+                  collection: itemClaims ? readCollection(event.currentTarget) : undefined,
                   amount: Number(draft.amount || 0),
                   mode: draft.mode,
                   cashTiming: draft.mode === "Cash" ? draft.cashTiming as CashTiming : undefined,
@@ -576,6 +616,10 @@ export function SalesPaymentsView({
                   verificationNote: draft.verificationNote,
                   operationDate: draft.operationDate || undefined
                 });
+                if (itemClaims && saved !== false) {
+                  setCollectionDrafts(current=>{const next={...current}; delete next[group.id]; return next;});
+                  setExpandedOrderId("");
+                }
               }}>
                 <label>Amount<input type="number" step="any" min="0" max={group.pendingAmount} value={draft.amount} onChange={(e) => setCollectionDraftValue(group.id, "amount", e.target.value)} /></label>
                 <label>Mode<select value={draft.mode} onChange={(e) => setCollectionDraftValue(group.id, "mode", e.target.value)}>
@@ -594,7 +638,7 @@ export function SalesPaymentsView({
                   <button className="primary-button" type="submit">Submit collection</button>
                   {proofUrl ? <a className="ghost-button" href={proofUrl} target="_blank" rel="noreferrer">Show proof</a> : null}
                 </div>
-                {Number(draft.amount || 0) > 0 && Number(draft.amount || 0) < group.pendingAmount ? <p className="message success wide-field">This will settle the order partially. Remaining amount stays pending.</p> : null}
+                {itemClaims ? <ReceiptDifference key={group.id} snapshot={snapshot} orderId={group.id} amount={draft.amount} due={group.pendingAmount}/> : Number(draft.amount || 0) > 0 && Number(draft.amount || 0) < group.pendingAmount ? <p className="message success wide-field">This will settle the order partially. Remaining amount stays pending.</p> : null}
               </form></WorkPage> : null}
             </article>;
           }}/>}
@@ -674,7 +718,7 @@ export function SalesPaymentsView({
 }
 
 export function AccountsPaymentsView({
-  snapshot,
+  snapshot, itemClaims = false,
   onUploadProof,
   onCreatePayment,
   onCreatePurchaseAdvance,
@@ -682,9 +726,10 @@ export function AccountsPaymentsView({
   onVerify,
   onOpenSupplierUpdate
 }: {
-  snapshot: AppSnapshot;
+  snapshot: AppSnapshot; itemClaims?: boolean;
   onUploadProof: (file: File) => Promise<unknown>;
   onCreatePayment: (body: {
+    collection?: ReturnType<typeof readCollection>;
     side: "Purchase" | "Sales";
     linkedOrderId: string;
     amount: number;
@@ -1050,8 +1095,9 @@ function sanitizeExcelPayeeName(value: string) {
 
   async function submitAccountsPaymentForm(event?: React.FormEvent<HTMLFormElement>) {
     event?.preventDefault();
-    await onCreatePayment({
+    const saved = await onCreatePayment({
       side: createForm.side,
+      collection: itemClaims && event && createForm.side === "Sales" ? readCollection(event.currentTarget) : undefined,
       linkedOrderId: createForm.linkedOrderId,
       amount: Number(createForm.amount || 0),
       mode: createForm.mode,
@@ -1064,6 +1110,9 @@ function sanitizeExcelPayeeName(value: string) {
       verificationNote: createForm.verificationNote,
       operationDate: createForm.operationDate || undefined
     });
+    if (saved !== false && itemClaims && createForm.side === "Sales") {
+      setCreateForm(current=>({...current,amount:"",referenceNumber:"",utrNumber:"",voucherNumber:"",proofName:""}));
+    }
   }
 
   function generateAdvanceExcel() {
@@ -1181,17 +1230,18 @@ function sanitizeExcelPayeeName(value: string) {
     }));
   }
 
-  async function submitQuickSalesPayment() {
+  async function submitQuickSalesPayment(form: HTMLFormElement) {
     const order = salesOrderPendingOptions.find((item) => item.id === quickSalesForm.linkedOrderId);
     if (!order) return;
     const amount = Number(quickSalesForm.amount || 0);
     if (!(amount > 0)) return;
     const referenceNumber = quickSalesForm.mode === "Cash"
-      ? `CASH-${order.id}`
+      ? quickSalesForm.referenceNumber.trim() || `CASH-${order.id}-${crypto.randomUUID()}`
       : quickSalesForm.referenceNumber.trim();
     if (!referenceNumber) return;
-    await onCreatePayment({
+    const saved = await onCreatePayment({
       side: "Sales",
+      collection: itemClaims ? readCollection(form) : undefined,
       linkedOrderId: order.id,
       amount,
       mode: quickSalesForm.mode,
@@ -1201,7 +1251,8 @@ function sanitizeExcelPayeeName(value: string) {
       verificationNote: quickSalesForm.mode === "Cash" ? "Incoming cash recorded by accounts" : "Incoming bank payment recorded by accounts",
       operationDate: quickSalesForm.operationDate || undefined
     });
-    const next = salesOrderPendingOptions.find((item) => item.id !== order.id) || salesOrderPendingOptions[0];
+    if (saved === false) return;
+    const next = amount < order.pendingAmount ? {...order,pendingAmount:Number((order.pendingAmount-amount).toFixed(2))} : salesOrderPendingOptions.find(item => item.id !== order.id);
     setQuickSalesForm((current) => ({
       ...current,
       linkedOrderId: next?.id || "",
@@ -1404,10 +1455,10 @@ function sanitizeExcelPayeeName(value: string) {
               </div>
             </form>
           </Panel>}
-          right={<Panel title="Incoming Sales" eyebrow="Select SO, enter amount or ref, complete">
+          right={<Panel title="Incoming Sales" eyebrow="Select SO and enter the amount received">
             <form className="form-grid" onSubmit={async (event) => {
               event.preventDefault();
-              await submitQuickSalesPayment();
+              await submitQuickSalesPayment(event.currentTarget);
             }}>
               <label>SO<select value={quickSalesForm.linkedOrderId} onChange={(e) => {
                 const next = salesOrderPendingOptions.find((item) => item.id === e.target.value);
@@ -1415,10 +1466,11 @@ function sanitizeExcelPayeeName(value: string) {
               }}>{salesOrderPendingOptions.map((item) => <option key={item.id} value={item.id}>{`${item.id} - ${item.party} - Pending ${item.pendingAmount.toFixed(2)}`}</option>)}</select></label>
               <label>Mode<select value={quickSalesForm.mode} onChange={(e) => setQuickSalesForm((current) => ({ ...current, mode: e.target.value as PaymentMode }))}><option>Cash</option><option>UPI</option><option>NEFT</option><option>RTGS</option><option>Cheque</option><option>Card</option></select></label>
               <label>Date<input type="date" value={quickSalesForm.operationDate} onChange={(e) => setQuickSalesForm((current) => ({ ...current, operationDate: e.target.value }))} /></label>
-              <label>Amount<input type="number" step="any" value={quickSalesForm.amount} onChange={(e) => setQuickSalesForm((current) => ({ ...current, amount: e.target.value }))} /></label>
+              <label>Amount<input type="number" required min="0.01" step="0.01" max={salesOrderPendingOptions.find(o=>o.id===quickSalesForm.linkedOrderId)?.pendingAmount} value={quickSalesForm.amount} onChange={(e) => setQuickSalesForm((current) => ({ ...current, amount: e.target.value }))} /></label>
+              {itemClaims && <ReceiptDifference key={quickSalesForm.linkedOrderId} snapshot={snapshot} orderId={quickSalesForm.linkedOrderId} amount={quickSalesForm.amount} due={salesOrderPendingOptions.find(o=>o.id===quickSalesForm.linkedOrderId)?.pendingAmount || 0}/>}
               <label>{quickSalesForm.mode === "Cash" ? "Ref" : "Ref Number"}<input value={quickSalesForm.referenceNumber} onChange={(e) => setQuickSalesForm((current) => ({ ...current, referenceNumber: e.target.value }))} placeholder={quickSalesForm.mode === "Cash" ? "Optional for cash" : "Required for UPI/bank"} /></label>
               <div className="payment-card-actions wide-field bconnect-form-actions">
-                <button className="primary-button" type="submit" disabled={!quickSalesForm.linkedOrderId || !(Number(quickSalesForm.amount || 0) > 0) || (quickSalesForm.mode !== "Cash" && !quickSalesForm.referenceNumber.trim())}>Mark SO complete</button>
+                <button className="primary-button" type="submit" disabled={!quickSalesForm.linkedOrderId || !(Number(quickSalesForm.amount || 0) > 0) || (quickSalesForm.mode !== "Cash" && !quickSalesForm.referenceNumber.trim())}>Record receipt</button>
               </div>
             </form>
           </Panel>}
@@ -1662,6 +1714,7 @@ function sanitizeExcelPayeeName(value: string) {
               setCreateForm((current) => ({ ...current, linkedOrderId: e.target.value, amount: String(next?.pendingAmount || current.amount) }));
             }}>{(createForm.side === "Purchase" ? purchaseOrderPendingOptions : salesOrderPendingOptions).map((item) => <option key={`${item.side}-${item.id}`} value={item.id}>{`${item.id} - ${item.party} - Pending ${item.pendingAmount.toFixed(2)}`}</option>)}</select></label>
           <label>Amount<input type="number" step="any" value={createForm.amount} onChange={(e) => setCreateForm((current) => ({ ...current, amount: e.target.value }))} /></label>
+          {itemClaims && createForm.side === "Sales" && <ReceiptDifference key={createForm.linkedOrderId} snapshot={snapshot} orderId={createForm.linkedOrderId} amount={createForm.amount} due={salesOrderPendingOptions.find(o=>o.id===createForm.linkedOrderId)?.pendingAmount || 0}/>}
           <label>Payment date<input type="date" value={createForm.operationDate} onChange={(e) => setCreateForm((current) => ({ ...current, operationDate: e.target.value }))} /></label>
           <label>Mode<select value={createForm.mode} onChange={(e) => setCreateForm((current) => ({ ...current, mode: e.target.value as PaymentMode }))}><option>Cash</option><option>UPI</option><option>NEFT</option><option>RTGS</option><option>Cheque</option><option>Card</option></select></label>
           {createForm.mode === "Cash" ? <label>Cash timing<select value={createForm.cashTiming} onChange={(e) => setCreateForm((current) => ({ ...current, cashTiming: e.target.value }))}><option value="">Select</option><option>In Hand</option><option>At Delivery</option>{createForm.side === "Sales" ? <option>Later</option> : null}</select></label> : null}
@@ -1722,6 +1775,7 @@ function sanitizeExcelPayeeName(value: string) {
                 <div><span className="small-label">Mode</span><strong>{payment.mode}</strong></div>
                 <div><span className="small-label">Ref</span><strong>{payment.referenceNumber || "Required"}</strong></div>
                 <div><span className="small-label">Submitted</span><strong>{formatDateTimeIst(payment.submittedAt)}</strong></div>
+                {payment.side==="Sales" && payment.verificationNote && <div className="wide-field">{payment.verificationNote}</div>}
                 {purchaseCashTask ? <div><span className="small-label">Cash task</span><strong>{purchaseCashTask.status} / {purchaseCashTask.assignedTo}</strong></div> : null}
                 {warehouseCashOnDelivery ? <div><span className="small-label">Cash path</span><strong>Cash on delivery at warehouse</strong></div> : null}
               </div>
