@@ -20,16 +20,18 @@ export function PartyDirectory({
   type,
   change,
   save,
+  create,
 }: {
   snapshot: AppSnapshot;
   master: Counterparty[];
   user: AppUser;
   type: Counterparty['type'];
   change: (type: Counterparty['type']) => void;
+  create: (values: Record<string, string>) => Promise<unknown>;
   save: (id: string, values: Record<string, string>) => Promise<void>;
 }) {
   const [query, search] = useState(''),
-    [draft, set] = useState<Counterparty>(),
+    [draft, set] = useState<Pick<Counterparty, 'id' | (typeof fields)[number][0]>>(),
     [busy, wait] = useState(false),
     [message, say] = useState(''),
     [error, fail] = useState('');
@@ -43,6 +45,14 @@ export function PartyDirectory({
       ),
   );
   const editable = canEditCounterparty(user.roles, type);
+  const canCreate = type === 'Shop' && user.roles.includes('Sales');
+  const creating = draft?.id === '';
+  function startCustomer() {
+    set({ id: '', name: '', contactPerson: '', mobileNumber: '', gstNumber: '', city: '',
+      address: '', bankName: '', bankAccountNumber: '', ifscCode: '' });
+    say('');
+    fail('');
+  }
   const records = new Map(master.filter((p) => p.type === type).map((p) => [p.id, p]));
   function edit(id: string) {
     const record = records.get(id);
@@ -52,15 +62,16 @@ export function PartyDirectory({
     fail('');
   }
   async function submit() {
-    if (!draft || busy || !editable || !records.has(draft.id)) return;
+    if (!draft || busy || (creating ? !canCreate : !editable || !records.has(draft.id))) return;
     const values = Object.fromEntries(fields.map(([key]) => [key, (draft[key] || '').trim()]));
     values.gstNumber = values.gstNumber.toUpperCase();
     values.ifscCode = values.ifscCode.toUpperCase();
     wait(true);
     fail('');
     try {
-      await save(draft.id, values);
-      say((type === 'Shop' ? 'Customer' : 'Supplier') + ' updated · ' + values.name);
+      if (creating) await create({ ...values, type: 'Shop' });
+      else await save(draft.id, values);
+      say((type === 'Shop' ? 'Customer' : 'Supplier') + (creating ? ' created' : ' updated') + ' · ' + values.name);
       set(undefined);
       search('');
     } catch (e: any) {
@@ -69,10 +80,10 @@ export function PartyDirectory({
       wait(false);
     }
   }
-  if (draft && editable)
+  if (draft && (creating ? canCreate : editable))
     return (
       <section className="panel">
-        <h2>Edit {label}</h2>
+        <h2>{creating ? 'Create' : 'Edit'} {label}</h2>
         <p>Use N/A for an unregistered GSTIN or unavailable bank details.</p>
         <form
           className="form-grid"
@@ -100,7 +111,7 @@ export function PartyDirectory({
           )}
           <div className="payment-card-actions wide-field">
             <button className="primary-button" type="submit" disabled={busy}>
-              {busy ? 'Saving…' : 'Save changes'}
+              {busy ? 'Saving…' : creating ? 'Save customer' : 'Save changes'}
             </button>
             <button
               type="button"
@@ -135,6 +146,11 @@ export function PartyDirectory({
           </button>
         ))}
       </div>
+      {canCreate && (
+        <button type="button" className="primary-button" onClick={startCustomer}>
+          + Create Party
+        </button>
+      )}
       {message && (
         <p role="status" className="message success">
           {message}
