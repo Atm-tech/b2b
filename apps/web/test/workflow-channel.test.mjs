@@ -18,6 +18,23 @@ test('authenticated password creation bypasses workspace checks while business m
  await api.post('/sales-orders',{},auth);
  assert.deepEqual(calls.slice(2),['/workflow-channel/resolve','/sales-orders']);
 });
+test('Genesis operators start and save DCOs without calling the restricted sales workflow API',async()=>{
+ const {default:axios}=await import('axios');
+ const {installWorkflowChannels}=await import(compile('../src/app/workflowChannel.ts'));
+ const calls=[];
+ const api=axios.create({adapter:async config=>{
+  calls.push(config.url);
+  assert.equal(config.headers.get('authorization'),'Bearer operator');
+  return {data:{keys:[]},status:200,statusText:'OK',headers:{},config};
+ }});
+ installWorkflowChannels(api);
+ const paths=['/genesis-backup/drafts','/genesis-backup/dcos','/genesis-backup/nm/drafts'];
+ const auth={headers:{authorization:'Bearer operator'}};
+ for(const path of paths)await api.post(path,{},auth);
+ assert.deepEqual(calls,paths);
+ await api.post('/genesis-backup-other',{},auth);
+ assert.deepEqual(calls.slice(-2),['/workflow-channel/resolve','/genesis-backup-other']);
+});
 function compile(path,replacements={}){let s=ts.transpileModule(readFileSync(new URL(path,import.meta.url),'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext,jsx:ts.JsxEmit.ReactJSX}}).outputText;for(const name of ['react','react-dom','react/jsx-runtime'])for(const quote of ['"',"'"])s=s.replaceAll(`from ${quote}${name}${quote}`,`from "${import.meta.resolve(name)}"`);for(const [name,value]of Object.entries(replacements))for(const quote of ['"',"'"])s=s.replaceAll(`from ${quote}${name}${quote}`,`from "${value}"`);return url(s);}
 test('work item blocks App controls while WhatsApp owns it and resets only after a versioned takeover',async()=>{
  const dom=new JSDOM('<div id="root"></div>',{url:'http://localhost'});for(const k of ['window','document','HTMLElement','Node'])globalThis[k]=dom.window[k];globalThis.IS_REACT_ACT_ENVIRONMENT=true;let timer;const originalNow=Date.now;let now=originalNow();Date.now=()=>now;dom.window.setInterval=fn=>{timer=()=>{now+=30001;fn();};return 1;};dom.window.clearInterval=()=>{};window.localStorage.setItem('token','test');

@@ -14,8 +14,8 @@ export async function selectWorkflowInApp(api:AxiosInstance,key:WorkflowKey,toke
 }
 export function installWorkflowChannels(api:AxiosInstance){
  api.interceptors.request.use(async config=>{
-  // Authentication must work before the account can access workspace channels.
-  if(['get','head','options'].includes(String(config.method||'get').toLowerCase())||/^\/(?:auth|stock-v2)(?:\/|$)/.test(String(config.url))||String(config.url).startsWith('/workflow-channel')||!config.headers?.authorization)return config;
+  // Genesis-only logins cannot access sales workflow channels. Genesis authorizes its own writes.
+  if(['get','head','options'].includes(String(config.method||'get').toLowerCase())||/^\/(?:auth|stock-v2|genesis-backup)(?:\/|$)/.test(String(config.url))||String(config.url).startsWith('/workflow-channel')||!config.headers?.authorization)return config;
   let body=config.data;if(typeof body==='string'){try{body=JSON.parse(body);}catch{body={};}}if(typeof FormData!=='undefined'&&body instanceof FormData)body={};
   const auth={headers:{authorization:String(config.headers.authorization)}};
   const {data}=await api.post<{keys:WorkflowKey[]}>('/workflow-channel/resolve',{path:String(config.url).split('?')[0],body},auth);
