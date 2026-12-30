@@ -1,3 +1,4 @@
+import {PickRegister,ReportPick} from './PickRegister';
 import {useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import type {AppSnapshot,AppUser} from '@aapoorti-b2b/domain';
@@ -149,6 +150,7 @@ export function DispatchBundles({state,snapshot,warehouse,user,focus,mutate,clai
   select([]);setSearch('');show(result.state.consignments!.at(-1)!.id);setTab('tag');notify('Bundle created. Select a Wishmaster.');
  }
  return <section ref={desk} className="dispatch-desk" aria-label="Dispatch">
+  {canPick&&<PickRegister key={warehouse} state={state} warehouse={warehouse} userId={user.id} review={body=>mutate('pick-review',body)}/>}
   <div ref={tabs} className="dispatch-tabs" role="group" aria-label="Dispatch steps">
    {canPick&&<button type="button" aria-pressed={tab==='pick'} disabled={busy} onClick={()=>switchTo('pick')}>Picking <span>{waiting.length}</span></button>}
    <button type="button" aria-pressed={tab==='tag'} disabled={busy} onClick={()=>switchTo('tag')}>Tag <span>{ready.length+active.length}</span></button>
@@ -169,10 +171,11 @@ export function DispatchBundles({state,snapshot,warehouse,user,focus,mutate,clai
     open('');
    })}>Back to SOs</button>
    <h3>{label(current)} / {current.party}</h3>
-   <PickingGame orderId={current.id} orderLabel={label(current)} customer={current.party} user={user} enabled={!current.lines.some(l=>l.fulfilled>0)}>{done=><>
+   {state.pickIssues?.some(r=>r.orderId===current.id&&r.status==='Pending')?<p role="status">Picking paused. Keep affected units separate until a second manager reviews the report in the register above.</p>:
+   <PickingGame key={current.id+':'+state.pickIssues?.filter(r=>r.orderId===current.id).map(r=>r.status).join()} report={(line,pickVersion)=><ReportPick key={line.id} limit={line.quantity} available={state.stock.find(v=>v.variantId===line.sku)?.available||0} send={body=>mutate('pick-report',{...body,pickVersion,orderId:current.id,lineId:line.id,workClaimId:state.workClaims?.find(c=>c.orderId===current.id&&c.actorId===user.id)?.id})}/>} orderId={current.id} orderLabel={label(current)} customer={current.party} user={user} enabled={!current.lines.some(l=>l.fulfilled>0)}>{done=><>
     {current.lines.filter(l=>remaining(l)>0).map(l=><p key={l.id}>{state.variants.find(v=>v.id===l.variantId)?.name} x {remaining(l)}</p>)}
     <button disabled={!done||busy} className="primary-button" onClick={()=>run(()=>finish(current))}>{current.details?.deliveryMode==='Self Collection'?'Confirm customer handover':'Finish picking'}</button>
-   </>}</PickingGame>
+   </>}</PickingGame>}
   </article>:<>
    {tab==='tag'&&pendingBundles.length>0&&!target&&!term&&(!draft.length||highlight)&&<div className="dispatch-bundles">
     {pendingBundles.map(b=>{

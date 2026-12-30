@@ -7,7 +7,7 @@ import {articleCodes,commonBarcode,validateAdditionalBarcodes,stockRateReference
 export type Variant = { details?:Record<string,string>;id:string; additionalBarcodes?:string[]; barcode:string; mrp:number; name:string; purchaseRate:number; sellingRate:number };
 export type OrderLine = { details?:Record<string,string>;id:string; variantId:string; quantity:number; rate:number; gstRate:number; fulfilled:number; cancelled:number };
 export type Order = { orderNumber?:string; details?:Record<string,string>;id:string; side:'Purchase'|'Sales'; party:string; collectorUsername?:string;procurementRequestId?:string; createdBy:number; lines:OrderLine[]; createdAt:string };
-export type Movement = { allocations?:FifoAllocation[]; condition?:'Normal'|'Expired'|'Damage';id:string; kind:'Opening'|'Receipt'|'Dispatch'|'Sales return'|'Purchase return'; variantId:string; quantity:number; orderId?:string; lineId?:string; rate:number; gstRate:number; reference:string; createdAt:string; actor:number };
+export type Movement = { allocations?:FifoAllocation[]; condition?:'Normal'|'Expired'|'Damage';id:string; kind:'Picking hold'|'Opening'|'Receipt'|'Dispatch'|'Sales return'|'Purchase return'; variantId:string; quantity:number; orderId?:string; lineId?:string; rate:number; gstRate:number; reference:string; createdAt:string; actor:number };
 export type Bill = { id:string; side:'Purchase'|'Sales'; orderId:string; movementIds:string[]; amount:number; reference:string; createdAt:string };
 export type Payment = { details?:Record<string,string>;createdBy?:number;id:string; orderId:string; amount:number; kind:'Payment'|'Refund';status:'Submitted'|'Verified'|'Rejected'; reference:string; createdAt:string;reviewNote?:string };
 export type Shortage={id:string;movementId:string;orderId:string;quantity:number;reason:string;status:'Reported'|'Approved'|'Rejected';createdBy:number;decidedBy?:number;note?:string};
@@ -16,7 +16,13 @@ export type ChequeRequest = {
  id:string; orderId:string; requesterId:number; requester:string; limit:number; createdAt:string;
  status:'Pending'|'Approved'|'Rejected'|'Used'; decidedBy?:number; decidedAt?:string; paymentId?:string;
 };
-export type StockV2 = { chequeRequests?:ChequeRequest[]; notes?:NoteRecord[];specialPrices?:StockOffer[];dockets?:DeliveryDocket[];consignments?:DeliveryConsignment[];deliveryTasks?:DeliveryTask[];returnHandovers?:ReturnHandover[];workClaims?:StockWorkClaim[];stockRequests:StockRequest[];variants:Variant[]; orders:Order[]; movements:Movement[]; bills:Bill[]; payments:Payment[];shortages:Shortage[]; imports:string[]; opening?:{cutoff:string; basis:string;sourceFile?:string;sourceSha256?:string;sourceQuantity?:number;sourceRows?:number}; audit:{at:string; actor:number; action:string; id:string}[] };
+export type PickIssue={
+ id:string;orderId:string;lineId:string;sku:string;article:string;party:string;
+ kind:'Damage'|'Expired'|'Short';quantity:number;replace:number;reason:string;photo:boolean;
+ pickerId:number;picker:string;at:string;status:'Pending'|'Approved'|'Rejected';
+ reviewer?:string;reviewerId?:number;reviewedAt?:string;note?:string;
+};
+export type StockV2 = { pickIssues?:PickIssue[]; chequeRequests?:ChequeRequest[]; notes?:NoteRecord[];specialPrices?:StockOffer[];dockets?:DeliveryDocket[];consignments?:DeliveryConsignment[];deliveryTasks?:DeliveryTask[];returnHandovers?:ReturnHandover[];workClaims?:StockWorkClaim[];stockRequests:StockRequest[];variants:Variant[]; orders:Order[]; movements:Movement[]; bills:Bill[]; payments:Payment[];shortages:Shortage[]; imports:string[]; opening?:{cutoff:string; basis:string;sourceFile?:string;sourceSha256?:string;sourceQuantity?:number;sourceRows?:number}; audit:{at:string; actor:number; action:string; id:string}[] };
 const orderDate = new Intl.DateTimeFormat('en-US', {
  timeZone: 'Asia/Kolkata', day: '2-digit', month: '2-digit', year: 'numeric'
 });

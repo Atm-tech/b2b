@@ -1,3 +1,4 @@
+import {PickRegister} from './PickRegister';
 import {BarcodeFields} from '../../components/BarcodeFields';
 import {articleCodes} from '@aapoorti-b2b/domain';
 import {ReturnConditionButtons} from '../sales/ReturnConditionButtons';
@@ -235,6 +236,7 @@ export function StockV2Workspace({cartActions,cartResumes,backControl,accountCon
     </form>;
   })}
  </section>}
+ {approvalModule&&manager&&s&&<PickRegister key={'pick-'+warehouse} state={s} warehouse={warehouse} userId={user.id}/>}
  {approvalModule&&<StockApprovals key={warehouse} manager={manager} busy={busy} article={variantLabel}
    rows={approvalRows.map(r=>({...r,salesmanName:r.salesmanName||sharedSnapshot?.users.find(person=>Number(person.id)===Number(r.createdBy))?.fullName||'Name unavailable'}))}
    decide={async(requestIds,decision,note)=>{

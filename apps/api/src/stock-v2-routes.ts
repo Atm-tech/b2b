@@ -1,3 +1,4 @@
+import {changePickIssue} from './picking-issues.js';
 import {assertWarehousePickingReady} from './warehouse-picking.js';
 import {fifoLots} from './stock-v2-fifo.js';
 import {applyStockV2Page,returnPending} from './stock-v2-pages.js';
@@ -8,13 +9,14 @@ import { assignOrderNumbers, applyStockV2, emptyStockV2, stockOnHand, reservedSt
 
 type Db={query:(sql:string,params?:any[])=>Promise<{rows:any[]}>};
 type Deps={push?:(userId:number,title:string,body:string,url:string)=>Promise<void>;getUser:(token:string)=>Promise<AppUser|null>;transaction:<T>(run:(db:Db)=>Promise<T>)=>Promise<T>};
-export async function initializeStockV2(db:Db){await db.query(`CREATE TABLE IF NOT EXISTS stock_v2_workspaces (
+export async function initializeStockV2(db:Db){await db.query(`CREATE TABLE IF NOT EXISTS picking_photos(id TEXT PRIMARY KEY,warehouse_id TEXT NOT NULL,photo TEXT NOT NULL); CREATE TABLE IF NOT EXISTS stock_v2_workspaces (
  warehouse_id TEXT PRIMARY KEY REFERENCES warehouses(id), state JSONB NOT NULL, revision INTEGER NOT NULL DEFAULT 0
 ); CREATE TABLE IF NOT EXISTS stock_v2_drafts (
  user_id INTEGER NOT NULL REFERENCES users(id), version TEXT NOT NULL CHECK(version IN ('old','new')), warehouse_id TEXT NOT NULL DEFAULT '',
  draft JSONB NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY(user_id,version,warehouse_id)
 )`);}
 const rights:Record<string,string[]>={
+ 'pick-report':['Warehouse Manager','Admin'],'pick-review':['Warehouse Manager','Admin'],
  'purchase-return':['Admin','Purchaser','Warehouse Manager','Accounts'],
  'workspace-note':['Admin','Sales','Purchaser','Accounts','Warehouse Manager','Delivery','Out Delivery','In Delivery','Collection Agent'],
  'variant-update':['Admin','Accounts','Purchaser'],'variant-delete':['Admin'],'special-price':['Sales'],'special-price-stop':['Sales'],
@@ -53,7 +55,7 @@ async function visibleState(s:StockV2,u:AppUser,db:Db){
  const stockRequests=result.stockRequests.map(r=>({...r,salesmanName:names.get(Number(r.createdBy))||'Name unavailable'}));
  result.variants=s.variants.map(v=>({...v,suggestedRate:stockRateReference(v.purchaseRate),spreadAmount:stockRateSpread(v.purchaseRate,v.sellingRate).amount,spreadPercent:stockRateSpread(v.purchaseRate,v.sellingRate).percent,purchaseRate:has(u,['Admin','Accounts','Purchaser','Data Analyst','Sales'])?v.purchaseRate:0}));
  const returnParties=await assignedReturnParties(db,u);
- return {...result,returnParties,stockRequests,fifoLots:fifoLots(s).map(l=>({...l,unitCost:has(u,['Admin','Accounts','Purchaser','Data Analyst'])?l.unitCost:undefined})),notes:(s.notes||[]).filter(n=>full||n.createdBy===u.fullName||ids.has(n.entityId)&&n.visibility==='Operational'),specialPrices:(s.specialPrices||[]).filter(p=>isSalesTeamManager(u)||!p.targetIds.length||p.targetIds.includes(u.id)),dockets:full?s.dockets||[]:[],consignments:full?s.consignments||[]:[],deliveryTasks:(s.deliveryTasks||[]).filter(t=>full||t.assignedTo===u.username),returnHandovers:(s.returnHandovers||[]).filter(r=>ids.has(r.orderId)||r.ownerId===u.id),workClaims:(s.workClaims||[]).filter(c=>ids.has(c.orderId)),stock:s.variants.map(v=>({variantId:v.id,onHand:stockOnHand(s,v.id),reserved:reservedStock(s,v.id),available:Math.max(0,stockOnHand(s,v.id)-reservedStock(s,v.id)),blocked:s.movements.filter(m=>m.variantId===v.id&&m.kind==='Sales return'&&m.condition&&m.condition!=='Normal').reduce((n,m)=>n+m.quantity,0),backordered:Math.max(0,reservedStock(s,v.id)-stockOnHand(s,v.id))})),ledger:orders.map(o=>({orderId:o.id,...orderLedger(s,o)}))};
+ return {...result,pickIssues:has(u,['Admin','Warehouse Manager'])||isSalesTeamManager(u)?s.pickIssues||[]:[],returnParties,stockRequests,fifoLots:fifoLots(s).map(l=>({...l,unitCost:has(u,['Admin','Accounts','Purchaser','Data Analyst'])?l.unitCost:undefined})),notes:(s.notes||[]).filter(n=>full||n.createdBy===u.fullName||ids.has(n.entityId)&&n.visibility==='Operational'),specialPrices:(s.specialPrices||[]).filter(p=>isSalesTeamManager(u)||!p.targetIds.length||p.targetIds.includes(u.id)),dockets:full?s.dockets||[]:[],consignments:full?s.consignments||[]:[],deliveryTasks:(s.deliveryTasks||[]).filter(t=>full||t.assignedTo===u.username),returnHandovers:(s.returnHandovers||[]).filter(r=>ids.has(r.orderId)||r.ownerId===u.id),workClaims:(s.workClaims||[]).filter(c=>ids.has(c.orderId)),stock:s.variants.map(v=>({variantId:v.id,onHand:stockOnHand(s,v.id),reserved:reservedStock(s,v.id),available:Math.max(0,stockOnHand(s,v.id)-reservedStock(s,v.id)),blocked:(s.pickIssues||[]).filter(r=>r.sku===v.id&&r.status!=='Rejected'&&r.kind!=='Short').reduce((n,r)=>n+r.quantity,0)+s.movements.filter(m=>m.variantId===v.id&&m.kind==='Sales return'&&m.condition&&m.condition!=='Normal').reduce((n,m)=>n+m.quantity,0),backordered:Math.max(0,reservedStock(s,v.id)-stockOnHand(s,v.id))})),ledger:orders.map(o=>({orderId:o.id,...orderLedger(s,o)}))};
 }
 export function createStockV2Router(deps:Deps){
  const router=express.Router();router.use((_req,res,next)=>{res.setHeader('Cache-Control','private, no-store');next();});
@@ -64,12 +66,21 @@ export function createStockV2Router(deps:Deps){
  router.get('/draft/:version/:warehouse',async(req,res)=>{try{if(!['old','new'].includes(req.params.version as string))throw Error('Invalid version.');res.json(await deps.transaction(async db=>(await db.query('SELECT draft,updated_at FROM stock_v2_drafts WHERE user_id=$1 AND version=$2 AND warehouse_id=$3',[res.locals.user.id,req.params.version,req.params.warehouse])).rows[0]||null));}catch{res.status(400).json({message:'Unable to load draft.'});}});
  router.put('/draft/:version/:warehouse',async(req,res)=>{try{if(!['old','new'].includes(req.params.version as string)||JSON.stringify(req.body).length>500000)throw Error('Draft too large or invalid version.');await deps.transaction(db=>db.query('INSERT INTO stock_v2_drafts(user_id,version,warehouse_id,draft) VALUES($1,$2,$3,$4::jsonb) ON CONFLICT(user_id,version,warehouse_id) DO UPDATE SET draft=EXCLUDED.draft,updated_at=now()',[res.locals.user.id,req.params.version,req.params.warehouse,JSON.stringify(req.body)]));res.json({ok:true});}catch(e){res.status(400).json({message:e instanceof Error?e.message:'Draft not saved.'});}});
  router.delete('/draft/:version/:warehouse',async(req,res)=>{try{await deps.transaction(db=>db.query('DELETE FROM stock_v2_drafts WHERE user_id=$1 AND version=$2 AND warehouse_id=$3',[res.locals.user.id,req.params.version,req.params.warehouse]));res.json({ok:true});}catch{res.status(503).json({message:'Draft not removed.'});}});
+ router.get('/:warehouse/picking-photo/:id',async(req,res)=>{
+  const u=res.locals.user as AppUser,w=String(req.params.warehouse);
+  if(!canWarehouse(u,w)||(!has(u,['Admin','Warehouse Manager'])&&!isSalesTeamManager(u))){res.sendStatus(403);return;}
+  try{
+   const row=await deps.transaction(async db=>(await db.query('SELECT photo FROM picking_photos WHERE id=$1 AND warehouse_id=$2',[req.params.id,w])).rows[0]);
+   if(!row){res.sendStatus(404);return;}
+   res.setHeader('Cache-Control','no-store');res.json({photo:row.photo});
+  }catch{res.sendStatus(503);}
+ });
  router.get('/:warehouse',async(req,res)=>{try{const u=res.locals.user as AppUser,w=req.params.warehouse as string;if(!canWarehouse(u,w)){res.status(403).json({message:'Warehouse access denied.'});return;}
  res.json(await deps.transaction(async db=>{const row=(await db.query('SELECT state,revision FROM stock_v2_workspaces WHERE warehouse_id=$1',[w])).rows[0];return {state:await visibleState(row?.state||emptyStockV2(),u,db),revision:row?.revision||0};}));}catch{res.status(503).json({message:'Unable to load New version.'});}});
  router.post('/:warehouse/:action',async(req,res)=>{try{
   const u=res.locals.user as AppUser,w=req.params.warehouse as string,action=req.params.action as string;
   if(!canWarehouse(u,w)||!rights[action]||!has(u,rights[action])){res.status(403).json({message:'You cannot perform this operation in this warehouse.'});return;}
-  const alerts:{id:number;body:string;shortage?:boolean}[]=[];
+  const alerts:{id:number;body:string;picking?:boolean;shortage?:boolean}[]=[];
   const result=await deps.transaction(async db=>{
    await db.query('INSERT INTO stock_v2_workspaces(warehouse_id,state) VALUES($1,$2::jsonb) ON CONFLICT DO NOTHING',[w,JSON.stringify(emptyStockV2())]);
    const row=(await db.query('SELECT state,revision FROM stock_v2_workspaces WHERE warehouse_id=$1 FOR UPDATE',[w])).rows[0];
@@ -108,12 +119,44 @@ export function createStockV2Router(deps:Deps){
    if(action==='payment'){payload.status=has(u,['Admin','Accounts'])?'Verified':'Submitted';if(payload.kind==='Refund'&&!has(u,['Admin','Accounts']))throw Error('Accounts must record refunds.');}
    if(action==='shortage'){if(payload.decision&&!isSalesTeamManager(u)&&!has(u,['Admin','Accounts','Warehouse Manager']))throw Error('Only SM, Accounts or warehouse management can verify a shortage.');if(!payload.decision&&!has(u,['Admin','Accounts','Warehouse Manager'])){const m=s.movements.find(m=>m.id===payload.movementId);if(!s.orders.some(o=>o.id===m?.orderId&&o.createdBy===u.id))throw Error('Only shortages against your own orders may be reported.');}}
    if(['cancel','payment'].includes(action)&&!has(u,['Admin','Accounts','Collection Agent'])&&!(action==='payment'&&has(u,['Delivery','Out Delivery']))){const o=s.orders.find(o=>o.id===payload.orderId);if(!o||o.createdBy!==u.id)throw Error('Only your own orders may be changed.');}
+   const held=new Set((s.pickIssues||[]).filter(r=>r.status==='Pending').map(r=>r.orderId));
+   if((['order-ready','dispatch','order-update','cancel','bill'].includes(action)&&held.has(payload.orderId))||
+      (action==='docket-create'&&payload.orderIds?.some((id:string)=>held.has(id))))throw Error('Warehouse review pending. Resolve the picking report first.');
+   if(action==='dispatch'&&s.pickIssues?.some(r=>r.orderId===payload.orderId)&&!s.dockets?.some(d=>s.orders.find(o=>o.id===payload.orderId)?.lines.some(l=>l.id===d.salesOrderId)))await assertWarehousePickingReady(db,payload.orderId,u);
    const job=workOrderId(s,action,payload);
    if(['dispatch','receipt','return','return-receive','return-discrepancy','order-ready','purchase-return'].includes(action)){if(!job)throw Error('Choose the original SO or PO.');assertStockWork(s,job,u,payload.workClaimId);}
    if(action==='docket-create')for(const id of payload.orderIds||[])assertStockWork(s,id,u,payload.workClaims?.[id]);
    if(action==='order-ready')await assertWarehousePickingReady(db,String(payload.orderId||''),u);
    if(action==='docket-create')for(const id of payload.orderIds||[])await assertWarehousePickingReady(db,String(id),u);
-   const next=action.startsWith('work-')?changeStockWork(s,action,payload,u):applyStockV2Page(s,action,payload,u);
+   const issue=action==='pick-report'||action==='pick-review'?changePickIssue(s,action,payload,u):undefined;
+   if(issue){
+    const r=issue.report;
+    if(action==='pick-review')releaseCompletedStockWork(issue.state,action,r.orderId);
+    if(action==='pick-report'){
+     await db.query("SELECT pg_advisory_xact_lock(hashtextextended('warehouse-picking:'||$1,0))",[r.orderId]);
+     const session=(await db.query('SELECT owner_id,version,progress FROM warehouse_pick_sessions WHERE order_id=$1 FOR UPDATE',[r.orderId])).rows[0];
+     if(session&&(Number(session.owner_id)!==u.id||session.version!==payload.pickVersion))throw Error('Picking changed. Refresh this order.');
+     if(session){
+      delete session.progress.picks[r.lineId];
+      await db.query('UPDATE warehouse_pick_sessions SET version=version+1,progress=$2::jsonb WHERE order_id=$1',[r.orderId,JSON.stringify(session.progress)]);
+     }
+     if(!session){
+      // Require a fresh, complete bay count even if the first action was a report.
+      await db.query("INSERT INTO warehouse_pick_sessions(order_id,fingerprint,version,owner_id,owner_name,progress) VALUES($1,'recount',1,$2,$3,$4)",[r.orderId,u.id,u.fullName,JSON.stringify({picks:{}})]);
+     }
+     if(r.photo)await db.query('INSERT INTO picking_photos(id,warehouse_id,photo) VALUES($1,$2,$3)',[r.id,w,payload.photo]);
+    }
+    if(deps.push){
+     const people=await db.query('SELECT id,username,role,roles_json AS roles,warehouse_ids_json AS "warehouseIds" FROM users WHERE active=TRUE');
+     for(const person of people.rows){
+      const manager=isSalesTeamManager(person);
+      if(Number(person.id)===u.id||!canWarehouse(person,w))continue;
+      if((manager&&r.quantity>r.replace)||(action==='pick-report'&&has(person,['Warehouse Manager','Admin']))||(action==='pick-review'&&Number(person.id)===r.pickerId))
+       alerts.push({id:Number(person.id),picking:true,body:r.party+' / '+r.article+' / '+r.kind+' '+r.quantity+' / '+r.status+'. '+(manager?'See Stock Approvals.':'See Dispatch.')});
+     }
+    }
+   }
+   const next=issue?issue.state:action.startsWith('work-')?changeStockWork(s,action,payload,u):applyStockV2Page(s,action,payload,u);
    assignOrderNumbers(next.orders);
    if(job)releaseCompletedStockWork(next,action,job);
    // Notify only for newly created claims, including claims raised during payment verification.
@@ -132,7 +175,7 @@ export function createStockV2Router(deps:Deps){
    return {state:await visibleState(next,u,db),revision:row.revision+1};
   });
   // Only notify after the transaction commits. Push failure must not replay a successful mutation.
-  for(const alert of alerts)void deps.push?.(alert.id,alert.shortage?'Short supply approval':action==='cheque-request'?'Cheque approval':'Urgent stock approval',alert.body,action==='cheque-request'?'/':'/?stockRequests=1').catch(()=>console.warn('Stock reminder push unavailable'));
+  for(const alert of alerts)void deps.push?.(alert.id,alert.picking?'Picking report':alert.shortage?'Short supply approval':action==='cheque-request'?'Cheque approval':'Urgent stock approval',alert.body,alert.picking||action==='cheque-request'?'/':'/?stockRequests=1').catch(()=>console.warn('Stock reminder push unavailable'));
   res.json(result);
  }catch(e){res.status(409).json({message:e instanceof Error?e.message:'Operation rejected. Nothing was posted.'});}});
  return router;
