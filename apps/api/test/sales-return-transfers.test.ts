@@ -13,7 +13,7 @@ const input=(category='Normal',quantity=4)=>({linkedOrderId:'SO1',shopId:'P1',wa
 const inspection=(quantity=4)=>({inspected:true,note:'Counted and condition checked',lines:[{linkedOrderLineId:'L1',quantity}]});
 async function fixture(run:(c:any)=>Promise<void>){const parsed=new URL(url!);assert.ok(['localhost','127.0.0.1'].includes(parsed.hostname));const pool=new Pool({connectionString:url});const c=await pool.connect();try{await c.query('BEGIN');const schema='test_returns_'+randomUUID().replaceAll('-','');await c.query(`CREATE SCHEMA ${schema}`);await c.query(`SET LOCAL search_path TO ${schema}`);await c.query(`
 CREATE TABLE users(id BIGINT PRIMARY KEY,username TEXT,full_name TEXT,role TEXT,roles_json JSONB,warehouse_ids_json JSONB,active BOOLEAN);
-CREATE TABLE products(sku TEXT PRIMARY KEY,name TEXT,unit TEXT);CREATE TABLE counterparties(id TEXT PRIMARY KEY,name TEXT);CREATE TABLE warehouses(id TEXT PRIMARY KEY,name TEXT);
+CREATE TABLE products(sku TEXT PRIMARY KEY,name TEXT,unit TEXT);CREATE TABLE counterparties(id TEXT PRIMARY KEY,name TEXT,type TEXT DEFAULT 'Shop');CREATE TABLE whatsapp_retailers(counterparty_id TEXT,salesman_id BIGINT,active BOOLEAN);CREATE TABLE warehouses(id TEXT PRIMARY KEY,name TEXT);
 CREATE TABLE sales_orders(id TEXT PRIMARY KEY,cart_id TEXT,salesman_id BIGINT,shop_id TEXT,warehouse_id TEXT,product_sku TEXT,quantity DOUBLE PRECISION,rate DOUBLE PRECISION,status TEXT);
 CREATE TABLE sales_returns(id TEXT PRIMARY KEY,return_group_id TEXT,mode TEXT,linked_order_id TEXT,linked_order_line_id TEXT,shop_id TEXT,warehouse_id TEXT,product_sku TEXT,quantity DOUBLE PRECISION,rate DOUBLE PRECISION,reason TEXT,note TEXT,created_by TEXT);
 CREATE TABLE inventory_lots(lot_id TEXT PRIMARY KEY,source_order_id TEXT,source_type TEXT,warehouse_id TEXT,product_sku TEXT,quantity_available DOUBLE PRECISION,quantity_reserved DOUBLE PRECISION,quantity_blocked DOUBLE PRECISION,status TEXT);
@@ -56,4 +56,16 @@ test('delivery and collection returns are limited to explicitly assigned SOs and
  const fieldOrders=await eligibleReturnOrders(c,field);assert.deepEqual(fieldOrders.orders.map((o:any)=>o.id),['L1']);assert.deepEqual((await eligibleReturnOrders(c,collector)).orders.map((o:any)=>o.id),['L2']);await assert.rejects(()=>eligibleReturnOrders(c,{...field,role:'In Delivery',roles:['In Delivery']}),/not available/);
  await requestReturnTransfer(c,seller,input('Normal',4));await assert.rejects(()=>requestReturnTransfer(c,field,input('Normal',7)),/pending/);await assert.rejects(()=>requestReturnTransfer(c,field,{...input('Normal',1),linkedOrderId:'SO2',lines:[{linkedOrderLineId:'L2',productSku:'SKU',quantity:1,rate:10}]}),/assigned/);
  const request=await requestReturnTransfer(c,field,input('Normal',3));const visible=(await listReturnTransfers(c,sm)).transfers.find((r:any)=>r.id===request.id);assert.equal(visible.owner_role,'Delivery / Collection');assert.equal((await listReturnTransfers(c,seller)).transfers.length,2);await decideReturnTransfer(c,sm,request.id,{decision:'Approved',note:'Field return verified'});await receiveReturnTransfer(c,wh,request.id,inspection(3));const after=await eligibleReturnOrders(c,field);assert.equal(after.pendingQuantities.L1,4);assert.equal(after.returns[0].quantity,3);await c.query("UPDATE retailer_collection_followups SET collector_username='someone-else' WHERE order_id='SO2'");await assert.rejects(()=>requestReturnTransfer(c,collector,{...input('Normal',1),linkedOrderId:'SO2',lines:[{linkedOrderLineId:'L2',productSku:'SKU',quantity:1,rate:10}]}),/assigned/);
+}));
+
+test('assigned salesman can return a different seller’s sale until the party mapping is disabled',{skip:!url},async()=>fixture(async c=>{
+ const other={...seller,id:2,username:'s2',fullName:'Sales Two'};
+ await c.query("INSERT INTO whatsapp_retailers VALUES('P1',2,TRUE)");
+ const eligible=await eligibleReturnOrders(c,other);
+ assert.equal(eligible.orders.length,1);
+ assert.equal(eligible.parties[0].id,'P1');
+ await requestReturnTransfer(c,other,input('Normal',1));
+ await c.query("UPDATE whatsapp_retailers SET active=FALSE");
+ assert.equal((await eligibleReturnOrders(c,other)).orders.length,0);
+ await assert.rejects(()=>requestReturnTransfer(c,other,input('Normal',1)),/assigned/);
 }));

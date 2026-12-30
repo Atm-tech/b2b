@@ -189,7 +189,7 @@ export function PurchaserPurchaseSummary({ snapshot, currentUser, orders, bulkCl
   const paymentPendingCount = groups.filter((group) => ["Pending", "Partial", "Cash With Delivery"].includes(purchasePaymentStatus(snapshot, group.id))).length;
   const filteredGroups = groups.filter((group) => {
     return isFinished(group) === (viewMode === "history")
-      && `${group.id} ${group.lines[0]?.supplierName || ""} ${group.lines.map((line) => line.productSku).join(" ")}`.toLowerCase().includes(searchText.trim().toLowerCase());
+      && `${group.lines[0]?.orderNumber||""} ${group.id} ${group.lines[0]?.supplierName || ""} ${group.lines.map((line) => line.productSku).join(" ")}`.toLowerCase().includes(searchText.trim().toLowerCase());
   });
   const filteredCompletedPayments = completedPayments.filter((payment) => {
     const order = findPurchaseOrderByPublicId(snapshot.purchaseOrders, payment.linkedOrderId);
@@ -269,7 +269,7 @@ export function PurchaserPurchaseSummary({ snapshot, currentUser, orders, bulkCl
                   <div className="payment-update-head">
                     <div>
                       <strong>{first?.supplierName || "Supplier"}{group.lines.length > 1 ? ` +${group.lines.length - 1}` : ""}</strong>
-                      <p><CopyOrderReference value={group.id} showButton={false}/> {cancelled ? <span className="cancelled-order-label">CANCELLED</span> : null}</p>
+                      <p><CopyOrderReference value={group.lines[0]?.orderNumber||group.id} showButton={false}/> {cancelled ? <span className="cancelled-order-label">CANCELLED</span> : null}</p>
                     </div>
                     {!cancelled ? <span className="order-detail-action">{expanded ? "Hide details" : "View details"}<b aria-hidden="true">{expanded ? "↑" : "↓"}</b></span> : null}
                   </div>
@@ -284,7 +284,7 @@ export function PurchaserPurchaseSummary({ snapshot, currentUser, orders, bulkCl
                     <span className={`status-pill ${statusPillClass(`Payment ${purchasePaymentStatus(snapshot, group.id)}`)}`}>{purchasePaymentStatus(snapshot, group.id)}</span>
                   </div>}
                 </button>
-                {expanded ? <div className="payment-meta-grid top-gap"><div className="wide-field"><CopyOrderReference value={group.id}/></div>
+                {expanded ? <div className="payment-meta-grid top-gap"><div className="wide-field"><CopyOrderReference value={group.lines[0]?.orderNumber||group.id}/></div>
                   <div><span className="small-label">Supplier</span><strong>{first?.supplierName || "Supplier"}</strong></div>
                   <ProductRows products={snapshot.products} lines={group.lines} />
                   <div><span className="small-label">Mode</span><strong>{first?.deliveryMode || "-"}</strong></div>
@@ -630,7 +630,7 @@ export function PurchaseCartEditor({
               if (!confirmDiscardChanges()) return;
               setSelectedOrderId(nextOrderId);
             }}>
-              {editableGroups.map((group) => <option key={group.id} value={group.id}>{`${group.id} - ${group.lines[0]?.supplierName || "Supplier"}`}</option>)}
+              {editableGroups.map((group) => <option key={group.id} value={group.id}>{`${group.lines[0]?.orderNumber||group.id} - ${group.lines[0]?.supplierName || "Supplier"}`}</option>)}
             </select>
           </label>
           {!selectedGroup && selectedOrderId ? <p className="message error wide-field">{`Purchase cart ${selectedOrderId} is not editable anymore. Open another PO from the list.`}</p> : null}

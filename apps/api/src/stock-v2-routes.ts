@@ -32,6 +32,34 @@ const rights:Record<string,string[]>={
 const roles=(u:AppUser)=>new Set([u.role,...u.roles||[]]);
 const has=(u:AppUser,list:string[])=>list.some(r=>roles(u).has(r as any));
 function canWarehouse(u:AppUser,id:string){return has(u,['Admin','Accounts','Data Analyst'])||!u.warehouseIds?.length||u.warehouseIds.includes(id);}
+async function assignedReturnParties(db:Db,u:AppUser):Promise<{id:string;name:string}[]>{
+ if(!has(u,['Sales'])||isSalesTeamManager(u))return [];
+ return (await db.query("SELECT DISTINCT p.id,p.name FROM whatsapp_retailers wr JOIN counterparties p ON p.id=wr.counterparty_id WHERE wr.active=TRUE AND wr.salesman_id=$1 AND p.type='Shop'",[u.id])).rows;
+}
+
+// Only return-specific fields leave the workspace for another seller's orders.
+export function assignedReturnLines(s:StockV2,parties:{id:string;name:string}[],actorId:number){
+ const names=new Map(parties.map(p=>[p.id,p.name]));
+ if(!names.size)return [];
+ const billed=new Set(s.bills.flatMap(b=>b.movementIds));
+ const totals=new Map<string,number>(),received=new Map<string,number>(),pending=new Map<string,number>();
+ for(const m of s.movements){
+  if(!m.lineId)continue;
+  if(m.kind==='Dispatch'&&billed.has(m.id))totals.set(m.lineId,(totals.get(m.lineId)||0)+Math.abs(m.quantity));
+  if(m.kind==='Sales return')received.set(m.lineId,(received.get(m.lineId)||0)+m.quantity);
+ }
+ for(const r of s.returnHandovers||[])if(['Pending SM','Approved','Discrepancy'].includes(r.status))
+  for(const l of r.lines)pending.set(l.lineId,(pending.get(l.lineId)||0)+l.quantity);
+ return s.orders.flatMap(o=>{
+  const shopId=o.details?.partyId;
+  if(o.side!=='Sales'||o.createdBy===actorId||!shopId||!names.has(shopId))return [];
+  return o.lines.filter(l=>totals.has(l.id)).map(l=>({
+   id:l.id,cartId:o.id,orderNumber:o.orderNumber,shopId,shopName:names.get(shopId)!,salesmanId:o.createdBy,
+   productSku:l.variantId,rate:l.rate,createdAt:o.createdAt,quantity:totals.get(l.id)!,
+   received:received.get(l.id)||0,pending:pending.get(l.id)||0
+  }));
+ });
+}
 async function visibleState(s:StockV2,u:AppUser,db:Db){
  assignOrderNumbers(s.orders);
  const full=has(u,['Admin','Accounts','Data Analyst','Warehouse Manager','Delivery Manager','In Delivery','Out Delivery']);
@@ -47,7 +75,8 @@ async function visibleState(s:StockV2,u:AppUser,db:Db){
  }
  const stockRequests=result.stockRequests.map(r=>({...r,salesmanName:names.get(Number(r.createdBy))||'Name unavailable'}));
  result.variants=s.variants.map(v=>({...v,suggestedRate:stockRateReference(v.purchaseRate),spreadAmount:stockRateSpread(v.purchaseRate,v.sellingRate).amount,spreadPercent:stockRateSpread(v.purchaseRate,v.sellingRate).percent,purchaseRate:has(u,['Admin','Accounts','Purchaser','Data Analyst','Sales'])?v.purchaseRate:0}));
- return {...result,stockRequests,fifoLots:fifoLots(s).map(l=>({...l,unitCost:has(u,['Admin','Accounts','Purchaser','Data Analyst'])?l.unitCost:undefined})),notes:(s.notes||[]).filter(n=>full||n.createdBy===u.fullName||ids.has(n.entityId)&&n.visibility==='Operational'),specialPrices:(s.specialPrices||[]).filter(p=>isSalesTeamManager(u)||!p.targetIds.length||p.targetIds.includes(u.id)),dockets:full?s.dockets||[]:[],consignments:full?s.consignments||[]:[],deliveryTasks:(s.deliveryTasks||[]).filter(t=>full||t.assignedTo===u.username),returnHandovers:(s.returnHandovers||[]).filter(r=>ids.has(r.orderId)||r.ownerId===u.id),workClaims:(s.workClaims||[]).filter(c=>ids.has(c.orderId)),stock:s.variants.map(v=>({variantId:v.id,onHand:stockOnHand(s,v.id),reserved:reservedStock(s,v.id),available:Math.max(0,stockOnHand(s,v.id)-reservedStock(s,v.id)),blocked:s.movements.filter(m=>m.variantId===v.id&&m.kind==='Sales return'&&m.condition&&m.condition!=='Normal').reduce((n,m)=>n+m.quantity,0),backordered:Math.max(0,reservedStock(s,v.id)-stockOnHand(s,v.id))})),ledger:orders.map(o=>({orderId:o.id,...orderLedger(s,o)}))};
+ const returnParties=await assignedReturnParties(db,u);
+ return {...result,returnParties,assignedReturns:assignedReturnLines(s,returnParties,u.id),stockRequests,fifoLots:fifoLots(s).map(l=>({...l,unitCost:has(u,['Admin','Accounts','Purchaser','Data Analyst'])?l.unitCost:undefined})),notes:(s.notes||[]).filter(n=>full||n.createdBy===u.fullName||ids.has(n.entityId)&&n.visibility==='Operational'),specialPrices:(s.specialPrices||[]).filter(p=>isSalesTeamManager(u)||!p.targetIds.length||p.targetIds.includes(u.id)),dockets:full?s.dockets||[]:[],consignments:full?s.consignments||[]:[],deliveryTasks:(s.deliveryTasks||[]).filter(t=>full||t.assignedTo===u.username),returnHandovers:(s.returnHandovers||[]).filter(r=>ids.has(r.orderId)||r.ownerId===u.id),workClaims:(s.workClaims||[]).filter(c=>ids.has(c.orderId)),stock:s.variants.map(v=>({variantId:v.id,onHand:stockOnHand(s,v.id),reserved:reservedStock(s,v.id),available:Math.max(0,stockOnHand(s,v.id)-reservedStock(s,v.id)),blocked:s.movements.filter(m=>m.variantId===v.id&&m.kind==='Sales return'&&m.condition&&m.condition!=='Normal').reduce((n,m)=>n+m.quantity,0),backordered:Math.max(0,reservedStock(s,v.id)-stockOnHand(s,v.id))})),ledger:orders.map(o=>({orderId:o.id,...orderLedger(s,o)}))};
 }
 export function createStockV2Router(deps:Deps){
  const router=express.Router();router.use((_req,res,next)=>{res.setHeader('Cache-Control','private, no-store');next();});
@@ -70,7 +99,8 @@ export function createStockV2Router(deps:Deps){
    if(req.body.revision!==row.revision)throw Error('Records changed. Refresh and review before posting again.');
    const payload=req.body.payload||{};const s=row.state as StockV2;
    if(['stock-request-decision','return-decision','special-price','special-price-stop'].includes(action)&&!isSalesTeamManager(u))throw Error('Only the SM login can approve or decline purchase requests.');
-   if(['order-update','collector','order-note','return-request','purchase-return'].includes(action)&&!has(u,['Admin'])&&!isSalesTeamManager(u)){const o=s.orders.find(o=>o.id===(payload.orderId||payload.linkedOrderId));if(!o||(o.createdBy!==u.id&&!(['return-request','order-note'].includes(action)&&o.collectorUsername===u.username)))throw Error('Only your own or assigned orders may be changed.');}
+   if(['order-update','collector','order-note','return-request','purchase-return'].includes(action)&&!has(u,['Admin'])&&!isSalesTeamManager(u)){const o=s.orders.find(o=>o.id===(action==="return-request"?payload.linkedOrderId:payload.orderId||payload.linkedOrderId));const assignedReturn=action==='return-request'&&o?.side==='Sales'&&o.details?.partyId&&o.createdBy!==u.id&&(await assignedReturnParties(db,u)).some(p=>p.id===o.details?.partyId);
+   if(!o||(o.createdBy!==u.id&&!assignedReturn&&!(['return-request','order-note'].includes(action)&&o.collectorUsername===u.username)))throw Error('Only your own or assigned orders may be changed.');}
    if(action==='order-update'&&!has(u,['Admin'])){const o=s.orders.find(o=>o.id===payload.orderId);if(!o||!has(u,o.side==='Sales'?['Sales']:['Purchaser']))throw Error('Your role cannot amend this order type.');}
    if(action==='return'&&returnPending(s,payload.movementId)>0)throw Error('An approved or pending return already holds this dispatch balance. Use its return handover.');
    if(action==='order'&&payload.side==='Sales'){

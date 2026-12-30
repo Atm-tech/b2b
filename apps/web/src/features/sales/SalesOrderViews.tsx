@@ -155,7 +155,7 @@ export function SalesOrderSummary({ productionStaff, snapshot, currentUser, orde
     </div>;
   }
   const collectionAgents = snapshot.users.filter((user) => user.active && [user.role,...user.roles].some(r=>["Collection Agent","Delivery","Out Delivery"].includes(r)));
-  const filteredGroups = groups.filter((group) => `${group.id} ${group.lines[0]?.shopName || ""} ${group.lines.map((line) => productNameBySku(snapshot.products, line.productSku)).join(" ")}`.toLowerCase().includes(searchText.trim().toLowerCase()));
+  const filteredGroups = groups.filter((group) => `${group.lines[0]?.orderNumber||""} ${group.id} ${group.lines[0]?.shopName || ""} ${group.lines.map((line) => productNameBySku(snapshot.products, line.productSku)).join(" ")}`.toLowerCase().includes(searchText.trim().toLowerCase()));
   const filteredCollectionGroups = collectionGroups.filter((group) => `${group.id} ${group.shopName}`.toLowerCase().includes(searchText.trim().toLowerCase()));
   const salesExportHeaders = viewMode === "orders" ? salesOrderExportHeaders() : salesCollectionExportHeaders();
   const salesExportRows = () => viewMode === "orders"
@@ -256,7 +256,7 @@ export function SalesOrderSummary({ productionStaff, snapshot, currentUser, orde
                   <div className="payment-update-head">
                     <div>
                       <strong>{first?.shopName || "Customer"}{group.lines.length > 1 ? ` +${group.lines.length - 1}` : ""}</strong>
-                      <p><CopyOrderReference value={group.id} showButton={false}/> {cancelled ? <span className="cancelled-order-label">CANCELLED</span> : null}</p>
+                      <p><CopyOrderReference value={group.lines[0]?.orderNumber||group.id} showButton={false}/> {cancelled ? <span className="cancelled-order-label">CANCELLED</span> : null}</p>
                     </div>
                     {!cancelled ? <span className="order-detail-action">{expanded ? "Hide details" : "View details"}<b aria-hidden="true">{expanded ? "↑" : "↓"}</b></span> : null}
                   </div>
@@ -271,7 +271,7 @@ export function SalesOrderSummary({ productionStaff, snapshot, currentUser, orde
                     <span className={`status-pill ${statusPillClass(`Payment ${salesPaymentStatus(snapshot, group.id)}`)}`}>{salesPaymentStatus(snapshot, group.id)}</span>
                   </div>}
                 </button>
-                {expanded ? <div className="payment-meta-grid top-gap"><div className="wide-field"><CopyOrderReference value={group.id}/></div>
+                {expanded ? <div className="payment-meta-grid top-gap"><div className="wide-field"><CopyOrderReference value={group.lines[0]?.orderNumber||group.id}/></div>
                   <div><span className="small-label">Customer</span><strong>{first?.shopName || "Customer"}</strong></div>
                   <ProductRows products={snapshot.products} lines={group.lines} />
                   <div><span className="small-label">Mode</span><strong>{first?.deliveryMode || "-"}</strong></div>
@@ -335,7 +335,7 @@ export function SalesOrderSummary({ productionStaff, snapshot, currentUser, orde
             return <article className="list-card payment-update-card" key={group.id}>
               <div className="payment-update-head">
                 <div>
-                  <strong>{group.id}</strong>
+                  <strong>{snapshot.salesOrders.find(o=>o.cartId===group.id)?.orderNumber||group.id}</strong>
                   <p>{group.shopName} · {group.paymentMode}{group.cashTiming ? ` / ${group.cashTiming}` : ""}</p>
                 </div>
                 <span className="status-pill status-pending">{group.pendingAmount.toFixed(2)} pending</span>
@@ -687,7 +687,7 @@ export function SalesOrderEditor({ snapshot, currentUser, initialOrderId, onNewO
           if (nextOrderId === selectedOrderId) return;
           if (!confirmDiscardChanges()) return;
           setSelectedOrderId(nextOrderId);
-        }}>{editableGroups.map((group) => <option key={group.id} value={group.id}>{`${group.id} - ${group.lines[0]?.shopName || "Customer"}`}</option>)}</select></label>
+        }}>{editableGroups.map((group) => <option key={group.id} value={group.id}>{`${group.lines[0]?.orderNumber||group.id} - ${group.lines[0]?.shopName || "Customer"}`}</option>)}</select></label>
         {selectedGroup ? <>
           <div className="message-chip-grid wide-field">
             <span className="status-pill">{selectedGroup.lines[0]?.shopName || "Customer"}</span>

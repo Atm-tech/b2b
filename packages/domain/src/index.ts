@@ -284,6 +284,7 @@ export type PurchaseStatus =
   | "Cancelled";
 
 export type PurchaseOrder = {
+  orderNumber?: string;
   id: string;
   cartId?: string;
   supplierId: string;
@@ -313,6 +314,7 @@ export type SalesStatus = "Draft" | "Booked" | "Ready for Dispatch" | "Pending P
 export type SalesBillingType = "B2B" | "B2C";
 
 export type SalesOrder = {
+  orderNumber?: string;
   historicalAtClosing?: boolean;
   id: string;
   cartId?: string;
