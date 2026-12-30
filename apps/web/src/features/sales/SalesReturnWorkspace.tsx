@@ -32,7 +32,7 @@ export function SalesReturnWorkspace({snapshot,user,token,onSubmit}:{snapshot:Ap
    setSelected('');clearSelection();setNote('');
  }
  const words=search.trim().toLowerCase().split(/\s+/).filter(Boolean);
- const visible=groups.filter(g=>(party?g.first.shopId===party:matches(g.first.shopName))&&words.every(word=>[g.id,g.first.orderNumber,g.first.shopName,...g.lines.map(l=>l.id)].join(' ').toLowerCase().includes(word)));
+ const visible=groups.filter(g=>(party?g.first.shopId===party:matches(g.first.shopName))&&words.every(word=>[g.id,g.first.shopName,...g.lines.map(l=>l.id)].join(' ').toLowerCase().includes(word)));
  const group=groups.find(g=>g.id===selected);
  const selectedLines=(group?.lines||[]).filter(line=>checked[line.id]);
  const returnQuantity=(line:SalesOrder)=>quantityMode[line.id]==='all'?remaining(line):Number(quantities[line.id]||0);
