@@ -23,8 +23,16 @@ export function SalesReturnWorkspace({snapshot,user,token,onSubmit}:{snapshot:Ap
  const pending=useMemo(()=>{const totals=new Map<string,number>();for(const transfer of transfers||[])if(['Pending SM','Approved','Discrepancy'].includes(transfer.status))for(const line of transfer.lines)totals.set(line.linkedOrderLineId,(totals.get(line.linkedOrderLineId)||0)+line.quantity);for(const [id,quantity]of Object.entries(sharedPending))totals.set(id,quantity);return totals;},[transfers,sharedPending]);
  const remaining=(line:SalesOrder)=>Math.max(0,line.quantity-(returned.get(line.id)||0)-(pending.get(line.id)||0));
  const parties=[...new Map(groups.map(g=>[g.first.shopId,g.first.shopName])).entries()].sort((a,b)=>a[1].localeCompare(b[1]));
+ const [partyText,setPartyText]=useState(''),[open,setOpen]=useState(false),[active,setActive]=useState(-1);
+ const terms=partyText.toLowerCase().trim().split(/\s+/);
+ const matches=(name:string)=>terms.every(term=>name.toLowerCase().includes(term));
+ const suggestions=party?parties:parties.filter(([,name])=>matches(name));
+ function changeParty(id:string,name:string,show:boolean){
+   setParty(id);setPartyText(name);setOpen(show);setActive(-1);
+   setSelected('');clearSelection();setNote('');
+ }
  const words=search.trim().toLowerCase().split(/\s+/).filter(Boolean);
- const visible=groups.filter(g=>(!party||g.first.shopId===party)&&words.every(word=>[g.id,g.first.shopName,...g.lines.map(l=>l.id)].join(' ').toLowerCase().includes(word)));
+ const visible=groups.filter(g=>(party?g.first.shopId===party:matches(g.first.shopName))&&words.every(word=>[g.id,g.first.orderNumber,g.first.shopName,...g.lines.map(l=>l.id)].join(' ').toLowerCase().includes(word)));
  const group=groups.find(g=>g.id===selected);
  const selectedLines=(group?.lines||[]).filter(line=>checked[line.id]);
  const returnQuantity=(line:SalesOrder)=>quantityMode[line.id]==='all'?remaining(line):Number(quantities[line.id]||0);
@@ -38,9 +46,33 @@ export function SalesReturnWorkspace({snapshot,user,token,onSubmit}:{snapshot:Ap
  async function submit(){if(!group||!valid||busy)return;setBusy(true);setError('');setSaved('');try{const ok=await onSubmit({mode:'Adhoc',linkedOrderId:group.id,shopId:group.first.shopId,warehouseId:group.first.warehouseId,note,category,lines:chosen.map(line=>({linkedOrderLineId:line.id,productSku:line.productSku,quantity:returnQuantity(line),rate:line.rate,reason:category==='Damage'?'Damage':category==='Expired'?'Expired':'Other'}))});if(ok){setSaved('Return sent to SM for approval. Stock will change only after warehouse inspection and receipt.');setSelected('');clearSelection();setNote('');setReload(n=>n+1);}}catch(err:any){setError(err.response?.data?.message||'Unable to send the return. Please try again.');}finally{setBusy(false);}}
  return <Panel title="Sales return" eyebrow="Your orders / Partial or full return">
   
-  <div className="sales-return-search"><label>SO number or party<input type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Type SO number or customer name"/></label><label>Party<select value={party} onChange={e=>setParty(e.target.value)}><option value="">My assigned customers</option>{parties.map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label><button type="button" className="ghost-button" disabled={loading||busy} onClick={()=>setReload(n=>n+1)}>Refresh</button></div>
+  <div className="sales-return-search"><label>SO number or party<input type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Type SO number or customer name"/></label><div className="return-party-picker" onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget)){setOpen(false);setActive(-1);}}}>
+    <label>Party name
+     <input type="search" role="combobox" autoComplete="off" aria-autocomplete="list" aria-expanded={open} aria-controls="return-parties"
+      aria-activedescendant={open&&suggestions[active]?'return-party-'+active:undefined}
+      placeholder="Type or select a party" value={partyText}
+      onFocus={e=>{setOpen(true);e.target.select();}} onClick={()=>setOpen(true)}
+      onChange={e=>changeParty('',e.target.value,true)}
+      onKeyDown={e=>{
+       if(e.key==='Escape'){e.preventDefault();setOpen(false);setActive(-1);}
+       if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+        e.preventDefault();setOpen(true);
+        const next=Math.min(suggestions.length-1,Math.max(0,active+(e.key==='ArrowDown'?1:-1)));
+        setActive(next);document.getElementById('return-party-'+next)?.scrollIntoView?.({block:'nearest'});
+       }
+       if(open&&e.key==='Enter'&&suggestions[active]){
+        e.preventDefault();const [id,name]=suggestions[active];changeParty(id,name,false);
+       }
+      }}/>
+    </label>
+    <button type="button" className="party-toggle" aria-label="Show parties" aria-expanded={open} onMouseDown={e=>e.preventDefault()} onClick={()=>{setOpen(!open);setActive(-1);}}>?</button>
+    {open&&<div id="return-parties" role="listbox" aria-label="Parties" className="return-party-list">
+     {suggestions.map(([id,name],i)=><button key={id} type="button" role="option" tabIndex={-1} id={'return-party-'+i} aria-selected={party===id} className={active===i?'highlight':''} onMouseDown={e=>e.preventDefault()} onClick={()=>changeParty(id,name,false)}>{name}</button>)}
+     {!suggestions.length&&<div>No matching parties</div>}
+    </div>}
+   </div><button type="button" className="ghost-button" disabled={loading||busy} onClick={()=>setReload(n=>n+1)}>Refresh</button></div>
   {loading?<p role="status">Loading your order history...</p>:null}{error?<p role="alert" className="message error">{error}</p>:null}{saved?<p role="status" className="message">{saved}</p>:null}
-  <div className="sales-return-orders table-wrap" aria-label="Choose your sales order"><PaginatedTable resetKey={search+party} rows={visible} renderRow={g=><tr key={g.id} className={selected===g.id?'sales-return-selected':''}><td><strong>{g.id}</strong></td><td>{g.first.shopName}<small>{formatDateTimeIst(g.first.createdAt)}</small></td><td>{g.lines.length}</td><td><button type="button" className={selected===g.id?'primary-button':'ghost-button'} disabled={loading||!transfers||busy||!g.lines.some(line=>remaining(line)>0)} onClick={()=>select(g.id)}>{selected===g.id?'Selected':g.lines.some(line=>remaining(line)>0)?'Select SO':'Fully returned'}</button></td></tr>}><thead><tr><th>SO number</th><th>Party / Date</th><th>Products</th><th>Action</th></tr></thead><tbody></tbody></PaginatedTable>{!loading&&!visible.length?<p className="bconnect-empty-state">No matching eligible sales orders for your ID.</p>:null}</div>
+  <div className="sales-return-orders table-wrap" aria-label="Choose your sales order"><PaginatedTable resetKey={search+party+partyText} rows={visible} renderRow={g=><tr key={g.id} className={selected===g.id?'sales-return-selected':''}><td><strong>{g.id}</strong></td><td>{g.first.shopName}<small>{formatDateTimeIst(g.first.createdAt)}</small></td><td>{g.lines.length}</td><td><button type="button" className={selected===g.id?'primary-button':'ghost-button'} disabled={loading||!transfers||busy||!g.lines.some(line=>remaining(line)>0)} onClick={()=>select(g.id)}>{selected===g.id?'Selected':g.lines.some(line=>remaining(line)>0)?'Select SO':'Fully returned'}</button></td></tr>}><thead><tr><th>SO number</th><th>Party / Date</th><th>Products</th><th>Action</th></tr></thead><tbody></tbody></PaginatedTable>{!loading&&!visible.length?<p className="bconnect-empty-state">No matching eligible sales orders for your ID.</p>:null}</div>
   {group?<section className="sales-return-editor" aria-label="Return selected order"><div className="sales-return-heading"><div><span className="eyebrow">{group.id}</span><h3>{group.first.shopName}</h3></div><div className="payment-card-actions"><button type="button" className="primary-button" disabled={busy||loading||!transfers} onClick={selectFullReturn}>Full remaining return</button><button type="button" className="ghost-button" disabled={busy} onClick={clearSelection}>Clear selection</button></div></div>
    
    <div className="table-wrap"><PaginatedTable resetKey={selected} rows={group.lines} renderRow={line=>{const name=products.get(line.productSku)?.name||line.productSku;return <tr key={line.id} data-product-sku={line.productSku} className={checked[line.id]?'sales-return-selected':''}><td><input type="checkbox" aria-label={'Select return item '+name} disabled={busy||loading||!transfers||remaining(line)<=0} checked={Boolean(checked[line.id])} onChange={e=>{setChecked(c=>({...c,[line.id]:e.target.checked}));if(!e.target.checked){setQuantities(q=>({...q,[line.id]:''}));setQuantityMode(m=>({...m,[line.id]:'quantity'}));}}}/></td><td>{productLabel(data.products,line.productSku)}<small>{products.get(line.productSku)?.unit}</small></td><td>{line.quantity}</td><td>{returned.get(line.id)||0}</td><td>{pending.get(line.id)||0}</td><td>{remaining(line)}</td><td>{checked[line.id]?<select aria-label={'Return option for '+name} disabled={busy||loading} value={quantityMode[line.id]||'quantity'} onChange={e=>setQuantityMode(m=>({...m,[line.id]:e.target.value as 'all'|'quantity'}))}><option value="quantity">Enter quantity</option><option value="all">All remaining ({remaining(line)})</option></select>:<span>Select item first</span>}</td><td><input aria-label={'Return quantity for '+name} type="number" min="0" max={remaining(line)} step="any" disabled={!checked[line.id]||quantityMode[line.id]==='all'||busy||loading||!transfers||remaining(line)===0} value={checked[line.id]&&quantityMode[line.id]==='all'?remaining(line):quantities[line.id]||''} onChange={e=>setQuantities(q=>({...q,[line.id]:e.target.value}))} onBlur={()=>{if(checked[line.id]&&quantityMode[line.id]!=='all'&&(!Number.isFinite(returnQuantity(line))||returnQuantity(line)<=0||returnQuantity(line)>remaining(line)))notify(`Enter a positive return quantity up to ${remaining(line)} for ${line.productSku}.`,'error');}} placeholder="Qty"/>{checked[line.id]?<small>Maximum {remaining(line)} {products.get(line.productSku)?.unit}</small>:null}</td></tr>;}}><thead><tr><th><input type="checkbox" aria-label="Select all returnable items" disabled={busy||loading||!transfers||!eligible.length} checked={eligible.length>0&&eligible.every(line=>checked[line.id])} onChange={e=>{if(e.target.checked)setChecked(Object.fromEntries(eligible.map(line=>[line.id,true])));else clearSelection();}}/></th><th>Product</th><th>Sold</th><th>Received back</th><th>Pending handover</th><th>Returnable</th><th>Return option</th><th>Return quantity</th></tr></thead><tbody></tbody></PaginatedTable></div>
