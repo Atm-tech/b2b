@@ -21,7 +21,6 @@ export function changePickIssue(source:StockV2,action:string,b:any,u:AppUser){
   const {quantity,kind,replace}=b;
   if(!['Damage','Expired','Short'].includes(kind)||!Number.isFinite(quantity)||quantity<=0||quantity>remaining||!Number.isFinite(replace)||replace<0||replace>quantity||kind==='Short'&&replace!==0)throw Error('Check the affected and replacement quantities.');
   if(typeof b.reason!=='string'||!b.reason.trim()||b.reason.length>300)throw Error('Enter a reason (max 300 characters).');
-  if(kind!=='Short'&&!b.photo)throw Error('Attach a photo of the affected stock.');
   if(b.photo&&(typeof b.photo!=='string'||b.photo.length>900000||!/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+=*$/.test(b.photo)))throw Error('Use a JPEG photo under 650 KB.');
   const id=randomUUID();
   report={id,orderId:o.id,lineId:l.id,sku,article:s.variants.find(v=>v.id===sku)?.name||sku,party:o.party,

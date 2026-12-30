@@ -32,11 +32,11 @@ export function ReportPick({limit,available,send}:{limit:number;available:number
    <label>Affected quantity (up to {limit})<input type="number" min="0" max={limit} step="any" value={qty} onChange={e=>{count(e.target.value);setReplacement('');}}/></label>
    {kind!=='Short'&&<label>Replace from free stock ({available} available)<input type="number" min="0" max={max} step="any" value={replacement} placeholder={String(max)} onChange={e=>setReplacement(e.target.value)}/></label>}
    <label>Reason and remarks<input maxLength={300} value={reason} onChange={e=>describe(e.target.value)}/></label>
-   <label>Photo {kind==='Short'?'(optional)':'(required)'}<input type="file" accept="image/*" onChange={async e=>{const f=e.target.files?.[0];attach('');warn('');if(!f)return;lock(true);try{attach(await photoData(f));}catch{warn('Could not read photo. Choose a smaller image.');}finally{lock(false);}}}/></label>
+   <label>Photo (optional)<input type="file" accept="image/*" onChange={async e=>{const f=e.target.files?.[0];attach('');warn('');if(!f)return;lock(true);try{attach(await photoData(f));}catch{warn('Could not read photo. Choose a smaller image.');}finally{lock(false);}}}/></label>
    {photo&&<img width={130} src={photo} alt="Stock condition"/>}
    <p>After approval, pick {replace} replacement units. The SO quantity will change from {limit} to {limit-quantity+replace}. Recount good units before staging.</p>
    {error&&<p role="alert">{error}</p>}
-   <button type="button" className="primary-button" disabled={!reason.trim()||(!photo&&kind!=='Short')||!(quantity>0&&quantity<=limit&&replace>=0&&replace<=max)} onClick={()=>void submit()}>Submit for warehouse review</button>
+   <button type="button" className="primary-button" disabled={!reason.trim()||!(quantity>0&&quantity<=limit&&replace>=0&&replace<=max)} onClick={()=>void submit()}>Submit for warehouse review</button>
   </fieldset>}
  </div>;
 }

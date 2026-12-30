@@ -36,7 +36,10 @@ test('damage holds lots, blocks self-approval, reduces docket and never bills th
 test('replace expired stock from free units only and reject mistaken reports without losing lots',()=>{
  const {s,body,variantId}=setup(12);
  assert.throws(()=>changePickIssue(s,'pick-report',{...body,quantity:3,replace:3},picker),/unreserved/);
- assert.throws(()=>changePickIssue(s,'pick-report',{...body,photo:''},picker),/photo/);
+ for(const kind of ['Damage','Expired','Short']){
+  for(const photo of [undefined,''])assert.equal(changePickIssue(s,'pick-report',{...body,kind,photo},picker).report.photo,false);
+ }
+ assert.throws(()=>changePickIssue(s,'pick-report',{...body,photo:'invalid'},picker),/JPEG/);
  const {state,report}=changePickIssue(s,'pick-report',{...body,kind:'Expired',replace:2},picker);
  assert.equal(stockOnHand(state,variantId),10);
  const ok=changePickIssue(state,'pick-review',{issueId:report.id,decision:'Approved'},reviewer).state;
