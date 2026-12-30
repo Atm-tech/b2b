@@ -7,13 +7,12 @@ test('New return API fences ownership, exact SM approval and the warehouse claim
  const app=express();app.use(express.json());app.use('/stock-v2',createStockV2Router({getUser:async token=>actors[token]||null,transaction:async run=>run(db)}));const server=app.listen(0,'127.0.0.1');await new Promise<void>(r=>server.once('listening',r));const base=`http://127.0.0.1:${(server.address() as any).port}/stock-v2/W`;
  const post=async(token:string,action:string,payload:any)=>{const response=await fetch(base+'/'+action,{method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify({revision,payload})});return {status:response.status,body:await response.json() as any};};
  try{const request={linkedOrderId:order.id,category:'Normal',lines:[{linkedOrderLineId:order.lines[0].id,quantity:2}]};assert.equal((await post('other','return-request',request)).status,409);assigned=true;
- const assignedResult=await post('other','return-request',request);
- assert.equal(assignedResult.status,200,JSON.stringify(assignedResult.body.message));
- assert.equal(assignedResult.body.state.orders.length,0);
- assert.equal(assignedResult.body.state.returnParties.length,2);
- assert.equal(assignedResult.body.state.assignedReturns[0].quantity,5);
- assert.equal(assignedResult.body.state.assignedReturns[0].pending,2);
- assigned=false;assert.equal((await post('other','return-request',request)).status,409);
+ assert.equal((await post('other','return-request',request)).status,409);
+ const read=async(token:string)=>await (await fetch(base,{headers:{authorization:'Bearer '+token}})).json() as any;
+ assert.equal((await read('other')).state.orders.length,0);
+ assert.equal((await read('other')).state.returnParties.length,2);
+ assert.equal((await read('sm')).state.orders[0].id,order.id);
+ assert.equal((await post('seller','return-request',request)).status,200);
  const id=state.returnHandovers![0].id;assert.equal((await post('seller','return-decision',{returnId:id,decision:'Approved'})).status,409);assert.equal((await post('admin','return-decision',{returnId:id,decision:'Approved'})).status,403);assert.equal((await post('sm','return-decision',{returnId:id,decision:'Approved'})).status,200);const receipt={returnId:id,inspected:true,lines:[{linkedOrderLineId:order.lines[0].id,quantity:2}]};assert.equal((await post('warehouse','return-receive',receipt)).status,409);assert.equal((await post('warehouse','work-claim',{orderId:order.id})).status,200);const claimId=state.workClaims![0].id;assert.equal((await post('warehouse2','return-receive',{...receipt,workClaimId:claimId})).status,409);const accepted=await post('warehouse','return-receive',{...receipt,workClaimId:claimId});assert.equal(accepted.status,200);assert.equal(accepted.body.state.stock[0].onHand,97);assert.equal(state.workClaims!.length,0);assert.equal(state.returnHandovers![0].status,'Received');const again=await post('warehouse','return-receive',{...receipt,workClaimId:claimId});assert.equal(again.status,409);assert.equal(state.movements.filter(m=>m.kind==='Sales return').length,1);
  }finally{server.close();}
 });

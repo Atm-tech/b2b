@@ -9,8 +9,29 @@ import {Panel,DataTable} from '../../components/ui';
 import {PaginatedTable} from '../../components/PaginatedTable';
 import {formatDateTimeIst} from '../../app/shared';
 export type ReturnTransfer={id:string;owner_id:number;owner_name:string;owner_role?:string;order_id:string;order_number?:string;shop_name:string;warehouse_name:string;warehouse_id:string;category:'Normal'|'Expired'|'Damage';status:string;note:string;decision_note:string;warehouse_note:string;created_at:string;received_at?:string;lines:{linkedOrderLineId:string;productSku:string;productName:string;unit:string;quantity:number;rate:number}[]};
+function ManagerOrders({token}:{token:string}){
+ const {api}=useOperationsClient();
+ const [query,setQuery]=useState('');
+ const [orders,setOrders]=useState<AppSnapshot['salesOrders']|null>(null);
+ const [failed,setFailed]=useState(false);
+ useEffect(()=>{
+  let active=true;
+  api.get<{orders:AppSnapshot['salesOrders']}>('/sales-return-transfers/eligible-orders',{headers:{authorization:'Bearer '+token}})
+   .then(({data})=>{if(active)setOrders(data.orders);}).catch(()=>{if(active)setFailed(true);});
+  return ()=>{active=false;};
+ },[api,token]);
+ const groups=new Map<string,AppSnapshot['salesOrders'][number]>();
+ for(const o of orders||[])groups.set(o.cartId||o.id,o);
+ const rows=[...groups.entries()].filter(([id,o])=>[id,o.orderNumber,o.shopName,o.salesmanName].join(' ').toLowerCase().includes(query.trim().toLowerCase())).sort((a,b)=>Date.parse(b[1].createdAt)-Date.parse(a[1].createdAt));
+ return <section>
+  <label>Search all sales orders<input type="search" placeholder="SO number, party or salesman" value={query} onChange={e=>setQuery(e.target.value)}/></label>
+  {failed?<p role="alert">Could not load orders. Close and reopen this list to retry.</p>:!orders?<p>Loading orders...</p>:!rows.length?<p>No matching sales orders.</p>:
+  <div className="table-wrap"><PaginatedTable resetKey={query} rows={rows} renderRow={([id,o])=><tr key={id}><td>{o.orderNumber||id}</td><td>{o.shopName}</td><td>{o.salesmanName}</td><td>{formatDateTimeIst(o.createdAt)}</td></tr>}><thead><tr><th>SO number</th><th>Party</th><th>Salesman</th><th>Date</th></tr></thead><tbody></tbody></PaginatedTable></div>}
+ </section>;
+}
 export function ReturnTransfersBoard({user,token,refreshKey=0,onTransfers,onStockChanged,focusId,products=[]}:{products?:AppSnapshot["products"];focusId?:string;user:AppUser;token:string;refreshKey?:number;onTransfers?:(rows:ReturnTransfer[])=>void;onStockChanged?:()=>void}){
  const {api,selectWorkflowInApp}=useOperationsClient();
+ const [showOrders,setShowOrders]=useState(false);
  const manager=isSalesTeamManager(user),warehouse=(user.roles?.length?user.roles:[user.role]).includes('Warehouse Manager');
  const [stock,setStock]=useState<{product_sku:string;product_name:string;unit:string;warehouse_name:string;category:string;quantity:number}[]>([]);
  const [rows,setRows]=useState<ReturnTransfer[]>([]),[loading,setLoading]=useState(true),[error,setError]=useFeedbackState("error",{highlight:false}),[tab,setTab]=useState('All'),[selected,setSelected]=useState(''),[note,setNote]=useState(''),[actual,setActual]=useState<Record<string,string>>({}),[inspected,setInspected]=useState(false),[busy,setBusy]=useState(false),[version,setVersion]=useState(0);
@@ -23,6 +44,7 @@ export function ReturnTransfersBoard({user,token,refreshKey=0,onTransfers,onStoc
  useEffect(()=>{const reset=(event:Event)=>{const {kind,id}=(event as CustomEvent).detail;if(kind==='return-so'&&item?.order_id===id){setSelected('');setNote('');setActual({});setInspected(false);}};window.addEventListener('workflow-channel-reset',reset);return()=>window.removeEventListener('workflow-channel-reset',reset);},[item?.order_id]);
  async function action(kind:'decision'|'receive'|'discrepancy',decision?:string){if(!item||busy)return;setBusy(true);setError('');try{const lines=item.lines.map(line=>({linkedOrderLineId:line.linkedOrderLineId,quantity:Number(actual[line.linkedOrderLineId])}));const mismatchNote=kind==='discrepancy'?('Inspection mismatch: '+item.lines.filter(line=>actual[line.linkedOrderLineId]!==undefined).map(line=>`${line.productName}: checked ${actual[line.linkedOrderLineId]}, approved ${line.quantity}`).join('; ')+'. '+note).slice(0,2000):note;await api.post(`/sales-return-transfers/${encodeURIComponent(item.id)}/${kind}`,{decision,note:mismatchNote,inspected,lines},{headers:{authorization:'Bearer '+token}});notify(kind==='decision'?(decision==='Approved'?'Return approved and sent to warehouse.':'Return rejected. Salesman notified.'):kind==='receive'?'Return received. Stock updated.':'Mismatch flagged. SM and salesman notified.','success',{scope:null});setVersion(n=>n+1);setSelected('');if(kind==='receive')onStockChanged?.();}catch(err:any){setError(err.response?.data?.message||'Unable to update this return.');}finally{setBusy(false);}}
  return <Panel title={manager?'Return approvals':warehouse?'Return receiving & stock':'My return handovers'} eyebrow={manager?'Salesman / SM / Warehouse':warehouse?'Inspect before accepting':'Track approval and warehouse receipt'}>
+  {manager&&<><button type="button" className="ghost-button" aria-expanded={showOrders} onClick={()=>setShowOrders(!showOrders)}>{showOrders?'Hide sales orders':'All sales orders'}</button>{showOrders&&<ManagerOrders token={token}/>}</>}
   <div className="sales-person-filter" role="group" aria-label="Return sections">{['All','Pending','Normal','Expired','Damage'].map(label=><button key={label} type="button" className={tab===label?'primary-button':'ghost-button'} aria-pressed={tab===label} onClick={()=>setTab(label)}>{label}{(manager||warehouse)&&['Normal','Expired','Damage'].includes(label)?' stock':''}</button>)}<button type="button" className="ghost-button" disabled={busy} onClick={()=>setVersion(n=>n+1)}>Refresh</button></div>
   {['Normal','Expired','Damage'].includes(tab)?<p>{tab==='Normal'?'Received normal returns have been added to available stock.':`${tab} returns are tagged and held separately. They are excluded from available stock.`}</p>:null}
   {loading?<p role="status">Loading return handovers...</p>:null}{error?<p role="alert" className="message error">{error}</p>:null}

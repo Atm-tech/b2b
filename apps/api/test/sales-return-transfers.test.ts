@@ -58,14 +58,12 @@ test('delivery and collection returns are limited to explicitly assigned SOs and
  const request=await requestReturnTransfer(c,field,input('Normal',3));const visible=(await listReturnTransfers(c,sm)).transfers.find((r:any)=>r.id===request.id);assert.equal(visible.owner_role,'Delivery / Collection');assert.equal((await listReturnTransfers(c,seller)).transfers.length,2);await decideReturnTransfer(c,sm,request.id,{decision:'Approved',note:'Field return verified'});await receiveReturnTransfer(c,wh,request.id,inspection(3));const after=await eligibleReturnOrders(c,field);assert.equal(after.pendingQuantities.L1,4);assert.equal(after.returns[0].quantity,3);await c.query("UPDATE retailer_collection_followups SET collector_username='someone-else' WHERE order_id='SO2'");await assert.rejects(()=>requestReturnTransfer(c,collector,{...input('Normal',1),linkedOrderId:'SO2',lines:[{linkedOrderLineId:'L2',productSku:'SKU',quantity:1,rate:10}]}),/assigned/);
 }));
 
-test('assigned salesman can return a different seller’s sale until the party mapping is disabled',{skip:!url},async()=>fixture(async c=>{
+test('party assignment keeps other sellers orders private and SM can review all',{skip:!url},async()=>fixture(async c=>{
  const other={...seller,id:2,username:'s2',fullName:'Sales Two'};
  await c.query("INSERT INTO whatsapp_retailers VALUES('P1',2,TRUE)");
  const eligible=await eligibleReturnOrders(c,other);
- assert.equal(eligible.orders.length,1);
+ assert.equal(eligible.orders.length,0);
  assert.equal(eligible.parties[0].id,'P1');
- await requestReturnTransfer(c,other,input('Normal',1));
- await c.query("UPDATE whatsapp_retailers SET active=FALSE");
- assert.equal((await eligibleReturnOrders(c,other)).orders.length,0);
+ assert.equal((await eligibleReturnOrders(c,sm)).orders[0].cartId,'SO1');
  await assert.rejects(()=>requestReturnTransfer(c,other,input('Normal',1)),/assigned/);
 }));

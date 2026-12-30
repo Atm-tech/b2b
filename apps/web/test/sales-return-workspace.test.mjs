@@ -11,7 +11,7 @@ const {SalesReturnWorkspace}=await import(compile('../src/features/sales/SalesRe
 try{await act(async()=>root.render(h(SalesReturnWorkspace,{snapshot:globalThis.returnFixture,user:{id:1},token:'test',onSubmit:async body=>{submitted.push(body);return true;}})));assert.ok(document.body.textContent.includes('SO-OWN'));assert.ok(!document.body.textContent.includes('SO-OTHER'));
 const picker=document.querySelector('[role=combobox]');
 await act(async()=>picker.click());
-assert.ok(document.body.textContent.includes('SO-012'));assert.ok(!document.body.textContent.includes('SO2-long-internal-id'));
+assert.ok(!document.body.textContent.includes('SO-012'));assert.ok(!document.body.textContent.includes('SO2-long-internal-id'));
 assert.deepEqual([...document.querySelectorAll('[role=option]')].map(el=>el.textContent),['Assigned','My party','Without bills']);
 for(const value of ['unknown','MY par']){
  await act(async()=>{

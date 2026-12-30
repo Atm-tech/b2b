@@ -41,7 +41,7 @@ export async function requestReturnTransfer(c:C,u:Actor,input:any){
  const normalized={mode:'Adhoc',linkedOrderId:input.linkedOrderId,shopId:input.shopId,warehouseId:input.warehouseId,lines:input.lines.map((l:any)=>({linkedOrderLineId:l.linkedOrderLineId,productSku:l.productSku,quantity:l.quantity,rate:l.rate,reason:input.category==='Damage'?'Damage':input.category==='Expired'?'Expired':'Other'}))};
  await lockSalesStock(c);
  await assertReturnOrderAccess(c,u,normalized.lines.map((l:any)=>l.linkedOrderLineId));
- await validateLinkedSalesReturn(c,normalized,isFieldReturnUser(u)?{...u,role:'Out Delivery',roles:['Out Delivery']}:u,new Set<string>(normalized.lines.map((l:any)=>l.linkedOrderLineId)));
+ await validateLinkedSalesReturn(c,normalized,isFieldReturnUser(u)?{...u,role:'Out Delivery',roles:['Out Delivery']}:u);
  if((await c.query("SELECT 1 FROM delivery_exceptions WHERE order_id=$1 AND bill_adjusted_at IS NOT NULL",[input.linkedOrderId])).rowCount)throw Error("Use the linked delivery exception receipt. This return bill has already been adjusted.");
  const ids=normalized.lines.map((l:any)=>l.linkedOrderLineId);
  const source=(await c.query('SELECT s.id,s.salesman_id,s.quantity,s.rate,p.name AS product_name,p.unit FROM sales_orders s LEFT JOIN products p ON p.sku=s.product_sku WHERE s.id=ANY($1::text[])',[ids])).rows;

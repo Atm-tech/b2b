@@ -12,7 +12,7 @@ export function salesReturnStock(reason: string, quantity: number) {
  return {condition, available: blocked ? 0 : quantity, blocked: blocked ? quantity : 0, status: blocked ? 'Blocked' : 'Available'};
 }
 type Input={mode:string;linkedOrderId?:string;shopId:string;warehouseId:string;lines:{linkedOrderLineId?:string;productSku:string;quantity:number;rate:number;reason:string}[]};
-export async function validateLinkedSalesReturn(c:Pick<PoolClient,'query'>,input:Input,user:Pick<AppUser,'id'|'username'|'role'|'roles'>,authorizedLines?:ReadonlySet<string>){
+export async function validateLinkedSalesReturn(c:Pick<PoolClient,'query'>,input:Input,user:Pick<AppUser,'id'|'username'|'role'|'roles'>){
  const managed=isManagedSalesAccount(user);
  if(managed&&input.mode!=='Adhoc')throw Error('Choose one of your own sales orders for this return.');
  for(const line of input.lines) validateReason(line.reason);
@@ -25,7 +25,7 @@ export async function validateLinkedSalesReturn(c:Pick<PoolClient,'query'>,input
  for(const line of input.lines){
   const source=sources.find(row=>row.id===line.linkedOrderLineId);
   if(!source||String(source.cart_id||source.id)!==input.linkedOrderId)throw Error('Return item does not belong to the selected SO.');
-  if(managed&&Number(source.salesman_id)!==user.id&&!authorizedLines?.has(source.id))throw Error('You can return only your own sales orders.');
+  if(managed&&Number(source.salesman_id)!==user.id)throw Error('You can return only your own sales orders.');
   if(source.status==='Cancelled')throw Error('Cancelled sales cannot be returned.');
   if(source.shop_id!==input.shopId||source.warehouse_id!==input.warehouseId||source.product_sku!==line.productSku)throw Error('Return customer, warehouse or product does not match the sale.');
   if(!Number.isFinite(line.quantity)||line.quantity<=0||!Number.isFinite(line.rate)||line.rate<0)throw Error('Enter a valid positive return quantity and rate.');
