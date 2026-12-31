@@ -3,7 +3,7 @@ import { proofLink } from "./object-storage.js";
 import {matchSicOrders,readGenesisSalesInvoice,readGenesisTransferOut,type SicLine} from './genesis-sic.js';
 import {canUseBulkProcess,isManagedSalesAccount,isSalesTeamManager} from '@aapoorti-b2b/domain';
 import { bulkClosePurchaseOrders } from "./db.js";
-import {createWarehousePickingRouter} from './warehouse-picking.js';
+import {createWarehousePickingRouter,recoverStagedDeliveries} from './warehouse-picking.js';
 import {sendPushToUser} from './push-notifications.js';
 import {createBillQrRouter} from './bill-qr.js';
 import {createOwnerLedgerRouter} from './owner-ledger.js';
@@ -2052,6 +2052,11 @@ app.post("/assistant/query", async (req, res) => wrap(res, async () => {
 }));
 
 await bootstrapGenesisSnapshot().catch(() => console.error("Genesis handover initialization failed; Genesis remains unavailable until its separate database is configured."));
+
+if (isProduction && process.env.RENDER_SERVICE_ID === "srv-d78i0g75r7bs73f5d0o0") {
+  const recovered = await executeDatabaseTransaction(recoverStagedDeliveries);
+  if (recovered) console.info("C21 staged docket recovery", recovered);
+}
 
 app.listen(port, () => {
   console.log(`API listening on port ${port} (${process.env.NODE_ENV || "development"}); proof storage: ${r2Enabled ? "Cloudflare R2" : "local filesystem"}`);

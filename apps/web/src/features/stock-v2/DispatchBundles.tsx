@@ -10,13 +10,14 @@ import type {Order,State} from './types';
 type Props={
  state:State; snapshot:AppSnapshot; warehouse:string; user:AppUser; focus?:string;
  mutate:(action:string,payload:unknown)=>Promise<{state:State}>;
+ refresh:()=>Promise<void>;
  claim:(id:string)=>Promise<string>;
 };
 const remaining=(l:Order['lines'][number])=>l.quantity-l.cancelled-l.fulfilled;
 const label=(o:Order)=>o.orderNumber||o.id;
 const short=(id:string)=>'Bundle '+id.replace(/^DCO2-/,'').slice(0,8).toUpperCase();
 
-export function DispatchBundles({state,snapshot,warehouse,user,focus,mutate,claim}:Props){
+export function DispatchBundles({state,snapshot,warehouse,user,focus,mutate,claim,refresh}:Props){
  const canPick=[user.role,...user.roles].some(r=>['Warehouse Manager','Admin'].includes(r));
  const key='dispatch-picks:'+warehouse+':'+user.id;
  const [selected,select]=useState<string[]>(()=>{try{return JSON.parse(window.sessionStorage.getItem(key)||'[]')}catch{return []}});
@@ -173,7 +174,11 @@ export function DispatchBundles({state,snapshot,warehouse,user,focus,mutate,clai
    })}>Back to SOs</button>
    <h3>{label(current)} / {current.party}</h3>
    {state.pickIssues?.some(r=>r.orderId===current.id&&r.status==='Pending')?<p role="status">Picking paused. Keep affected units separate until a second manager reviews the report in the register above.</p>:
-   <PickingGame key={current.id+':'+state.pickIssues?.filter(r=>r.orderId===current.id).map(r=>r.status).join()} report={(line,pickVersion)=><ReportPick key={line.id} limit={line.quantity} available={state.stock.find(v=>v.variantId===line.sku)?.available||0} send={body=>mutate('pick-report',{...body,pickVersion,orderId:current.id,lineId:line.id,workClaimId:state.workClaims?.find(c=>c.orderId===current.id&&c.actorId===user.id)?.id})}/>} orderId={current.id} orderLabel={label(current)} customer={current.party} user={user} enabled={!current.lines.some(l=>l.fulfilled>0)}>{done=><>
+   <PickingGame onDocket={()=>{
+     open('');
+     notify(label(current)+' picked. Ready in Tag.');
+     void refresh().catch(()=>notify('Docket saved. Refresh to see it under Tag.'));
+    }} key={current.id+':'+state.pickIssues?.filter(r=>r.orderId===current.id).map(r=>r.status).join()} report={(line,pickVersion)=><ReportPick key={line.id} limit={line.quantity} available={state.stock.find(v=>v.variantId===line.sku)?.available||0} send={body=>mutate('pick-report',{...body,pickVersion,orderId:current.id,lineId:line.id,workClaimId:state.workClaims?.find(c=>c.orderId===current.id&&c.actorId===user.id)?.id})}/>} orderId={current.id} orderLabel={label(current)} customer={current.party} user={user} enabled={!current.lines.some(l=>l.fulfilled>0)}>{done=><>
     {current.lines.filter(l=>remaining(l)>0).map(l=><p key={l.id}>{state.variants.find(v=>v.id===l.variantId)?.name} x {remaining(l)}</p>)}
     <button disabled={!done||busy} className="primary-button" onClick={()=>run(()=>finish(current))}>{current.details?.deliveryMode==='Self Collection'?'Confirm customer handover':'Finish picking'}</button>
    </>}</PickingGame>}
