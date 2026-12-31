@@ -15,6 +15,7 @@
   "dependencies": {
     "@aapoorti-b2b/domain": "0.1.0",
     "@aws-sdk/client-s3": "^3.1160.0",
+    "@aws-sdk/s3-request-presigner": "^3.1160.0",
     "@types/multer": "^2.3.0",
     "@types/pg": "^8.23.1",
     "@types/web-push": "^3.6.4",

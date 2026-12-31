@@ -1,3 +1,4 @@
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { createHash, randomUUID } from "node:crypto";
 
@@ -83,6 +84,13 @@ export async function putProofObject(category: ProofCategory, file: Express.Mult
     }
   }));
   return fileName;
+}
+
+export async function proofLink(category: ProofCategory, fileName: string) {
+  if (!client || !bucketName) throw new Error("Cloudflare R2 is not configured.");
+  return getSignedUrl(client,new GetObjectCommand({
+    Bucket: bucketName, Key: objectKey(category,fileName)
+  }),{expiresIn:300});
 }
 
 export async function getProofObject(category: ProofCategory, fileName: string) {

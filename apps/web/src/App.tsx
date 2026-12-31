@@ -1,3 +1,4 @@
+import { restoreSnapshot, type RefreshReply } from "./refreshSnapshot";
 import {ActionLoader} from "./components/ActionLoader";
 import {PendingModule,useBusyAction} from "./app/pending";
 import './features/operations/picking-game.css';
@@ -250,6 +251,8 @@ function App() {
   const [sessionConflict,setSessionConflict]=useState<SessionConflict|null>(null);
   const [movedTerminal,setMovedTerminal]=useState<{label:string;username:string}|null>(null);
   const snapshotOrderRange = useRef<{ fromDate: string; toDate: string } | undefined>(undefined);
+  const baseline = useRef<{token:string;version:string;json:string} | null>(null);
+  useEffect(() => { baseline.current = null; }, [sessionToken]);
   const snapshotFetch=useRef<AbortController|null>(null);
   const snapshotRetryAfter=useRef(0);
   const snapshotLoading=useRef(loading);snapshotLoading.current=loading;
@@ -483,7 +486,10 @@ function App() {
       return;
     }
     let cancelled = false;
+    let pending = false;
     const loadPendingCount = async () => {
+      if (cancelled || pending || navigator.onLine === false) return;
+      pending = true;
       try {
         const { data } = await api.get<{ count: number }>("/whatsapp/pending-count", {
           headers: { authorization: `Bearer ${sessionToken}` }
@@ -502,17 +508,21 @@ function App() {
         }
       } catch {
         // Keep the last known badge count during transient network failures.
-      }
+      } finally { pending = false; }
     };
     const refreshWhenVisible = () => {
       if (document.visibilityState === "visible") void loadPendingCount();
     };
     void loadPendingCount();
-    const interval = window.setInterval(() => void loadPendingCount(), 20_000);
+    const interval = window.setInterval(refreshWhenVisible, 20_000);
+    const hiddenInterval = window.setInterval(() => {
+      if (document.visibilityState === "hidden") void loadPendingCount();
+    }, 60_000);
     document.addEventListener("visibilitychange", refreshWhenVisible);
     return () => {
       cancelled = true;
       window.clearInterval(interval);
+      window.clearInterval(hiddenInterval);
       document.removeEventListener("visibilitychange", refreshWhenVisible);
     };
   }, [currentUser, sessionToken]);
@@ -656,12 +666,15 @@ function App() {
     if (orderRange) snapshotOrderRange.current = orderRange;
     const activeOrderRange = snapshotOrderRange.current;
     try {
-      const { data } = await api.get<AppSnapshot>("/snapshot", {
+      const prior = baseline.current?.token === token ? baseline.current : null;
+      const { data: reply } = await api.get<RefreshReply<AppSnapshot> | AppSnapshot>("/snapshot", {
         headers: { authorization: `Bearer ${token}` },
         signal:controller.signal,
-        params: activeOrderRange ? { ordersFrom: activeOrderRange.fromDate, ordersTo: activeOrderRange.toDate } : undefined
+        params: {delta:1,base:prior?.version,ordersFrom:activeOrderRange?.fromDate,ordersTo:activeOrderRange?.toDate}
       });
       if(controller.signal.aborted||window.localStorage.getItem(TOKEN_KEY)!==token)return;
+      const data = "salesOrders" in reply ? reply : restoreSnapshot<AppSnapshot>(reply,prior?.json);
+      baseline.current = "salesOrders" in reply ? null : {token,version:reply.version,json:JSON.stringify(data)};
       snapshotRetryAfter.current=0;
       // Loading historical dates must not announce existing orders as new.
       if (orderRange && orderNotificationBaseline.current) {

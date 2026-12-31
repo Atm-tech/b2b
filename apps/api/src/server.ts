@@ -1,3 +1,5 @@
+import { measureTraffic, flushTraffic, snapshotReply } from "./bandwidth.js";
+import { proofLink } from "./object-storage.js";
 import {matchSicOrders,readGenesisSalesInvoice,readGenesisTransferOut,type SicLine} from './genesis-sic.js';
 import {canUseBulkProcess,isManagedSalesAccount,isSalesTeamManager} from '@aapoorti-b2b/domain';
 import { bulkClosePurchaseOrders } from "./db.js";
@@ -144,6 +146,8 @@ import {
 const app = express();
 const errorCapture=createSystemErrorCapture({getUser:getUserBySessionToken,write:(event,actor)=>recordSystemError({query:executeDatabaseQuery} as any,event,actor)});
 errorCapture.installProcessCapture();
+app.use(measureTraffic);
+setInterval(flushTraffic,300000).unref();
 app.use(errorCapture.middleware);
 const isProduction = process.env.NODE_ENV === "production";
 const port = Number(process.env.PORT || 8080);
@@ -301,7 +305,7 @@ app.use('/auth',createInitialPasswordRouter({getUser:getUserBySessionToken,trans
 if (r2Enabled) {
   app.get("/uploads/:category/:fileName", async (req, res) => {
     const category = req.params.category as ProofCategory;
-    if (!(category in proofDirectories) || !/^[a-zA-Z0-9._-]+$/.test(req.params.fileName)) {
+    if (!Object.hasOwn(proofDirectories, category) || [".",".."].includes(req.params.fileName) || !/^[a-zA-Z0-9._-]+$/.test(req.params.fileName)) {
       res.status(404).json({ message: "Proof file not found." });
       return;
     }
@@ -313,6 +317,17 @@ if (r2Enabled) {
     }
 
     try {
+      // Keep authenticated fetches, HEAD and cross-origin API clients on the proxy.
+      if (req.method === "GET" && ["image","document"].includes(req.get("sec-fetch-dest") || "") &&
+          !req.get("authorization") && process.env.R2_DIRECT_PROOFS !== "false") {
+        try {
+          const url = await proofLink(category,req.params.fileName);
+          res.setHeader("Cache-Control","private, max-age=120");
+          res.setHeader("Referrer-Policy","no-referrer");
+          res.status(302).location(url).end();
+          return;
+        } catch { /* Signer unavailable. Use the original download path. */ }
+      }
       const object = await getProofObject(category, req.params.fileName);
       res.setHeader("Content-Type", object.contentType);
       res.setHeader("Content-Length", String(object.contentLength ?? object.body.length));
@@ -423,7 +438,12 @@ app.get("/snapshot", async (req, res) => {
     if ((ordersFrom && !/^\d{4}-\d{2}-\d{2}$/.test(ordersFrom)) || (ordersTo && !/^\d{4}-\d{2}-\d{2}$/.test(ordersTo))) {
       throw new Error("Order date filters must use YYYY-MM-DD.");
     }
-    res.json(await getSnapshot(currentUser, { fromDate: ordersFrom, toDate: ordersTo }));
+    const snapshot = await getSnapshot(currentUser, { fromDate: ordersFrom, toDate: ordersTo });
+    res.setHeader("Cache-Control","private, no-store");
+    if (req.query.delta === "1") {
+      const scope = JSON.stringify([req.headers.authorization,currentUser.id,ordersFrom,ordersTo]);
+      res.json(snapshotReply(snapshot,scope,optionalString(req.query.base)));
+    } else res.json(snapshot);
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unauthorized.";
     res.status(401).json({ message });
