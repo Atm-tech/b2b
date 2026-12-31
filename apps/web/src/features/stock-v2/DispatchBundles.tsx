@@ -34,7 +34,8 @@ export function DispatchBundles({state,snapshot,warehouse,user,focus,mutate,clai
  const bundled=new Map(picks.filter(d=>d.consignmentId).map(d=>[lines.get(d.salesOrderId)?.id,d.consignmentId!]));
  const pending=sales.filter(o=>o.lines.some(l=>remaining(l)>0)&&!bundled.has(o.id));
  const ready=pending.filter(o=>picked.has(o.id)),waiting=pending.filter(o=>!picked.has(o.id));
- const draft=selected.flatMap(id=>ready.filter(o=>o.id===id));
+ const readyById=new Map(ready.map(o=>[o.id,o]));
+ const draft=selected.flatMap(id=>readyById.get(id)??[]);
  const staff=snapshot.users.filter(u=>u.active&&[u.role,...u.roles].includes('Collection Agent')&&[u.role,...u.roles].some(r=>r==='Out Delivery'||r==='Delivery'));
  const active=(state.consignments||[]).filter(b=>['Ready','Pending Pickup'].includes(b.status)&&!state.deliveryTasks?.some(t=>t.consignmentId===b.id&&['Handed Over','Delivered'].includes(t.status))).reverse();
  const editable=active.filter(b=>b.status==='Ready'||state.deliveryTasks?.some(t=>t.consignmentId===b.id&&t.status==='Planned'));
@@ -237,12 +238,24 @@ export function DispatchBundles({state,snapshot,warehouse,user,focus,mutate,clai
     </div>}
     {pager('Top')}
     {!matches.length&&<p className="dispatch-empty">{term?'No matching SOs.':tab==='tag'?'Picked orders will appear here.':'All orders picked.'}</p>}
-    {tab==='tag'&&pageSOs.length>0&&<label className="dispatch-select-page">
+    {tab==='tag'&&ready.length>0&&<div className="dispatch-bulk">
+    {pageSOs.length>0&&<label className="dispatch-select-page">
      <input type="checkbox" disabled={busy} checked={selectedHere===pageSOs.length}
       ref={box=>{if(box)box.indeterminate=selectedHere>0&&selectedHere<pageSOs.length;}}
       onChange={e=>togglePage(e.currentTarget.checked)}/>
      Select this page ({pageSOs.length} {pageSOs.length===1?'SO':'SOs'})
     </label>}
+    <label className="dispatch-select-page dispatch-select-all">
+     <input type="checkbox" disabled={busy} checked={draft.length===ready.length}
+      ref={box=>{if(box)box.indeterminate=draft.length>0&&draft.length<ready.length;}}
+      onChange={e=>{
+       notify('');
+       if(!e.currentTarget.checked)select([]);
+       else select(prev=>[...new Set([...prev.filter(id=>readyById.has(id)),...readyById.keys()])]);
+      }}/>
+     Select all ({ready.length} {ready.length===1?'SO':'SOs'}{term?', including hidden orders':''})
+    </label>
+    </div>}
     {pageSOs.map(o=>{
      const checked=tab==='tag'&&selected.includes(o.id);
      return <button key={o.id} type="button" className="dispatch-row" aria-pressed={tab==='tag'?checked:undefined} disabled={busy} onClick={()=>toggle(o)}>

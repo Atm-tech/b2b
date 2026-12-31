@@ -432,3 +432,5 @@ body:not(.ana-session) .stock-v2 .content-shell .v2-shared-pages button[class="g
 
 .dispatch-desk .dispatch-select-page{display:flex;align-items:center;gap:12px;min-height:46px;padding:0 12px;border-radius:8px;background:#e9f6f4;color:#075e59;font-weight:700;cursor:pointer}
 .dispatch-desk .dispatch-select-page input[type=checkbox]{width:22px;height:22px;min-height:0;margin:0;accent-color:#066e68;cursor:pointer}
+.dispatch-desk .dispatch-bulk{display:flex;flex-wrap:wrap;gap:8px}
+.dispatch-desk .dispatch-bulk .dispatch-select-page{flex:1 1 185px;margin:0}

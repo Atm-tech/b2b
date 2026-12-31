@@ -56,7 +56,25 @@ test('Dispatch keeps picked SOs together across number search and repeated QR sc
   assert.equal(document.querySelector(pageBox).checked,true);
   await click(pageBox);
   assert.match(document.body.textContent,/3 SOs selected/);
-  await click('.dispatch-reset');
+  const allBox='.dispatch-select-all input';
+  assert.equal(document.querySelector(allBox).indeterminate,true);
+  const search=document.querySelector('input[type=search]');
+  const filter=async value=>act(async()=>{
+   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(search,value);
+   search.dispatchEvent(new Event('input',{bubbles:true}));
+  });
+  await filter('Shop 12');
+  assert.equal(document.querySelectorAll('.dispatch-row').length,1);
+  await click(allBox);
+  assert.match(document.body.textContent,/13 SOs selected/);
+  assert.equal(document.querySelector(allBox).checked,true);
+  await filter('');
+  await click(pageBox);
+  assert.match(document.body.textContent,/3 SOs selected/);
+  await click(allBox);
+  await click(allBox);
+  assert.equal(document.querySelector(pageBox).checked,false);
+  assert.equal(calls.length,0);
   await click('.dispatch-tabs button:first-child');
   await act(async()=>root.render(h(DispatchBundles,props)));
   const submit=async value=>{
