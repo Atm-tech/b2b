@@ -1,3 +1,4 @@
+import {PaginatedList} from '../../components/PaginatedList';
 import {PickRegister,ReportPick} from './PickRegister';
 import {useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
@@ -185,7 +186,7 @@ export function DispatchBundles({state,snapshot,warehouse,user,focus,mutate,clai
     return <article className="dispatch-bundle" ref={highlight===b.id?focused:null} key={b.id}>
      <div className="dispatch-title"><strong>{short(b.id)}</strong><span>{task?'Ready for handover':'Choose Wishmaster'}</span></div>
      <details><summary>{orders.length} {orders.length===1?'SO':'SOs'} &middot; {orders[0]?.party}{orders.length>1?' + '+(orders.length-1)+' more':''}</summary>
-      {orders.map(o=><p key={o.id}>{label(o)} / {o.party}</p>)}</details>
+      <PaginatedList items={orders} getKey={o=>o.id} searchable={false} renderItem={o=><p>{label(o)} / {o.party}</p>}/></details>
      {ready.length>0&&editable.includes(b)&&<button type="button" className="ghost-button" disabled={busy} onClick={()=>{
       setTarget(b.id);setConfirm('');show('');notify('Select picked SOs or scan their QR codes.');
       desk.current?.scrollIntoView?.({block:'start'});

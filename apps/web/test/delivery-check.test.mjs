@@ -41,6 +41,17 @@ test('driver checks missing pieces, edits, then confirms the net amount with pro
   await act(async()=>input.dispatchEvent(new window.Event('change',{bubbles:true})));
   await click('Save');
   assert.deepEqual(calls,[{taskId:'D',orderId:'O',items:[{movementId:'M',dispatched:4,short:3}],collect:80,proof:'proof.jpg'}]);
+  const many={...state,movements:Array.from({length:11},(_,i)=>({...state.movements[0],id:String(i)}))};
+  await act(async()=>root.render(h(DeliveryCheck,{key:'many',taskId:'D',orderId:'O',state:many,due:3520,customer:'Test customer'})));
+  assert.equal(document.querySelectorAll('.delivery-line').length,10);
+  await click('Short');
+  await click('Next items');
+  assert.equal(document.querySelectorAll('.delivery-line').length,1);
+  await click('Previous items');
+  assert.equal(document.querySelector('input[type=number]').value,'1');
+  await click('Next items');
+  await click('Confirm quantities');
+  assert.match(step(),/Photo/);
  }finally{
   if(root)await act(async()=>root.unmount());
   await unlink(out).catch(()=>{});

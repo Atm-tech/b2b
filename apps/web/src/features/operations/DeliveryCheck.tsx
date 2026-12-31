@@ -20,6 +20,7 @@ export function DeliverySteps({step,collect}:{step:number;collect:boolean}){
 
 export function DeliveryCheck({state,taskId,orderId,customer,due,upload,confirm}:Props){
  const [missing,setMissing]=useState<Record<string,string>>({});
+ const [offset,setOffset]=useState(0);
  const [photoStep,setPhotoStep]=useState(false);
  const [proof,setProof]=useState('');
  const [busy,setBusy]=useState(false);
@@ -40,7 +41,9 @@ export function DeliveryCheck({state,taskId,orderId,customer,due,upload,confirm}
    <DeliverySteps step={photoStep?1:0} collect={collect>0}/>
    <h2>{customer}</h2>
    {!photoStep&&<p>Check {total} pcs. Tap Short only for missing items.</p>}
-   {!photoStep&&items.map(({movementId:id,dispatched,short:q},k)=>{
+   {!photoStep&&offset>0&&<button type="button" className="ghost-button" onClick={()=>setOffset(Math.max(0,offset-10))}>Previous items</button>}
+   {!photoStep&&items.slice(offset,offset+10).map(({movementId:id,dispatched,short:q},index)=>{
+     const k=offset+index;
      const variant=state.variants.find(v=>v.id===rows[k].variantId);
      const change=(v:string)=>setMissing({...missing,[id]:v});
      const active=missing[id]!==undefined;
@@ -64,8 +67,10 @@ export function DeliveryCheck({state,taskId,orderId,customer,due,upload,confirm}
       {short>0&&<span>{rupees(value)} short &middot; Send for SM approval</span>}
       <strong>{collect?'Collect '+rupees(collect):'No payment now'}</strong>
     </div>}
-   {!photoStep?<button type="button" className="primary-button" disabled={invalid} onClick={()=>setPhotoStep(true)}>{short?'Confirm quantities':'All items received'} &rarr; Photo</button>:<>
-     <button type="button" className="route-link" disabled={busy} onClick={()=>setPhotoStep(false)}>Edit quantities</button>
+   {!photoStep&&offset+10<items.length?
+    <button type="button" className="primary-button" disabled={invalid} onClick={()=>setOffset(offset+10)}>Next items ({offset+10} of {items.length} checked)</button>:
+    !photoStep?<button type="button" className="primary-button" disabled={invalid} onClick={()=>setPhotoStep(true)}>{short?'Confirm quantities':'All items received'} &rarr; Photo</button>:<>
+     <button type="button" className="route-link" disabled={busy} onClick={()=>{setOffset(0);setPhotoStep(false)}}>Edit quantities</button>
      <label className="route-camera">
        <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="M3 7h4l2-3h6l2 3h4v13H3Z"/><circle cx="12" cy="13" r="4"/></svg>
        {proof?'Photo saved. Tap to retake':short===total?'Take shortage photo':'Take delivery photo'}<input type="file" accept="image/*" capture="environment" disabled={busy} onChange={e=>{
