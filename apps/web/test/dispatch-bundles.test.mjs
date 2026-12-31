@@ -39,6 +39,25 @@ test('Dispatch keeps picked SOs together across number search and repeated QR sc
   await click('[aria-label="Next page"]');
   assert.match(document.querySelector('.dispatch-row').textContent,/Shop 11/);
   await click('[aria-label="Previous page"]');
+  const pageBox='.dispatch-select-page input';
+  assert.equal(document.querySelector(pageBox),null);
+  const ready=many.slice(0,13);
+  await act(async()=>root.render(h(DispatchBundles,{...props,state:{orders:ready,dockets:ready.map(o=>({id:o.id,status:'Ready',salesOrderId:o.lines[0].id}))}})));
+  await click('.dispatch-tabs button:last-child');
+  await click('.dispatch-row');
+  assert.equal(document.querySelector(pageBox).indeterminate,true);
+  await click(pageBox);
+  assert.match(document.body.textContent,/10 SOs selected/);
+  await click('[aria-label="Next page"]');
+  assert.equal(document.querySelector(pageBox).checked,false);
+  await click(pageBox);
+  assert.match(document.body.textContent,/13 SOs selected/);
+  await click('[aria-label="Previous page"]');
+  assert.equal(document.querySelector(pageBox).checked,true);
+  await click(pageBox);
+  assert.match(document.body.textContent,/3 SOs selected/);
+  await click('.dispatch-reset');
+  await click('.dispatch-tabs button:first-child');
   await act(async()=>root.render(h(DispatchBundles,props)));
   const submit=async value=>{
    const input=document.querySelector('input');

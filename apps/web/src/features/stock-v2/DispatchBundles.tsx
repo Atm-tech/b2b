@@ -67,6 +67,13 @@ export function DispatchBundles({state,snapshot,warehouse,user,focus,mutate,clai
  const count=Math.max(1,Math.ceil(matches.length/size));
  const page=Math.min(pages[tab],count);
  const start=(page-1)*size;
+ const pageSOs=matches.slice(start,start+size);
+ const pageIds=new Set(pageSOs.map(o=>o.id));
+ const selectedHere=pageSOs.filter(o=>selected.includes(o.id)).length;
+ function togglePage(checked:boolean){
+  notify('');
+  select(prev=>checked?[...new Set([...prev,...pageIds])]:prev.filter(id=>!pageIds.has(id)));
+ }
  function goTo(next:number){
   setPages(prev=>({...prev,[tab]:next}));
   list.current?.scrollIntoView?.({block:'start'});
@@ -230,7 +237,13 @@ export function DispatchBundles({state,snapshot,warehouse,user,focus,mutate,clai
     </div>}
     {pager('Top')}
     {!matches.length&&<p className="dispatch-empty">{term?'No matching SOs.':tab==='tag'?'Picked orders will appear here.':'All orders picked.'}</p>}
-    {matches.slice(start,start+size).map(o=>{
+    {tab==='tag'&&pageSOs.length>0&&<label className="dispatch-select-page">
+     <input type="checkbox" disabled={busy} checked={selectedHere===pageSOs.length}
+      ref={box=>{if(box)box.indeterminate=selectedHere>0&&selectedHere<pageSOs.length;}}
+      onChange={e=>togglePage(e.currentTarget.checked)}/>
+     Select this page ({pageSOs.length} {pageSOs.length===1?'SO':'SOs'})
+    </label>}
+    {pageSOs.map(o=>{
      const checked=tab==='tag'&&selected.includes(o.id);
      return <button key={o.id} type="button" className="dispatch-row" aria-pressed={tab==='tag'?checked:undefined} disabled={busy} onClick={()=>toggle(o)}>
       {tab==='tag'&&<span className="dispatch-check" aria-hidden="true">{checked?'\u2713':''}</span>}
